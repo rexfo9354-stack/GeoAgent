@@ -169,6 +169,8 @@
 | golden 全量 diff 复活 | 旧栈退役后无法录制 → `golden_diff.py --frozen-old` 复用 `golden/old` 冻结快照（缺失显式失败防空目录假绿）；修复外置豁免 `allow_code` list-of-list 永不命中元组的**静默失效**；`shape_eq_relaxed` 改**只增键**语义（删除/改名仍拦截）；豁免登记 4 行（device/mission/dashboard-map-overlay 增键、spatial_list 行数）→ **35/35 PASS、11 项豁免三向一致** | scripts 目录实测 |
 | 契约接入请求层 | types.generated.ts 不再零消费：`validate-route`/`validate-plan`（MagPlanValidateVo）、`gis/types`（Category）、dashboard Kpi 视图；vue-tsc 0 错；顺带修复任务页 ① `id≠missionId` ② route 直传 JSON 字符串导致后端 Map 绑定失败的**真实接线 bug**，实机三重校验复验通过 | `npx vue-tsc` + 实机 POST |
 | CI 接线 | `.github/workflows/ci.yml`：backend(mvnw test + api_inventory/golden_drift `--check`) + frontend(vue-tsc + build)；DB 依赖闸门留在实机运行手册 | workflow 文件 |
+| CD 部署流水线 | `scripts/deploy_mag_stack.ps1`：版本化镜像 tag（默认时间戳）+ compose `--env-file` 环境隔离（.env.dev 基线 / 复制成 .env.prod 换口令端口）+ 健康闸门（/actuator/health ≤180s）**失败自动回滚** + `-Rollback[-To]` 手动回滚 + deploy_history.jsonl 账目 + `--no-build` 封死回滚内触发构建的分身路径；实证：连部署 4 版 + 一次真回滚（v-d→v-c，镜像 tag 确切切换） | 部署/回滚实测 |
+| 监控栈接入 | Prometheus v2.53（抓 `mag-server:8083/actuator/prometheus`，目标 up，15s / 留存 15d）+ Grafana 11.1（数据源 uid=prometheus + 面板「mag-server 运行总览」8 块自动装配：存活/堆/吞吐+5xx/P95·99/Hikari/线程/CPU）；**compose profile: monitoring** 按需拉起，默认栈不加重；device-gateway:9090 实测非标准 /metrics（撤抓，留 Go 侧 P3 项） | `--profile monitoring up` |
 | 备份定时接线 | `scripts/install_backup_task.ps1`：一键注册每日 03:00 `mag-data-backup` 任务（需管理员提权运行一次；会话内 schtasks 直创被拒） | 脚本交付 |
 
 ### 7.2 上线前必须完成（非本轮代码范围，需基础设施/产品决策）
@@ -200,4 +202,5 @@
 | 2026-10-13 | golden 基线策略（旧栈退役后）：「结构闸门 + 7 项已知漂移豁免」35/35，新增 `golden/BASELINE.md`；见 §5 |
 | 2026-10-14 | R6 多租户行级隔离 + R7 异步执行器 + R2b' PostGIS 重试/断点 + ingest 丢弃节流告警 + Hikari 池；新增 §6 实机证据与 §7 生产化清单；全量回归 27/27、13/13、11/11、7/7、golden 35/35 |
 | 2026-10-22 | P2/P3 专项批量落地：多租户试点收口（pilot-b seed + verify_multi_tenant.py）；API_INVENTORY 转脚本生成（372 端点/68 Controller）；monitor 视图原生 2D + WS composable 抽象（网关页接入）；BFF 瘦身核查结论=不可瘦（/pp 双 UI 契约面）+ 死封装清理；gen_ts_types.py 类型契约生成链；golden 豁免外置 KNOWN_DRIFT.json；gap 状态落库端点 + gap_sync.py 导出；TODO 清零（5 处）。改动明细见 §2 P2/P3 处置记录与 ARCHITECTURE.md §8 |
+| 2026-10-22 | 监控栈 + CD：compose 变量化隔离（.env 基线）、Prometheus/Grafana profile 栈（面板自动装配）、deploy_mag_stack.ps1 版本化部署+健康闸门+自动/手动回滚（修复 ① PS5.1 byte[] 闸门失明 ② stable 单元素标量化取末字符 ③ compose up 缺镜像静默重构建三处真实缺陷）；§7.1 补 2 行 |
 | 2026-10-22 | 加固批次：后端测试起步（starter-test + MagTenantLineHandlerTest 8 用例，锁租户优先级/忽略表/故障安全语义）；`/actuator/prometheus` 暴露 + logback 滚动文件日志；mag-server 镜像固化（`mag-boot/Dockerfile` 非 root + compose build + mag-server-logs 卷）；CI 接线（`.github/workflows/ci.yml`）；golden 全量 diff 复活（`golden_diff.py --frozen-old` 冰冻回放 + 外置 allow_code 元组归一化修复 + 只增键语义 + 4 行豁免登记 → 11 项三向一致，35/35）；契约接线（validate-route/validate-plan/gis-types/dashboard-kpi 接入 types.generated，并修复任务页 `id≠missionId` + route 直传字符串两处真实接线 bug，实机三重校验复验通过）；备份定时一键安装脚本。见 §5/§6/§7 |

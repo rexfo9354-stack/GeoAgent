@@ -1,0 +1,20 @@
+# 地磁平台监控 · Prometheus 抓取配置（compose profile: monitoring）
+# 抓取目标用 compose 网络内的服务名（service name 即 DNS 别名）：
+#   - mag-server:      Spring Boot micrometer 端点（/actuator/prometheus）
+#   - device-gateway:  Go 网关自带的 :9090 指标
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: mag-server
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["mag-server:8083"]
+
+  # device-gateway 的 :9090 当前非标准 /metrics HTTP（裸连被重置，2026-10-22 实测）。
+  # Go 侧指标接入为 P3 项：待 mag-stream 拆进程/网关补 promhttp handler 后恢复抓取。
+  # - job_name: device-gateway
+  #   metrics_path: /metrics
+  #   static_configs:
+  #     - targets: ["device-gateway:9090"]

@@ -24,3 +24,10 @@ tools/temurin21.zip
 geoserver_data/gwc/
 geoserver_data/logs/
 geoserver_data/workspaces/**/data/
+
+# ---------- CD 运行态与机密 ----------
+# env 文件:仅提交 .env.dev 基线,真实环境文件(.env.prod 等)不提交
+.env.*
+!script/docker/.env.dev
+script/docker/.deploy-current.txt
+script/docker/deploy_history.jsonl

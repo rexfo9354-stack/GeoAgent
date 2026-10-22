@@ -4,6 +4,14 @@
 #   docker compose -f script/docker/docker-compose.mag-stack.yml up -d --build
 #   或: powershell -File scripts/stack_up.ps1
 #
+# 环境隔离: 口令与宿主端口全部变量化（${VAR:-默认值}），默认值=当前单机样例；
+#   切环境只需 --env-file script/docker/.env.dev / .env.prod（部署脚本 deploy_mag_stack.ps1 已封装）。
+#
+# 监控栈（可选，不加重默认负担）:
+#   docker compose -f script/docker/docker-compose.mag-stack.yml --profile monitoring up -d
+#   Prometheus  127.0.0.1:9091  （抓 mag-server /actuator/prometheus + device-gateway /metrics）
+#   Grafana     127.0.0.1:3000  （面板自动装配: MAG/mag-server 运行总览）
+#
 # 默认单栈: mysql/redis/mqtt/postgis/geoserver + mag-server(:8083) + mag-front(:8092) + device-gateway
 # 前置: mag-v2\backend\mag-boot\target\mag-server.jar 已构建
 #
@@ -23,7 +31,7 @@ services:
     restart: unless-stopped
     environment:
       TZ: Asia/Shanghai
-      MYSQL_ROOT_PASSWORD: MagDB@2026
+      MYSQL_ROOT_PASSWORD: ${MAG_DB_PASSWORD:-MagDB@2026}
       MYSQL_DATABASE: ry-vue
     command:
       - --character-set-server=utf8mb4
@@ -31,11 +39,11 @@ services:
       - --lower_case_table_names=1
       - --explicit_defaults_for_timestamp=true
     ports:
-      - "127.0.0.1:3306:3306"
+      - "127.0.0.1:${MAG_MYSQL_PORT:-3306}:3306"
     volumes:
       - mag-mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pMagDB@2026"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MAG_DB_PASSWORD:-MagDB@2026}"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -49,13 +57,13 @@ services:
     restart: unless-stopped
     environment:
       TZ: Asia/Shanghai
-    command: ["redis-server", "--requirepass", "ruoyi123"]
+    command: ["redis-server", "--requirepass", "${MAG_REDIS_PASSWORD:-ruoyi123}"]
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${MAG_REDIS_PORT:-6379}:6379"
     volumes:
       - mag-redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "ruoyi123", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${MAG_REDIS_PASSWORD:-ruoyi123}", "ping"]
       interval: 10s
       timeout: 3s
       retries: 6
@@ -67,8 +75,8 @@ services:
     container_name: mqtt-broker
     restart: unless-stopped
     ports:
-      - "127.0.0.1:18831:1883"
-      - "127.0.0.1:19001:9001"
+      - "127.0.0.1:${MAG_MQTT_PORT:-18831}:1883"
+      - "127.0.0.1:${MAG_MQTT_WS_PORT:-19001}:9001"
     volumes:
       - mqtt-data:/mosquitto/data
       - mqtt-log:/mosquitto/log
@@ -82,11 +90,11 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: mag
-      POSTGRES_PASSWORD: mag123456
+      POSTGRES_PASSWORD: ${MAG_POSTGIS_PASSWORD:-mag123456}
       POSTGRES_DB: mag_gis
       TZ: Asia/Shanghai
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${MAG_POSTGIS_PORT:-5433}:5432"
     volumes:
       - mag-postgis-data:/var/lib/postgresql/data
       - ./mag-postgis-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
@@ -105,10 +113,10 @@ services:
     restart: unless-stopped
     environment:
       GEOSERVER_ADMIN_USER: admin
-      GEOSERVER_ADMIN_PASSWORD: MagGeos@2026
+      GEOSERVER_ADMIN_PASSWORD: ${MAG_GEOSERVER_PASSWORD:-MagGeos@2026}
       TZ: Asia/Shanghai
     ports:
-      - "127.0.0.1:8081:8080"
+      - "127.0.0.1:${MAG_GEOSERVER_PORT:-8081}:8080"
     volumes:
       - ../../geoserver_data:/opt/geoserver/data_dir
     networks:
@@ -117,10 +125,11 @@ services:
   mag-server:
     # 版次固化：从 backend 构建上下文打包镜像（Dockerfile COPY mag-server.jar）。
     # 前置：scripts/build_mag_backend.ps1 已产出 mag-boot/target/mag-server.jar。
+    # TAG 由 deploy_mag_stack.ps1 按 deploy 版本切换（MAG_SERVER_TAG），默认 local=手构建。
     build:
       context: ../../mag-v2/backend
       dockerfile: mag-boot/Dockerfile
-    image: mag-stack/mag-server:local
+    image: mag-stack/mag-server:${MAG_SERVER_TAG:-local}
     container_name: mag-server
     restart: unless-stopped
     depends_on:
@@ -129,19 +138,19 @@ services:
       ruoyi-redis:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8083:8083"
+      - "127.0.0.1:${MAG_SERVER_PORT:-8083}:8083"
     environment:
       TZ: Asia/Shanghai
       SPRING_DATASOURCE_URL: >-
         jdbc:mysql://ruoyi-mysql:3306/ry-vue?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-      SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: MagDB@2026
+      SPRING_DATASOURCE_USERNAME: ${MAG_DB_USER:-root}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_DB_PASSWORD:-MagDB@2026}
       SPRING_DATA_REDIS_HOST: ruoyi-redis
-      SPRING_DATA_REDIS_PASSWORD: ruoyi123
-      SPRING_DATA_REDIS_DATABASE: "8"
+      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:-ruoyi123}
+      SPRING_DATA_REDIS_DATABASE: "${MAG_REDIS_DB:-8}"
       MAG_STREAM_POSTGIS_JDBC_URL: jdbc:postgresql://mag-postgis:5432/mag_gis
       MAG_STREAM_POSTGIS_USERNAME: mag
-      MAG_STREAM_POSTGIS_PASSWORD: mag123456
+      MAG_STREAM_POSTGIS_PASSWORD: ${MAG_POSTGIS_PASSWORD:-mag123456}
       # 网关回传强密钥（与 device-gateway config.docker.yaml platform.gatewayKey 一致）
       MAG_STREAM_GATEWAY_KEY: ${MAG_STREAM_GATEWAY_KEY:-mag-gw-2026-7f3c9a1e5b2d4c60a9e1}
       # device-gateway 容器 + 本机回环（Docker 默认桥 172.17–172.19，勿用 /12 整段）
@@ -160,7 +169,7 @@ services:
       mag-server:
         condition: service_started
     ports:
-      - "127.0.0.1:8092:80"
+      - "127.0.0.1:${MAG_FRONT_PORT:-8092}:80"
     volumes:
       - ../../mag-v2/web/dist:/usr/share/nginx/html:ro
       - ../../scripts/nginx/front.docker.conf:/etc/nginx/conf.d/default.conf:ro
@@ -178,8 +187,46 @@ services:
       - mqtt-broker
       - mag-server
     ports:
-      - "127.0.0.1:8000:8000"
-      - "127.0.0.1:9090:9090"
+      - "127.0.0.1:${MAG_GW_PORT:-8000}:8000"
+      - "127.0.0.1:${MAG_GW_METRICS_PORT:-9090}:9090"
+    networks:
+      - mag-net
+
+  ### ---- 监控栈（可选：--profile monitoring，默认栈不加载） ----
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: mag-prometheus
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAG_PROM_PORT:-9091}:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - mag-prometheus-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    networks:
+      - mag-net
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: mag-grafana
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    ports:
+      - "127.0.0.1:${MAG_GRAFANA_PORT:-3000}:3000"
+    environment:
+      TZ: Asia/Shanghai
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${MAG_GRAFANA_PASSWORD:-mag-admin-2026}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - mag-grafana-data:/var/lib/grafana
     networks:
       - mag-net
 
@@ -195,3 +242,5 @@ volumes:
   mqtt-log:
   mag-postgis-data:
   mag-server-logs:
+  mag-prometheus-data:
+  mag-grafana-data:
