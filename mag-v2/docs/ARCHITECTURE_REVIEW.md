@@ -174,8 +174,8 @@
 | **P1** | 遥测不丢 | 进程内队列，队满**丢弃**（有告警） | 按 SLA 决定：MQ 缓冲或落盘；否则需书面接受丢弃 |
 | **P1** | 传输安全 | 后端 HTTP、前端 8092 HTTP | TLS 终结 + 全链路 HTTPS |
 | **P1** | 安全加固 | 验证码默认关、默认口令 | 密码策略、登录锁定、等保/审计留存 |
-| **P1** | 多租户完整 | 仅 SQL 层隔离，单租户 | 租户 CRUD + 登录租户切换 + 用户-租户归属 |
-| **P2** | 前端解耦 | `gis-map` 仍靠旧 `public/pp` iframe | 后端渲染/接口化，独立构建部署 |
+| **P1** | 多租户完整 | ✅ 基础全量(租户 CRUD/登录选租户/顶栏切换/用户归属)；2026-10-22 推荐 2 租户试点 seed + `verify_multi_tenant.py` | 实机跑通 V1-V6 后即可声明"双租户行级隔离实机验证"；租户套餐/配额超范围 |
+| **P2** | 前端解耦 | gis-map：业务图层 + 监控视图已原生 2D(2026-10-22)；dual/replay/dash 三维仍 pp iframe | Cesium bundle 化评估(P3) |
 | **P2** | mission/device 数据权限 | 2026-10-20 已加 `dept_id`（device 另有 `created_by`），控制台走 `selectScoped*` | 上线前执行 `sql/patch-mission-device-dept.sql` |
 
 > 说明：P0/P1 中除「多租户完整」外，均**无法通过改 Java 代码在本仓库内闭合**，属基础设施与流程范畴。
@@ -189,4 +189,4 @@
 | 2026-10-13 | R3 落地：ingest 背压管线（有界队列 + 独立线程池 + 批量多值 INSERT + 快速丢弃/可选限流）；新增 `e2e_ingest_backpressure.py`；实机证据见 §4 |
 | 2026-10-13 | golden 基线策略（旧栈退役后）：「结构闸门 + 7 项已知漂移豁免」35/35，新增 `golden/BASELINE.md`；见 §5 |
 | 2026-10-14 | R6 多租户行级隔离 + R7 异步执行器 + R2b' PostGIS 重试/断点 + ingest 丢弃节流告警 + Hikari 池；新增 §6 实机证据与 §7 生产化清单；全量回归 27/27、13/13、11/11、7/7、golden 35/35 |
-| 2026-10-22 | P2/P3 专项批量落地：多租户试点收口（pilot-b seed + verify_multi_tenant.py）；API_INVENTORY 转脚本生成（371 端点/68 Controller，补记账欠 8 端点）；monitor 视图原生 2D + WS composable 抽象（网关页接入）；BFF 瘦身核查结论=不可瘦（/pp 双 UI 契约面）+ 死封装清理；gen_ts_types.py 类型契约生成链；golden 豁免外置 KNOWN_DRIFT.json；gap 状态落库端点 + gap_sync.py 导出；TODO 清零（5 处）。改动明细见 §2 P2/P3 处置记录与 ARCHITECTURE.md §8 |
+| 2026-10-22 | P2/P3 专项批量落地：多租户试点收口（pilot-b seed + verify_multi_tenant.py）；API_INVENTORY 转脚本生成（372 端点/68 Controller）；monitor 视图原生 2D + WS composable 抽象（网关页接入）；BFF 瘦身核查结论=不可瘦（/pp 双 UI 契约面）+ 死封装清理；gen_ts_types.py 类型契约生成链；golden 豁免外置 KNOWN_DRIFT.json；gap 状态落库端点 + gap_sync.py 导出；TODO 清零（5 处）。改动明细见 §2 P2/P3 处置记录与 ARCHITECTURE.md §8 |
