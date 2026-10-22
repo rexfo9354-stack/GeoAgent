@@ -9,6 +9,7 @@
     "prebuild": "node scripts/sync-pp.mjs",
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "test": "vitest run",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -24,6 +25,7 @@
     "@vitejs/plugin-vue": "^5.2.3",
     "typescript": "~5.8.2",
     "vite": "^6.2.3",
+    "vitest": "^5.0.5",
     "vue-tsc": "^2.2.8"
   }
 }

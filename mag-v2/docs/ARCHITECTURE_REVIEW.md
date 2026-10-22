@@ -162,6 +162,7 @@
 | ingest 背压可观测 | 丢弃/高水位**节流告警**（10s/次），`dropped` 暴露到 `metrics` | §4 |
 | DB 连接池 | Hikari `maximum-pool-size=20`/`minimum-idle=5`（可经 `MAG_DB_POOL_*` 覆盖） | `application.yml` |
 | 后端测试起步 | `spring-boot-starter-test`(test scope) + `MagTenantLineHandlerTest` **8/8**：租户取值优先级（TenantContext→登录态→默认）、忽略表策略、extra-ignore、**故障安全全忽略**——锁定行级隔离语义，防"装配静默失效"类回归（对应 2026-10-22 排障案例） | `mvnw -pl mag-infra test` |
+| 前端测试起步 | vitest + `authz.spec.ts` **8/8**（isSuperAdmin/hasPermission/collectBusinessPaths 权限语义锁定）；CI frontend job 已接 `npm test`；组件级/E2E 仍为下一专项 | `npm test` |
 | 指标端点 | `micrometer-registry-prometheus` + `/actuator/prometheus` 暴露（实测 24KB 指标，`application=mag-server` 标签） | actuator 实测 |
 | 文件日志 | `logback-spring.xml`：控制台 + 滚动文件（50MB/份、14 天、1GB 上限，`-DLOG_PATH` 可覆盖），容器内落卷 | `mag-boot/resources` |
 | mag-server 镜像固化 | `mag-boot/Dockerfile`（JRE21 非 root + `MaxRAMPercentage`）；compose 由宿主 jar bind-mount 改为 `build:`；日志卷 `mag-server-logs` 重建后 stack_health **27/27**、e2e **13/13** | `docker compose build/up` |
