@@ -1,156 +1,256 @@
-﻿### 地磁平台 · CD 部署流水线（单机可交付形态）
+﻿### 地磁平台 · CD 部署流水线（单机/多目标可交付形态）
 ###
-# 远端仓库/镜像仓库缺失(R git remote 为空) → 本机流水线以「版本化镜像 + 健康闸门 + 自动回滚」交付；
-# 上云/多机时仅需把第 4 步推镜像换成 registry push（见 ARCHITECTURE_REVIEW §7.2）。
+# 形态：
+#   -Target local            本机部署（默认）
+#   -Target tcp://host:port  远端 Docker daemon（演练位 DinD | 任意暴露 tcp 的 engine）
+#   -Target ssh://user@host  经 SSH 访达的远端 Docker（真实第二台机器）
+#   -Target <context>        已定义 docker context 名
+#   任意非 local 目标必须带 -HealthUrl <转发后的 http://…/actuator/health URL>
 #
-# 用法（仓库根目录）:
-#   部署最新构建(健康闸门不过自动回滚):
-#     powershell -File scripts/deploy_mag_stack.ps1                 # 版本号自动生成
-#     powershell -File scripts/deploy_mag_stack.ps1 -Version v20260101-001
-#     powershell -File scripts/deploy_mag_stack.ps1 -Build          # 先 mvn package + compose build 再部署
-#   回滚:
-#     powershell -File scripts/deploy_mag_stack.ps1 -Rollback        # 回到上一个稳定版
-#     powershell -File scripts/deploy_mag_stack.ps1 -Rollback -To v20260101-001
-#   查看历史:
-#     powershell -File scripts/deploy_mag_stack.ps1 -List
+# 用法：
+#   powershell -File scripts/deploy_mag_stack.ps1                       # 本机部署,版本号自动生成
+#   powershell -File scripts/deploy_mag_stack.ps1 -Version vX -Build    # 先构建再部署(仅本机)
+#   powershell -File scripts/deploy_mag_stack.ps1 -Rollback [-To vX]    # 回滚
+#   powershell -File scripts/deploy_mag_stack.ps1 -List [-Target t]     # 部署历史(按目标)
 #
-# 环境隔离: -EnvFile script/docker/.env.dev(默认) / .env.prod——端口与口令由 env 文件供给。
+#   多目标(先 bootstrap_target.ps1 初始化目标机):
+#     powershell -File scripts/deploy_mag_stack.ps1 -Target tcp://127.0.0.1:2378 `
+#         -EnvFile script/docker/.env.target-dind -HealthUrl http://127.0.0.1:18083 -Version vX
+#
+#   registry 通道(替代 tar 流,docker login <reg> 后):
+#     … -Push -Registry <reg-host[:port]> ; 目标机 env:MAG_IMAGE_PREFIX=<reg>/mag-stack
+#
+# 原则:① 部署/回滚一律 --no-build(严禁触发现场构建,防"分身镜像")
+#     ② 健康闸门失败自动回滚上一稳定版 ③ JC 账目按目标分账(.deploy-current.<label>.txt)
 param(
     [string]$Version,
     [string]$EnvFile = "script/docker/.env.dev",
+    [string]$Target = 'local',
+    [string]$HealthUrl = '',
     [switch]$Rollback,
     [string]$To,
     [switch]$List,
     [switch]$Build,
+    [switch]$Push,
+    [string]$Registry = '',
+    [string]$RegistryPush = '',
     [int]$HealthTimeout = 180
 )
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
-$composeFile = 'script/docker/docker-compose.mag-stack.yml'
+$composeFile = (Resolve-Path 'script/docker/docker-compose.mag-stack.yml').Path
 if (-not (Test-Path $EnvFile)) { throw "env file not found: $EnvFile" }
-$envFilePath = Join-Path (Get-Location) $EnvFile
-$historyFile = 'script/docker/deploy_history.jsonl'
-$currentFile = 'script/docker/.deploy-current.txt'
-$imageRepo = 'mag-stack/mag-server'
+$envFilePath = (Resolve-Path $EnvFile).Path
+$repo = 'mag-stack'
+$localHealth = 'http://127.0.0.1:8083/actuator/health'
 
-function Get-StableVersions {
-    param([string[]]$Exclude)
-    if (-not (Test-Path $historyFile)) { return @() }
-    @(Get-Content $historyFile | ForEach-Object {
-            $_ | ConvertFrom-Json
-        } | Where-Object { $_.status -eq 'ok' -and $Exclude -notcontains $_.version } | Select-Object -ExpandProperty version)
+# --- 目标解析 ---
+function Resolve-Target {
+    param([string]$t)
+    $safe = ($t -replace '[^A-Za-z0-9_.-]', '-')
+    if (-not $t -or $t -eq 'local') { return @{ Host = ''; Label = 'local'; DockerArgs = @(); LabelRaw = $t } }
+    if ($t.StartsWith('tcp://')) { return @{ Host = $t;   Label = $safe; DockerArgs = @('-H', $t); LabelRaw = $t } }
+    if ($t.StartsWith('ssh://')) { return @{ Host = $t;   Label = $safe; DockerArgs = @('-H', $t); LabelRaw = $t } }
+    $meta = docker context inspect $t 2>$null | ConvertFrom-Json
+    if (-not $meta) { throw "无法解析 -Target '$t'(tcp://|ssh://|docker context 名|local)" }
+    $ep = [string]$meta[0].Endpoints.docker.Host
+    $scheme = ($ep -split '://')[0]
+    if ($scheme -in @('npipe', 'unix')) { return @{ Host = ''; Label = $safe; DockerArgs = @(); LabelRaw = $t } }
+    return @{ Host = $ep; Label = $safe; DockerArgs = @('-H', $ep); LabelRaw = $t }
 }
+$T = Resolve-Target $Target
+# 注意:compose 走 DOCKER_HOST 环境变量;docker CLI 走 -H 参数
+$prevHost = $env:DOCKER_HOST
+if ($T.Host) { $env:DOCKER_HOST = $T.Host }
 
-function New-HistoryRecord {
-    param([string]$ver, [string]$act, [string]$st, [string]$note)
-    [pscustomobject]@{
-        time   = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')
-        version = $ver
-        action  = $act
-        status  = $st
-        note    = $note
-    } | ConvertTo-Json -Compress | Add-Content -Path $historyFile -Encoding utf8
-}
+try {
+    $historyFile = 'script/docker/deploy_history.jsonl'
+    if ($T.Label -eq 'local') { $currentFile = 'script/docker/.deploy-current.txt' }
+    else { $currentFile = "script/docker/.deploy-current.$($T.Label).txt" }
 
-function Wait-Healthy {
-    param([int]$timeout)
-    Write-Host "❤ 健康闸门($timeout s):" -ForegroundColor Cyan
-    $deadline = (Get-Date).AddSeconds($timeout)
-    while ((Get-Date) -lt $deadline) {
-        Start-Sleep -Seconds 3
-        try {
-            $r = Invoke-WebRequest 'http://127.0.0.1:8083/actuator/health' -UseBasicParsing -TimeoutSec 3
-            # PS5.1 对无 charset 响应返回 byte[]——统一解码后再判
-            $body = if ($r.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }
-            if ($body -match '"status":"UP"') {
-                Write-Host '   /actuator/health = UP ✓'
-                return $true
-            }
-        } catch { Write-Host "   $(Get-Date -Format HH:mm:ss) 未就绪,继续等待…" }
+    function Get-StableVersions {
+        param([string[]]$Exclude)
+        if (-not (Test-Path $historyFile)) { return @() }
+        # 必须包 @()——单元素管线坍缩成标量字符串,$stable[-1] 会取到末字符(缺陷②已修)
+        @(Get-Content $historyFile | ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.status -eq 'ok' -and $_.target -eq $T.Label -and $Exclude -notcontains $_.version } |
+            Select-Object -ExpandProperty version)
     }
-    return $false
-}
 
-if ($List) {
-    Write-Host '== 部署历史(最近 15 条)==' -ForegroundColor Cyan
-    if (Test-Path $currentFile) { Write-Host "当前运行版本: $(Get-Content $currentFile)" }
-    if (Test-Path $historyFile) {
-        Get-Content $historyFile | Select-Object -Last 15 | ForEach-Object { Write-Host $_ }
-    } else { Write-Host '(空)' }
-    exit 0
-}
-
-if ($Rollback) {
-    $current = if (Test-Path $currentFile) { Get-Content $currentFile } else { '' }
-    $target = if ($To) { $To } else {
-        # 注意:必须包 @() —— 单元素管线会坍缩成标量字符串,$stable[-1] 会取到末字符
-        $stable = @(Get-StableVersions -Exclude @($current, 'local'))
-        if (-not $stable) { throw "无可用稳定版本可回滚(历史: $historyFile)" }
-        $stable[-1]
+    function New-HistoryRecord {
+        param([string]$ver, [string]$act, [string]$st, [string]$note)
+        [pscustomobject]@{
+            time = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss'); version = $ver
+            action = $act; status = $st; target = $T.Label; note = $note
+        } | ConvertTo-Json -Compress | Add-Content -Path $historyFile -Encoding utf8
     }
-    Write-Host "⇚ 回滚: $current → $target" -ForegroundColor Yellow
-    docker tag "${imageRepo}:$target" "${imageRepo}:$target" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "回滚目标镜像不存在: ${imageRepo}:$target" }
-    $env:MAG_SERVER_TAG = $target
-    # --no-build:回滚绝不触发现场构建(历史上曾因目标 tag 缺失被 compose 静默 build 出"分身")
-    docker compose --env-file $envFilePath -f $composeFile up -d --no-build mag-server
-    if ($LASTEXITCODE -ne 0) { throw "compose up(回滚)失败: ${imageRepo}:$target" }
-    if (Wait-Healthy $HealthTimeout) {
-        Set-Content -Path $currentFile -Value $target -NoNewline
-        New-HistoryRecord $target 'rollback' 'ok' "回滚目标=$target"
-        Write-Host "回滚完成,当前版本=$target" -ForegroundColor Green
-    } else {
-        New-HistoryRecord $target 'rollback' 'fail' '回滚后健康闸门仍不过'
-        throw '回滚失败:目标版本健康检查未通过,请人工介入'
-    }
-    exit 0
-}
 
-# ---- 正常部署 ----
-$sha = (git rev-parse --short HEAD) 2>$null
-if (-not $Version) { $Version = "v$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
-$current = if (Test-Path $currentFile) { Get-Content $currentFile } else { '' }
-
-if ($Build) {
-    Write-Host '构建 jar + 镜像(local tag)…' -ForegroundColor Cyan
-    & "$PSScriptRoot\build_mag_backend.ps1"
-    if ($LASTEXITCODE -ne 0) { throw '构建失败' }
-    docker compose --env-file $envFilePath -f $composeFile build mag-server
-    if ($LASTEXITCODE -ne 0) { throw '镜像构建失败' }
-}
-
-Write-Host "→ 部署版本=$Version(基线 local,git=$(if ($sha) { $sha } else { 'n/a' }),env=$EnvFile)" -ForegroundColor Cyan
-docker tag "${imageRepo}:local" "${imageRepo}:$Version"
-if ($LASTEXITCODE -ne 0) { throw '版本打标失败(确认 mag-stack/mag-server:local 已构建)' }
-
-$env:MAG_SERVER_TAG = $Version
-docker compose --env-file $envFilePath -f $composeFile up -d --no-build mag-server
-if ($LASTEXITCODE -ne 0) { throw "compose up 失败(镜像 ${imageRepo}:$Version 缺失?先 -Build 或手动构建)" }
-if ($LASTEXITCODE -ne 0) { throw 'compose up 失败' }
-
-if (Wait-Healthy $HealthTimeout) {
-    Set-Content -Path $currentFile -Value $Version -NoNewline
-    New-HistoryRecord $Version 'deploy' 'ok' "git=$sha"
-    Write-Host "✔ 部署成功: $Version(上一版=$(if ($current) { $current } else { '无' }))" -ForegroundColor Green
-} else {
-    New-HistoryRecord $Version 'deploy' 'fail' "git=$sha"
-    Write-Host "✘ 健康闸门未通过($HealthTimeout s)——自动回滚" -ForegroundColor Red
-    if ($current -and $current -ne $Version) {
-        $env:MAG_SERVER_TAG = $current
-        docker compose --env-file $envFilePath -f $composeFile up -d --no-build mag-server
-        if ($LASTEXITCODE -ne 0) { New-HistoryRecord $current 'rollback' 'fail' '自动回滚 up 失败,请人工介入'; throw '自动回滚 up 失败——请人工介入' }
-        if (Wait-Healthy $HealthTimeout) {
-            New-HistoryRecord $current 'rollback' 'ok' "部署 $Version 失败后自动回滚"
-            Write-Host "✔ 已自动回滚到稳定版: $current" -ForegroundColor Yellow
-        } else {
-            New-HistoryRecord $current 'rollback' 'fail' '自动回滚后仍未恢复,请人工介入'
-            throw '回滚后仍未健康——请人工介入'
+    function Wait-Healthy {
+        param([string]$url, [int]$timeout)
+        Write-Host "❤ 健康闸门($timeout s): $url" -ForegroundColor Cyan
+        $deadline = (Get-Date).AddSeconds($timeout)
+        while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 3
+            try {
+                $r = Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 3
+                $body = if ($r.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }
+                if ($body -match '"status":"UP"') {
+                    Write-Host '   /actuator/health = UP ✓'
+                    return $true
+                }
+            } catch { Write-Host "   $(Get-Date -Format HH:mm:ss) 未就绪,继续等待…" }
         }
-    } else {
-        Write-Host '✘ 无上一稳定版本可回滚(首次部署失败),保留失败现场供排查' -ForegroundColor Red
-        exit 2
+        return $false
     }
-}
 
-exit 0
+    # 需要流转的镜像集合(核心三件;可 -InfraTar 打进 infra)
+    function Get-ImageSet {
+        param([string]$ver)
+        $set = @("${repo}/mag-server:$ver")
+        docker images --format '{{.Repository}}:{{.Tag}}' | Out-Null; # 刷新
+        if (docker images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -eq "${repo}/mag-front:local" }) { $set += "${repo}/mag-front:local" }
+        if (docker images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -eq "${repo}/device-gateway:local" }) { $set += "${repo}/device-gateway:local" }
+        return ,$set
+    }
+
+    if ($Push -and -not $Registry) { throw '-Push 需要 -Registry <host[:port]>' }
+    if ($T.Host -and -not $HealthUrl -and -not $List) { throw "多目标必须提供 -HealthUrl(目标机/演练位转发后的健康检查 URL)" }
+    $gateUrl = if ($T.Host) { $HealthUrl } else { $localHealth }
+    $current = if (Test-Path $currentFile) { [string](Get-Content $currentFile | Select-Object -First 1) } else { '' }
+
+    if ($List) {
+        Write-Host "== 部署历史 target=$($T.Label) ==" -ForegroundColor Cyan
+        if (Test-Path $currentFile) { Write-Host "当前运行版本: $current" }
+        if (Test-Path $historyFile) {
+            Get-Content $historyFile | ForEach-Object {
+                $j = $_ | ConvertFrom-Json
+                if ($j.target -eq $T.Label) { Write-Host $_ }
+            } | Select-Object -Last 20
+        } else { Write-Host '(空)' }
+        return
+    }
+
+    if ($Rollback) {
+        $target = if ($To) { $To } else {
+            $stable = @(Get-StableVersions -Exclude @($current, 'local'))
+            if (-not $stable) { throw "无可用稳定版本可回滚(目标=$($T.Label))" }
+            $stable[-1]
+        }
+        Write-Host "⇚ 回滚[$($T.Label)]: $current → $target" -ForegroundColor Yellow
+        docker @($T.DockerArgs) images "${repo}/mag-server:$target" --format '{{.Repository}}:{{.Tag}}' | Out-Null
+        $exit = $LASTEXITCODE
+        $found = docker @($T.DockerArgs) images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -eq "${repo}/mag-server:$target" }
+        if (-not $found) { throw "回滚目标镜像不存在于目标机: ${repo}/mag-server:$target" }
+        $env:MAG_SERVER_TAG = $target
+        docker compose --env-file $envFilePath -f $composeFile up -d --no-build mag-server
+        if ($LASTEXITCODE -ne 0) { throw "compose up(回滚)失败: ${repo}/mag-server:$target" }
+        if (Wait-Healthy $gateUrl $HealthTimeout) {
+            Set-Content -Path $currentFile -Value $target -NoNewline
+            New-HistoryRecord $target 'rollback' 'ok' "回滚目标=$target"
+            Write-Host "✔ 回滚完成,当前版本=$target" -ForegroundColor Green
+        } else {
+            New-HistoryRecord $target 'rollback' 'fail' '回滚后健康闸门仍不过'
+            throw '回滚失败:目标版本健康检查未通过,请人工介入'
+        }
+        return
+    }
+
+    # ---- 正常部署 ----
+    $sha = [string](git rev-parse --short HEAD)
+    if (-not $Version) { $Version = "v$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
+
+    if ($Build) {
+        if ($T.Host) { throw '-Build 仅支持本机(先本机构建,再经 -Target 分发)' }
+        Write-Host '构建 jar + 镜像(local tag)…' -ForegroundColor Cyan
+        & "$PSScriptRoot\build_mag_backend.ps1"
+        if ($LASTEXITCODE -ne 0) { throw '构建失败' }
+        docker compose --env-file $envFilePath -f $composeFile build mag-server
+        if ($LASTEXITCODE -ne 0) { throw '镜像构建失败' }
+    }
+
+    Write-Host "→ 部署[$($T.Label)] 版本=$Version(git=$sha,env=$EnvFile)" -ForegroundColor Cyan
+
+    # ---- 源机侧动作(打标/枚举镜像/save/registry push)必须面向本机 daemon ----
+    # (脚本开头已把 DOCKER_HOST 切到目标;此处显式切回,动作序列与 bootstrap 同构)
+    $env:DOCKER_HOST = if ($prevHost) { $prevHost } else { $null }
+    docker tag "${repo}/mag-server:local" "${repo}/mag-server:$Version"
+    if ($LASTEXITCODE -ne 0) { throw "版本打标失败(确认 ${repo}/mag-server:local 已构建)" }
+    $set = Get-ImageSet $Version
+
+    if ($T.Host) {
+        if ($Push) {
+            # 通道: 宿主 push 到 RegistryPush(默认=Registry);目标机从 Registry(目标机可解析地址)pull。
+            # 引用前缀以 -Registry 为准(仓库内容与 push 端点无关);演练位 host push 走 127.0.0.1:2379
+            # (localhost 默认豁免 TLS),嵌套 daemon 须 --insecure-registry 指向 Registry。
+            $pushReg = if ($RegistryPush) { $RegistryPush } else { $Registry }
+            foreach ($img in $set) {
+                $ref = "$Registry/$img"
+                & docker tag $img $ref
+                if ($LASTEXITCODE -ne 0) { throw "registry tag 失败: $img → $ref" }
+                if ($pushReg -ne $Registry) {
+                    & docker tag $img "$pushReg/$img"
+                    if ($LASTEXITCODE -ne 0) { throw "registry tag 失败: $img → $pushReg/$img" }
+                }
+                $pushRef = if ($pushReg -ne $Registry) { "$pushReg/$img" } else { $ref }
+                & docker push $pushRef *> "$env:TEMP\mag-push.log"
+                if ($LASTEXITCODE -ne 0) { throw "registry push 失败: $pushRef(先 docker login $pushReg)" }
+                Write-Host ("   pushed: " + (Get-Content "$env:TEMP\mag-push.log" | Select-Object -Last 1).Trim())
+                & docker rmi $ref *>> "$env:TEMP\mag-push.log"
+            }
+            Write-Host "→ 已推送 $($set.Count) 镜像 → ${Registry}/"
+
+            # 目标机从 registry 拉本版本镜像并复原本地命名(compose 以本地 name 引用)
+            $env:DOCKER_HOST = $T.Host
+            foreach ($img in $set) {
+                $ref = "$Registry/$img"
+                & docker @($T.DockerArgs) pull -q $ref *> "$env:TEMP\mag-pull.log"
+                if ($LASTEXITCODE -ne 0) { throw "目标机 pull 失败: $ref(嵌套 daemon 需 --insecure-registry=$Registry)" }
+                & docker @($T.DockerArgs) tag $ref $img
+                if ($LASTEXITCODE -ne 0) { throw "目标机 tag 复原失败: $ref → $img" }
+                Write-Host "   target-pulled: $ref → $img"
+            }
+        } else {
+            Write-Host '→ docker save|load 分发镜像到目标…' -ForegroundColor Cyan
+            $tarFile = Join-Path ([IO.Path]::GetTempPath()) "mag-deploy-$($T.Label).tar"
+            & docker save -o $tarFile @set          # save 面向本机(上面已切回)
+            if ($LASTEXITCODE -ne 0) { throw 'docker save 失败' }
+            Write-Host "   tar=$([Math]::Round((Get-Item $tarFile).Length/1MB)) MB"
+            $env:DOCKER_HOST = $T.Host              # load 流式打到目标 daemon
+            & docker load -i $tarFile
+            if ($LASTEXITCODE -ne 0) { throw 'docker load 失败(通道/tar)' }
+            Remove-Item $tarFile -Force -ErrorAction SilentlyContinue
+        }
+        # compose 在目标机跑会因 build: 段引用本地路径——up 一律 --no-build,这段仅被引用不执行 ✓
+    }
+
+    $env:MAG_SERVER_TAG = $Version
+    docker compose --env-file $envFilePath -f $composeFile up -d --no-build mag-server
+    if ($LASTEXITCODE -ne 0) { throw 'compose up 失败(目标机镜像/网络自查?-Build 或 bootstrap 分发)' }
+
+    if (Wait-Healthy $gateUrl $HealthTimeout) {
+        Set-Content -Path $currentFile -Value $Version -NoNewline
+        New-HistoryRecord $Version 'deploy' 'ok' "git=$sha"
+        Write-Host "✔ 部署成功[$($T.Label)]: $Version(上一版=$(if ($current) { $current } else { '无' }))" -ForegroundColor Green
+    } else {
+        New-HistoryRecord $Version 'deploy' 'fail' "git=$sha"
+        Write-Host "✘ 健康闸门未通过($HealthTimeout s)——自动回滚" -ForegroundColor Red
+        if ($current -and $current -ne $Version) {
+            $env:MAG_SERVER_TAG = $current
+            docker compose --env-file $envFilePath -f $composeFile up -d --no-build mag-server
+            if ($LASTEXITCODE -ne 0) { New-HistoryRecord $current 'rollback' 'fail' '自动回滚 up 失败,请人工介入'; throw '自动回滚 up 失败——请人工介入' }
+            if (Wait-Healthy $gateUrl $HealthTimeout) {
+                New-HistoryRecord $current 'rollback' 'ok' "部署 $Version 失败后自动回滚"
+                Write-Host "✔ 已自动回滚到稳定版: $current" -ForegroundColor Yellow
+            } else {
+                New-HistoryRecord $current 'rollback' 'fail' '自动回滚后仍未恢复,请人工介入'
+                throw '回滚后仍未健康——请人工介入'
+            }
+        } else {
+            Write-Host '✘ 无上一稳定版本可回滚(首次部署失败),保留失败现场供排查' -ForegroundColor Red
+            exit 2
+        }
+    }
+} finally {
+    if ($prevHost -ne $null) { $env:DOCKER_HOST = $prevHost } else { Remove-Item Env:\DOCKER_HOST -ErrorAction SilentlyContinue }
+}

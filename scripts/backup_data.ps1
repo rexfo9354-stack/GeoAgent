@@ -23,7 +23,7 @@ docker exec ruoyi-mysql rm -f /tmp/ry-vue.sql
 
 # --- PostGIS mag_gis ---
 Write-Output '=== PostGIS mag_gis ==='
-docker exec mag-postgis sh -c "pg_dump -U mag -d mag_gis > /tmp/mag_gis.sql" 2>$null
+docker exec mag-postgis sh -c "pg_dump -U mag -d mag_gis --clean --if-exists > /tmp/mag_gis.sql" 2>$null
 if ($LASTEXITCODE -ne 0) { throw "pg_dump failed rc=$LASTEXITCODE" }
 docker cp mag-postgis:/tmp/mag_gis.sql (Join-Path $destDir 'mag_gis.sql')
 docker exec mag-postgis rm -f /tmp/mag_gis.sql

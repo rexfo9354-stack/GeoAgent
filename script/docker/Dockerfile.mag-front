@@ -1,0 +1,11 @@
+# mag-front 生产镜像：nginx + 预编译 dist（含 /pp 原型面）。
+# 版次固化：compose 由 dist bind-mount 切到 image；开发循环临时回退可挂
+# script/docker/compose.front-dev.yml override（dist bind-mount）。
+# 构建（仓库根）:
+#   docker build -f script/docker/Dockerfile.mag-front -t mag-stack/mag-front:local .
+FROM nginx:1.27-alpine
+
+COPY mag-v2/web/dist /usr/share/nginx/html
+COPY scripts/nginx/front.docker.conf /etc/nginx/conf.d/default.conf
+
+EXPOSE 80

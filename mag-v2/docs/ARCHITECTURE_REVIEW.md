@@ -170,6 +170,8 @@
 | 契约接入请求层 | types.generated.ts 不再零消费：`validate-route`/`validate-plan`（MagPlanValidateVo）、`gis/types`（Category）、dashboard Kpi 视图；vue-tsc 0 错；顺带修复任务页 ① `id≠missionId` ② route 直传 JSON 字符串导致后端 Map 绑定失败的**真实接线 bug**，实机三重校验复验通过 | `npx vue-tsc` + 实机 POST |
 | CI 接线 | `.github/workflows/ci.yml`：backend(mvnw test + api_inventory/golden_drift `--check`) + frontend(vue-tsc + build)；DB 依赖闸门留在实机运行手册 | workflow 文件 |
 | CD 部署流水线 | `scripts/deploy_mag_stack.ps1`：版本化镜像 tag（默认时间戳）+ compose `--env-file` 环境隔离（.env.dev 基线 / 复制成 .env.prod 换口令端口）+ 健康闸门（/actuator/health ≤180s）**失败自动回滚** + `-Rollback[-To]` 手动回滚 + deploy_history.jsonl 账目 + `--no-build` 封死回滚内触发构建的分身路径；实证：连部署 4 版 + 一次真回滚（v-d→v-c，镜像 tag 确切切换） | 部署/回滚实测 |
+| **多机交付流水线** | ① `mag-front` 镜像化（`Dockerfile.mag-front`: nginx+COPY dist+nginx conf，compose 由 bind-mount 改 build:，删挂载点）② 跨机变量化：`MAG_BIND_HOST`/`MAG_HOST_ROOT`/`MAG_IMAGE_PREFIX`（默认值=本机现行为，本地零回归 27/27）③ `deploy_mag_stack.ps1 -Target tcp://|ssh://|<context>`：docker save|load tar 通道 **或** -Push/-Registry（push 失败自动回滚）④ 按目标分账：`.deploy-current.<target>.txt`、history 带 target 字段 ⑤ `bootstrap_target.ps1`：DinD 演练位起 daemon → 现场 mysqldump/pg_dump（postgres `--clean --if-exists` 幂等重放）→ payload tar 分发 → infra/应用全量镜像流转 → 上线 + 健康闸门 + baseline 账本。**实证（DinD 演练位，无第二台真实机）**：bootstrap→`-Target` tar 部署 v-r1→真回滚 bootstrap 镜像 tag 确切切换；registry 通道（自建 registry:2，push/pull 复现本地 tag）部署 v-r2→真回滚；前端 mag-front 目标机实跑（18092/de-dev-api 反代 UP） | 演练位双通道实测 |
+| multi-target 修复 | ① nginx 上游硬解析 → **变量转发 + resolver**（一处上游缺席，前端静态面不再被启动崩溃拖死——startup resilient；顺带 `rewrite…break` 前 set 的时序坑）② `2>$null` 在 `EAP=Stop` 下 native stderr 折成异常 → 探活包 try/catch ③ 交互式 docker cp 目录合并语义不稳 → 单 tar 载入+容器内解包 ④ save/tag/push 面向源机 vs load/pull 面向目标（DOCKER_HOST 显式切换，防"打错 daemon"）⑤ postgres dump `--clean --if-exists` 幂等重放 ⑥ PS5.1 `Set-Content -NoNewline` 莫名失败 → `IO.File::WriteAllText` 原子写 | 全部在多机调通过程中实证修复 |
 | 监控栈接入 | Prometheus v2.53（抓 `mag-server:8083/actuator/prometheus`，目标 up，15s / 留存 15d）+ Grafana 11.1（数据源 uid=prometheus + 面板「mag-server 运行总览」8 块自动装配：存活/堆/吞吐+5xx/P95·99/Hikari/线程/CPU）；**compose profile: monitoring** 按需拉起，默认栈不加重；device-gateway:9090 实测非标准 /metrics（撤抓，留 Go 侧 P3 项） | `--profile monitoring up` |
 | 备份定时接线 | `scripts/install_backup_task.ps1`：一键注册每日 03:00 `mag-data-backup` 任务（需管理员提权运行一次；会话内 schtasks 直创被拒） | 脚本交付 |
 
@@ -179,9 +181,9 @@
 |---|---|---|---|
 | **P0** | 运行平台 | Windows + Docker Desktop 单机 | Linux 服务器 / K8s，多副本 |
 | **P0** | 数据库 HA | MySQL/Redis **单实例**，无主从 | 主从或托管实例 + 故障切换 |
-| **P0** | 备份与恢复 | 有 `backup_data.ps1` 本机快照 + `install_backup_task.ps1` 一键注册每日 03:00 任务（待管理员提权执行接线）；**未验证异机恢复** | 异地备份 + 定期恢复演练 + PITR |
+| **P0** | 备份与恢复 | 有 `backup_data.ps1` 本机快照 + `install_backup_task.ps1` 一键注册每日 03:00 任务（待管理员提权执行接线）；**演练位(DinD)目标机 bootstrap 已实证 dump 重放恢复**；真实物理异机仍需一次 | 异地备份 + 定期恢复演练 + PITR |
 | **P0** | 密钥管理 | 网关密钥/DB/PostGIS 口令写在 `application.yml` 默认值 | Secret 管理（Vault/K8s Secret），杜绝默认弱值 |
-| **P0** | 发布流水线 | ✅ CI 文件已接入（`.github/workflows/ci.yml`：mvnw test + inventory/golden --check + 前端 vue-tsc/build）；CD 与环境隔离/回滚仍缺 | CI 已接线，CD 下一步 |
+| **P0** | 发布流水线 | ✅ CI 已接入（mvnw test + inventory/golden --check + 前端 vue-tsc/build）；✅ CD 单机流水线+真回滚实测；✅ **多机通道（tar/registry 双路径）已在 DinD 演练位实测贯通**；真实第二台机器上线仍需：SSH 通道实践 + `/opt/mag` 真机一次 | 真机一次即声明"多机已接通" |
 | **P1** | 可观测 | ✅ 已增 `/actuator/prometheus` 暴露（24KB 指标实测）+ logback 滚动文件日志（50MB/14 天/1GB）；Grafana 面板/告警/日志聚合/链路追踪仍缺 | 指标端点已就绪，接入监控栈即可 |
 | **P1** | 遥测不丢 | 进程内队列，队满**丢弃**（有告警） | 按 SLA 决定：MQ 缓冲或落盘；否则需书面接受丢弃 |
 | **P1** | 传输安全 | 后端 HTTP、前端 8092 HTTP | TLS 终结 + 全链路 HTTPS |
@@ -204,3 +206,4 @@
 | 2026-10-22 | P2/P3 专项批量落地：多租户试点收口（pilot-b seed + verify_multi_tenant.py）；API_INVENTORY 转脚本生成（372 端点/68 Controller）；monitor 视图原生 2D + WS composable 抽象（网关页接入）；BFF 瘦身核查结论=不可瘦（/pp 双 UI 契约面）+ 死封装清理；gen_ts_types.py 类型契约生成链；golden 豁免外置 KNOWN_DRIFT.json；gap 状态落库端点 + gap_sync.py 导出；TODO 清零（5 处）。改动明细见 §2 P2/P3 处置记录与 ARCHITECTURE.md §8 |
 | 2026-10-22 | 监控栈 + CD：compose 变量化隔离（.env 基线）、Prometheus/Grafana profile 栈（面板自动装配）、deploy_mag_stack.ps1 版本化部署+健康闸门+自动/手动回滚（修复 ① PS5.1 byte[] 闸门失明 ② stable 单元素标量化取末字符 ③ compose up 缺镜像静默重构建三处真实缺陷）；§7.1 补 2 行 |
 | 2026-10-22 | 加固批次：后端测试起步（starter-test + MagTenantLineHandlerTest 8 用例，锁租户优先级/忽略表/故障安全语义）；`/actuator/prometheus` 暴露 + logback 滚动文件日志；mag-server 镜像固化（`mag-boot/Dockerfile` 非 root + compose build + mag-server-logs 卷）；CI 接线（`.github/workflows/ci.yml`）；golden 全量 diff 复活（`golden_diff.py --frozen-old` 冰冻回放 + 外置 allow_code 元组归一化修复 + 只增键语义 + 4 行豁免登记 → 11 项三向一致，35/35）；契约接线（validate-route/validate-plan/gis-types/dashboard-kpi 接入 types.generated，并修复任务页 `id≠missionId` + route 直传字符串两处真实接线 bug，实机三重校验复验通过）；备份定时一键安装脚本。见 §5/§6/§7 |
+| 2026-10-22 | 多机交付贯通（无真实第二台机 → DinD 演练位全量实证）：mag-front 镜像化（`Dockerfile.mag-front`+compose 去 bind-mount）、跨机变量化三件套（MAG_BIND_HOST/HOST_ROOT/IMAGE_PREFIX，本地零回归 27/27）、`deploy_mag_stack.ps1 -Target`（tar 与 registry 双通道）、`bootstrap_target.ps1`（演练位起 daemon→现场 dump→payload 分发→全镜像流转→上线+baseline 账本）；实证 tar 部署 v-r1→真回滚=镜像 tag 确切切换、registry:2 自建通道部署 v-r2→真回滚；前端目标机实跑 /dev-api 反代 UP；、修复 6 处真实缺陷（nginx 上游启动硬解析、PS native stderr 折异常、docker cp 合并语义、docker daemon 显式切换、pg 幂等重放、Set-Content 逃逸）。见 §7.1/§7.2 |
