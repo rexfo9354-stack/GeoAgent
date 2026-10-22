@@ -123,10 +123,15 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # health/info 供栈健康脚本；prometheus 供监控接入（§7 生产清单-Prometheus）
+        include: health,info,prometheus
   endpoint:
     health:
       show-details: never
+  # 业务面标签（k8s/prometheus 维度区分应用）
+  metrics:
+    tags:
+      application: ${spring.application.name:mag-server}
 
 logging:
   level:

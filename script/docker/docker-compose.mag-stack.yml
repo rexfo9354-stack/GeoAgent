@@ -115,10 +115,14 @@ services:
       - mag-net
 
   mag-server:
-    image: eclipse-temurin:21-jre
+    # 版次固化：从 backend 构建上下文打包镜像（Dockerfile COPY mag-server.jar）。
+    # 前置：scripts/build_mag_backend.ps1 已产出 mag-boot/target/mag-server.jar。
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-boot/Dockerfile
+    image: mag-stack/mag-server:local
     container_name: mag-server
     restart: unless-stopped
-    working_dir: /app
     depends_on:
       ruoyi-mysql:
         condition: service_healthy
@@ -143,8 +147,8 @@ services:
       # device-gateway 容器 + 本机回环（Docker 默认桥 172.17–172.19，勿用 /12 整段）
       MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
     volumes:
-      - ../../mag-v2/backend/mag-boot/target/mag-server.jar:/app/mag-server.jar:ro
-    command: ["java", "-jar", "/app/mag-server.jar"]
+      # 生产化：日志持久化进卷（logback-spring.xml 滚动策略，14 天/1GB 上限）
+      - mag-server-logs:/app/logs
     networks:
       - mag-net
 
@@ -190,3 +194,4 @@ volumes:
   mqtt-data:
   mqtt-log:
   mag-postgis-data:
+  mag-server-logs:

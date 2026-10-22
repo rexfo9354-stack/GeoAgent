@@ -137,6 +137,18 @@ DEFAULT_KNOWN_DRIFT = {
         "allow_code": [(500, 200)],
         "allow_msg": True,
     },
+    "mag_device_list.json": {
+        "why": "只增型契约演进：2026-10-20 数据权限业务化给设备行补 createdBy/deptId 两键（旧冻结快照无此键，只增不改）",
+    },
+    "mag_mission_list.json": {
+        "why": "只增型契约演进：同上，任务行补 createdBy/deptId",
+    },
+    "mag_dashboard_map-overlay.json": {
+        "why": "只增型契约演进：dashboard 汇聚的 onlineDevices 复用设备 VO，同随 createdBy/deptId 增键",
+    },
+    "mag_spatial_list.json": {
+        "why": "运行态行数漂移（旧录制 15 行 → 现 16，共享库空间要素持续追加）",
+    },
 }
 
 def _load_known_drift():
@@ -145,6 +157,11 @@ def _load_known_drift():
     try:
         data = json.loads(cfg.read_text(encoding="utf-8"))
         if isinstance(data, dict):
+            # 归一化 allow_code：JSON 数组 [(500,200)] 是 list-of-list，
+            # 与运行期元组比较永不相等——折叠为 tuple-of-tuple，避免外置豁免静默失效。
+            for entry in data.values():
+                if isinstance(entry, dict) and isinstance(entry.get("allow_code"), list):
+                    entry["allow_code"] = [tuple(pair) for pair in entry["allow_code"]]
             return data
     except FileNotFoundError:
         pass
@@ -268,11 +285,15 @@ def shape_relaxed(v):
 
 
 def shape_eq_relaxed(a, b):
-    """宽松形状相等：'any' 为通配；数组仅比元素形状、空/非空互认。"""
+    """宽松形状相等（仅用于已知漂移豁免行）：'any' 为通配；数组仅比元素形状、空/非空互认。
+
+    字典键采用「只增」语义：旧键必须全部存在于新侧（防删除/改名破坏结构闸门），
+    新侧多余键（如 v2 补的 createdBy/deptId 增列）视为增量契约演进、不判 FAIL。
+    """
     if a == "any" or b == "any":
         return True
     if isinstance(a, dict) and isinstance(b, dict):
-        return set(a) == set(b) and all(shape_eq_relaxed(a[k], b[k]) for k in a)
+        return set(a) <= set(b) and all(shape_eq_relaxed(a[k], b[k]) for k in a)
     if isinstance(a, list) and isinstance(b, list):
         if len(a) <= 1 or len(b) <= 1:
             return True
@@ -401,9 +422,26 @@ def diff():
 
 
 def main():
-    rec_old = login_old()
+    # Windows GBK 控制台/部分重定向管道无法编码 ✔/⛔ 等字符 → 统一 UTF-8 输出
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+    frozen_old = "--frozen-old" in sys.argv or os.environ.get("MAG_GOLDEN_FROZEN") == "1"
+    if frozen_old:
+        # 旧栈（:8080）已退役：跳过旧栈登录/录制，直接复用 golden/old 冻结契约快照。
+        # 与结构闸门口径一致（ARCHITECTURE_REVIEW.md §2/golden/BASELINE.md）——
+        # 若快照目录缺失则显式失败，避免拿空目录比出假绿。
+        missing = [n for n in [ep_name(e) for e in ENDPOINTS]
+                   if not (RECORD_DIR / "old" / n).exists()]
+        if missing:
+            raise RuntimeError(f"golden/old 冻结快照缺失: {missing}")
+        rec_old = None
+        print(f"[record old] FROZEN · 复用 {RECORD_DIR / 'old'} 冻结快照（{len(ENDPOINTS)} 例）")
+    else:
+        rec_old = login_old()
+        record(OLD, rec_old, "old")
     rec_new = login_new()
-    record(OLD, rec_old, "old")
     record(NEW, rec_new, "new")
     return diff()
 

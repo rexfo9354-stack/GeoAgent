@@ -1,26 +1,38 @@
 {
-  "_doc": "golden 已知漂移豁免（外置配置）。语义：命中端点降级为「信封+键结构」闸门；allow_code=[(旧码,新码)] 允许迁移码翻转；allow_msg=true 忽略 msg 措辞差异。变更须同步 golden/BASELINE.md §3（golden_drift_sync.py --check 校验）。",
+  "_doc": "golden 已知漂移豁免（外置配置；语义：可行端点降级为「浅形状+递归结构闸门」，allow_code=[(旧码,新码)] 允许契约迁移，allow_msg=true 允许 msg 差异。变动需与 golden/BASELINE.md §3、golden_drift_sync.py --check 校验）。",
   "mag_alarm_list.json": {
-    "why": "告警状态 open→acknowledged（handler/handledAt 由 null 变有值，共享库数据）"
+    "why": "告警状态 open→acknowledged、handler/handledAt 由 null 变有值（共享库数据）。"
   },
   "mag_bootstrap.json": {
-    "why": "同上：告警状态漂移"
+    "why": "同上：告警状态漂移。"
   },
   "open-api_mag_bootstrap_signed.json": {
-    "why": "同上：告警状态漂移"
+    "why": "同上：同一 settled alarm 数据面。"
   },
   "mag_audit_list.json": {
-    "why": "审计行数漂移（旧录制 27 → 现 28，共享库持续追加）"
+    "why": "运营数据漂移（记录数 27 → 28，共享库持续追加）。"
   },
   "mag_datasource_list.json": {
-    "why": "数据源行数漂移（旧录制 0 → v2 种子 12）"
+    "why": "数据源行数漂移（旧录制 0 → v2 种子 12）。"
   },
   "mag_dashboard_todos.json": {
-    "why": "待办随共享库告警/任务状态漂移"
+    "why": "待办随共享库告警/任务状态漂移。"
   },
   "mag_infra_geoserver_sync.json": {
-    "why": "PostGIS 已启用：旧录制时 postgis-enabled=false（配置性，非契约）",
+    "why": "PostGIS 已启用：旧录制时 postgis-enabled=false（配置性，非契约）。",
     "allow_code": [[500, 200]],
     "allow_msg": true
+  },
+  "mag_device_list.json": {
+    "why": "只增型契约演进：2026-10-20 数据权限业务化给设备行补 createdBy/deptId 两键（旧冻结快照无此键，只增不改）。"
+  },
+  "mag_mission_list.json": {
+    "why": "只增型契约演进：同上，任务行补 createdBy/deptId。"
+  },
+  "mag_dashboard_map-overlay.json": {
+    "why": "只增型契约演进：dashboard 汇聚的 onlineDevices 复用设备 VO，同随 createdBy/deptId 增键。"
+  },
+  "mag_spatial_list.json": {
+    "why": "运行态行数漂移（旧录制 15 行 → 现 16，共享库空间要素持续追加）。"
   }
 }

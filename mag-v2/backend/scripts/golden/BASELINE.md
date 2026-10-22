@@ -39,6 +39,10 @@
 | `mag_datasource_list.json` | 数据 | 数据源行数（旧录制 0 → v2 种子 12） | 宽松形状 |
 | `mag_dashboard_todos.json` | 数据 | 待办随共享库告警/任务状态漂移 | 宽松形状 |
 | `mag_infra_geoserver_sync.json` | 配置 | 旧录制时 `postgis-enabled=false`（500），现启用（200） | 宽松形状 + `code 500→200` + `msg` |
+| `mag_device_list.json` | 契约演进 | 2026-10-20 数据权限业务化：设备行只增 `createdBy`/`deptId` 两键 | 宽松形状（只增键） |
+| `mag_mission_list.json` | 契约演进 | 同上：任务行只增 `createdBy`/`deptId` | 宽松形状（只增键） |
+| `mag_dashboard_map-overlay.json` | 契约演进 | dashboard 汇聚 device VO，同随两键只增 | 宽松形状（只增键） |
+| `mag_spatial_list.json` | 数据 | 共享库空间要素行数 15 → 16（旧录制期快照） | 宽松形状（忽略数组长度） |
 
 **未豁免但仍显示 value 差异的端点**（值差本来就不入闸门，仅打印明细）：`mag_gis_types`
 （旧栈录制时中文乱码 `????` → 现正常中文，属编码修复）、`mag_infra_status`（数据源 host/状态实时）。
