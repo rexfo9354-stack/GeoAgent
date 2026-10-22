@@ -242,7 +242,7 @@ API 封装：RuoYi 风格 `{ code, msg, data }`，列表 `{ rows, total }`；大
 2. **工作流与审批**：待办页可办理（通过 `completeTask`、驳回 `backProcess`）。流程设计器仍缺。  
 3. **系统管理完整性**：admin 已扩至 dept/post/notice/oss + 原 8 页；代码生成、缓存监控、工作流设计等仍无界面。  
 4. **GIS 产品化**：`gis-map` 默认「业务图层」用 Vue 绘制 `/mag/spatial/export` 的 GeoJSON；**监控视图已原生 2D**（`/mag/monitor/positions` + WS 帧驱动刷新，2026-10-22）；双屏 / 回放 / 总览（依赖 Cesium 3D）仍走 `public/pp` iframe。`gis` 已支持 **user_pattern**（TM-01）。  
-5. **多租户 / 数据权限**：数据权限（系统系表）与租户行级隔离（R6，SQL 层）均已装配；**租户管理 UI 与登录租户切换未做**（当前单租户 default=1，等效无过滤），见 §3.3、`ARCHITECTURE_REVIEW.md` §7。
+5. **多租户 / 数据权限**：数据权限（系统系表）与租户行级隔离（R6，SQL 层）均已装配且经实机复验（2026-10-22 发现装配点被编码乱码吞行导致静默失效，已修复并 13/13 回归）；**租户管理 UI、登录租户选择与顶栏切换已上线（实机冒烟通过）**，`mag_tenant` 现为 2 租户试点（default + pilot-b），`verify_multi_tenant.py` 11 PASS / 0 FAIL，见 §3.3、`ARCHITECTURE_REVIEW.md` §7。
 
 ---
 
@@ -293,7 +293,7 @@ API 封装：RuoYi 风格 `{ code, msg, data }`，列表 `{ rows, total }`；大
 
 | 步骤 | 动作 | 验收 |
 |------|------|------|
-| P2-1 | ✅ **数据权限 + 多租户**：系统系表与 `mission`/`device` 的部门过滤已接上（2026-10-20，补丁 `sql/patch-mission-device-dept.sql`）；租户行隔离 SQL 层装配；登录页多租户可选租户；**2026-10-22 注入第二租户试点 `pilot-b` + 账号 `tenantb`（`sql/patch-tenant-pilot.sql`）+ 验证脚本 `verify_multi_tenant.py`（租户 CRUD/切换面此前已全量存在）** | 非超管只见本部门数据与目标租户行面；双租户隔离待栈起实机跑通 |
+| P2-1 | ✅ **数据权限 + 多租户**：系统系表与 `mission`/`device` 的部门过滤已接上（2026-10-20，补丁 `sql/patch-mission-device-dept.sql`）；租户行隔离 SQL 层装配；登录页多租户可选租户；**2026-10-22 注入第二租户试点 `pilot-b` + 账号 `tenantb`（`sql/patch-tenant-pilot.sql`），docker 栈实机验证 `verify_multi_tenant.py` 11/11 全通（行级隔离/切换/越权拒绝），并修复装配点吞行导致的数据权限+租户过滤静默失效回归（e2e 13/13 复跑佐证）** | 非超管只见本部门数据与目标租户行面（实机已验证）；租户套餐/配额/租户级角色不在范围 |
 | P2-2 | **gis-map 去 iframe 化**：业务图层 2D 已 Vue + GeoJSON；**monitor 视图已原生 2D（OpenLayers + `/mag/monitor/positions`，WS 帧节流刷新，2026-10-22）**；dual/replay/dash 依赖 Cesium 3D 仍由 pp iframe 承载 | 业务面（图层/监控）改 2D 无需 rebuild pp；三维待 Cesium bundle 化评估 |
 | P2-3 | ✅ **Stream 隔离**：已由 R3 落地（ingest 可选秒窗限流 + 独立线程池 `MagIngestWriter` + 批量多值 INSERT + 队满快速丢弃）；拆 `mag-stream` 独立进程未做（当前不必要） | 大流量 ingest 不拖垮 CRUD —— 实机见 `ARCHITECTURE_REVIEW.md` §4 |
 | P2-4 | **实时推送**：live-monitor 订阅网关 `ws://<host>/ws/telemetry`（nginx `/ws/` 反代），断线回退 5 秒 REST；**网关页已接入同一 WS（composable `useTelemetrySocket`，帧驱动节流刷新列表与实时摘要，2026-10-22）**；系统消息 `PushHelper` 仍只落库 | 业务页以推送为主、REST 为兜底 |
@@ -324,3 +324,4 @@ API 封装：RuoYi 风格 `{ code, msg, data }`，列表 `{ rows, total }`；大
 | 2026-10-13 | **R3 ingest 背压落地**（P2-3 达成）：有界队列 + 独立线程池 + 批量多值 INSERT + 队满快速丢弃/可选限流；`e2e_ingest_backpressure` 7/7；golden 基线改「结构闸门 + 7 项已知漂移豁免」35/35（`golden/BASELINE.md`）；详见 `ARCHITECTURE_REVIEW.md` §4/§5 |
 | 2026-10-14 | **生产化硬化**：R6 多租户行级隔离、R7 异步执行器、R2b' PostGIS 重试+断点续跑、ingest 丢弃节流告警、Hikari 池；全量回归 27/27、13/13、11/11、7/7、golden 35/35；新增生产化清单 `ARCHITECTURE_REVIEW.md` §7 |
 | 2026-10-20 | 任务/终端 `dept_id` 数据权限；待办办理（通过/驳回）；live-monitor 走网关 WebSocket；gis-map 业务图层改为原生 GeoJSON |
+| 2026-10-22 | **R4/R6 租户业务化实机闭环**：`pilot-b` 双租户试点注入 + `verify_multi_tenant.py` 11/11；修复 `MybatisPlusConfig` 拦截器装配被编码乱码吞行的静默失效（数据权限+租户过滤恢复，e2e 13/13）与 `switchTenant` 会话上下文污染（免租户豁免精确查询）；gap 清单补"标记完成/退回"（`POST /mag/gaps/checklist/{id}/status`）+ `gap_sync.py` 导出闸门；monitor 视图原生 2D 实机冒烟、网关页 WS 推送标签实机冒烟；API 清单刷新 372 端点/68 Controller |

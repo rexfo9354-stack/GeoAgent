@@ -31,6 +31,13 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
         """)
     SysUser selectByUserNameAndTenant(@Param("userName") String userName, @Param("tenantId") Long tenantId);
 
+    /**
+     * 会话租户切换专用：跨任意目标租户精确定位用户行（行级过滤豁免，仅超管 switch 接口调用）。
+     */
+    @InterceptorIgnore(tenantLine = "true", dataPermission = "true")
+    @Select("SELECT * FROM sys_user WHERE user_id = #{userId} AND del_flag = '0' LIMIT 1")
+    SysUser selectUserIdIgnoreTenant(@Param("userId") Long userId);
+
     @Select("""
             SELECT DISTINCT r.role_key
             FROM sys_role r

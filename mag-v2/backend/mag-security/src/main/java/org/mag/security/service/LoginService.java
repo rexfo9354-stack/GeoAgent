@@ -298,7 +298,10 @@ public class LoginService {
         if (loginUser == null) {
             throw new UserException("未登录");
         }
-        SysUser user = userMapper.selectById(loginUser.getUserId());
+        // 会话租户上下文会污染普通 selectById（切回原租户时会话上下文仍指向切换前租户，
+        // 行级过滤把目标用户行滤成"用户不存在"）。语义对齐上游 TenantHelper.ignore：
+        // 切换专用查询显式豁免行级过滤（仅超管 switch 入口可达），随后按目标租户重建会话。
+        SysUser user = userMapper.selectUserIdIgnoreTenant(loginUser.getUserId());
         if (user == null) {
             throw new UserException("用户不存在");
         }

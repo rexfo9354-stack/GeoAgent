@@ -17,7 +17,7 @@ WHERE NOT EXISTS (SELECT 1 FROM mag_tenant WHERE tenant_code = 'pilot-b');
 SET @t2id = (SELECT id FROM mag_tenant WHERE tenant_code = 'pilot-b' LIMIT 1);
 
 -- 2) 租户B管理员（非超管，绑定租户B；口令 666666，与 test/test1 同款哈希）
-INSERT INTO sys_user (user_id, dept_id, tenant_id, user_name, nick_name, user_type, email, phonenumber, sex, password, status, del_flag, create_time, update_time, remark)
+INSERT INTO sys_user (user_id, dept_id, tenant_id, user_name, nick_name, user_type, email, phone_number, gender, password, status, del_flag, create_time, update_time, remark)
 SELECT 1761100000000000005, 1761000000000000101, @t2id, 'tenantb', '试点租户B管理员', 'sys_user', 'tenantb@example.local', '15800000002', '0',
        '$2a$10$b8yUzN0C71sbz.PhNOCgJe.Tu1yWC3RNrTyjSQ8p1W0.aaUXUJ.Ne', '0', '0', NOW(), NOW(), 'R4/R6 租户试点账号'
 WHERE NOT EXISTS (SELECT 1 FROM sys_user WHERE user_name = 'tenantb');
