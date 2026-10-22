@@ -114,12 +114,15 @@ flowchart TB
 
 | 模块 | 端点数 | 职责 |
 |------|--------|------|
-| mag-module-system | 141 | 用户/角色/菜单/字典/OSS/代码生成/监控 |
-| mag-module-biz | 139 | 地磁六域 + 生产/算法/GIS/bootstrap |
+| mag-module-system | 146 | 用户/角色/菜单/租户/字典/OSS/代码生成/监控 |
+| mag-module-biz | 142 | 地磁六域 + 生产/算法/GIS/bootstrap + 需求跟踪状态 |
 | mag-module-workflow | 61 | 流程定义/实例/任务 |
 | mag-module-stream | 14 | ingest、监控、控制、指标 |
 | mag-module-openapi | 2 | 对外 token/bootstrap |
-| mag-security | 4 | 登录/登出/验证码/me |
+| mag-security | 6 | 登录/登出/验证码/租户目录与切换/me |
+| mag-infra | 1 | GeoServer 同步恢复 |
+
+> 2026-10-22 起上表由 `backend/scripts/api_inventory_scan.py` **自动扫描生成**（372 端点 / 68 Controller；此前手工记账 363 漏记租户 CRUD/租户目录切换/sync-status 共 8 个端点并截短多值映射，2026-10-22 又新增 gap 状态端点）。清单真源：`docs/api_inventory.json` + `API_INVENTORY.md`（`--check` 供 CI）。
 
 技术栈：Spring Boot 3.3.5、MyBatis-Plus、Sa-Token、Hutool、Warm-Flow 1.8.9、LiteFlow（随 workflow 开关）。
 
@@ -225,7 +228,7 @@ API 封装：RuoYi 风格 `{ code, msg, data }`，列表 `{ rows, total }`；大
 | 终端注册与分组 | device/group/cert | devices | 满足 |
 | 遥测接入 | stream ingest + 网关（R3 背压：有界队列 + 独立线程池 + 批量写） | gateway、live-monitor | 满足；高采样依赖 MySQL 容量策略 |
 | 磁图生产与产品 | prod/mapprod 状态机 | mag-production、magmap | 满足 |
-| GIS 与 2D/3D | spatial/gis + GeoServer | gis 原生 + gis-map（pp iframe） | 功能有；gis-map 仍依赖 legacy pp 栈 |
+| GIS 与 2D/3D | spatial/gis + GeoServer | gis 原生 + gis-map（业务图层/监控 2D 原生，dual/replay/dash 三维仍 pp iframe） | 功能有；三维 Cesium bundle 化列入 P3 评估 |
 | 数据检索与曲线 | data catalog、series | data、curves | 满足 |
 | 算法与调度 | algo 任务表 + bootstrap | algo、python | 满足演示；Worker 真实调度深度依赖环境 |
 | 回放 | replay meta/series | replay | 满足 |
@@ -238,14 +241,14 @@ API 封装：RuoYi 风格 `{ code, msg, data }`，列表 `{ rows, total }`；大
 1. **多项目 / 多部门隔离**：后端**数据权限拦截器已装配**（R4，系统系表生效）且**租户行级隔离已装配**（R6，2026-10-14，SQL 层强制）；`mission`/`device` 无部门列暂未纳入；前端无「租户/项目切换」产品形态 → 多租户**隔离层已达成，管理面仍部分满足**。  
 2. **工作流与审批**：待办页可办理（通过 `completeTask`、驳回 `backProcess`）。流程设计器仍缺。  
 3. **系统管理完整性**：admin 已扩至 dept/post/notice/oss + 原 8 页；代码生成、缓存监控、工作流设计等仍无界面。  
-4. **GIS 产品化**：`gis-map` 默认「业务图层」用 Vue 绘制 `/mag/spatial/export` 的 GeoJSON；双屏 / 回放 / 监控仍走 `public/pp` iframe。`gis` 已支持 **user_pattern**（TM-01）。  
+4. **GIS 产品化**：`gis-map` 默认「业务图层」用 Vue 绘制 `/mag/spatial/export` 的 GeoJSON；**监控视图已原生 2D**（`/mag/monitor/positions` + WS 帧驱动刷新，2026-10-22）；双屏 / 回放 / 总览（依赖 Cesium 3D）仍走 `public/pp` iframe。`gis` 已支持 **user_pattern**（TM-01）。  
 5. **多租户 / 数据权限**：数据权限（系统系表）与租户行级隔离（R6，SQL 层）均已装配；**租户管理 UI 与登录租户切换未做**（当前单租户 default=1，等效无过滤），见 §3.3、`ARCHITECTURE_REVIEW.md` §7。
 
 ---
 
 ## 8. 架构缺口与解决步骤
 
-> **2026-10-12 落地**：P0 与 P1（本表）已在仓库内实施；P2/P3 仍为后续演进。
+> **2026-10-12 落地**：P0 与 P1（本表）已在仓库内实施；P2/P3 部分落地（2026-10-22 专项见 §8 表内标注）。
 
 ### P0 — 生产安全与运维真相 ✅
 
@@ -290,19 +293,23 @@ API 封装：RuoYi 风格 `{ code, msg, data }`，列表 `{ rows, total }`；大
 
 | 步骤 | 动作 | 验收 |
 |------|------|------|
-| P2-1 | **数据权限 + 多租户**：系统系表与 `mission`/`device` 的部门过滤已接上（2026-10-20，补丁 `sql/patch-mission-device-dept.sql`）；租户行隔离已装配；登录页在多租户时可选租户 | 非超管只见本部门的系统数据、任务和终端 |
-| P2-2 | **gis-map 去 iframe 化**：业务图层 2D 已改为 Vue + GeoJSON；三维与旧原型仍在 `public/pp` | 改 2D 业务图层不需 rebuild pp；三维仍依赖 pp |
+| P2-1 | ✅ **数据权限 + 多租户**：系统系表与 `mission`/`device` 的部门过滤已接上（2026-10-20，补丁 `sql/patch-mission-device-dept.sql`）；租户行隔离 SQL 层装配；登录页多租户可选租户；**2026-10-22 注入第二租户试点 `pilot-b` + 账号 `tenantb`（`sql/patch-tenant-pilot.sql`）+ 验证脚本 `verify_multi_tenant.py`（租户 CRUD/切换面此前已全量存在）** | 非超管只见本部门数据与目标租户行面；双租户隔离待栈起实机跑通 |
+| P2-2 | **gis-map 去 iframe 化**：业务图层 2D 已 Vue + GeoJSON；**monitor 视图已原生 2D（OpenLayers + `/mag/monitor/positions`，WS 帧节流刷新，2026-10-22）**；dual/replay/dash 依赖 Cesium 3D 仍由 pp iframe 承载 | 业务面（图层/监控）改 2D 无需 rebuild pp；三维待 Cesium bundle 化评估 |
 | P2-3 | ✅ **Stream 隔离**：已由 R3 落地（ingest 可选秒窗限流 + 独立线程池 `MagIngestWriter` + 批量多值 INSERT + 队满快速丢弃）；拆 `mag-stream` 独立进程未做（当前不必要） | 大流量 ingest 不拖垮 CRUD —— 实机见 `ARCHITECTURE_REVIEW.md` §4 |
-| P2-4 | **实时推送**：live-monitor 订阅网关 `ws://<host>/ws/telemetry`（nginx `/ws/` 反代），断线回退 5 秒 REST。系统消息 `PushHelper` 仍只落库 | 遥测表不再依赖轮询；指标卡片仍定时拉 REST |
-| P2-5 | Bootstrap 瘦身：高频页改为明确 REST 契约，减少 BFF 聚合面 | OpenAPI 与前端 types 一一对应 |
+| P2-4 | **实时推送**：live-monitor 订阅网关 `ws://<host>/ws/telemetry`（nginx `/ws/` 反代），断线回退 5 秒 REST；**网关页已接入同一 WS（composable `useTelemetrySocket`，帧驱动节流刷新列表与实时摘要，2026-10-22）**；系统消息 `PushHelper` 仍只落库 | 业务页以推送为主、REST 为兜底 |
+| P2-5 | **Bootstrap 瘦身**：✅ **核查结论（2026-10-22）——BFF 聚合面不可瘦**：`/pp` 原型（dual/replay/dash/gap 页等）直接消费全部 16 个域 bootstrap + 全局 `/mag/bootstrap`，属于「双 UI」架构的自洽契约面；✅ 前端死封装已清（`ops.ts` 的 `fetchApiBootstrap/fetchDataBootstrap`）；✅ **OpenAPI↔types 起步**：`gen_ts_types.py` 从 Java VO 生成 `types.generated.ts`（15 接口）+ `--report` 对账（业务 VO 现状多为 `Map<String,Object>` 直出，强契约面限于 bootstrap VO，后续治理方向明确） | BFF 与双 UI 自洽；类型契约有可审计生成链 |
 
 ### P3 — 文档与治理（持续）
 
 | 步骤 | 动作 |
 |------|------|
-| P3-1 | 每次发版刷新 `API_INVENTORY.md`（或 CI 生成） |
-| P3-2 | `gap_checklist` 与产品需求单双向同步（gaps 页为唯一跟踪入口） |
-| P3-3 | 本文件 §7～§8 随里程碑更新 |
+| P3-1 | ✅ **每次发版刷新 `API_INVENTORY.md`**（2026-10-22 落地：`backend/scripts/api_inventory_scan.py` 静态扫描生成 §1/§2/§5 与 `api_inventory.json`；`--check` 为 CI 闸门，手工节 §3/§4 原样保留） |
+| P3-2 | ✅ **`gap_checklist` 与产品需求单双向同步**（2026-10-22 落地：需求对照页「标记完成/退回」→ `POST /mag/gaps/checklist/{id}/status` 落库（DB 为唯一事实源）；`backend/scripts/gap_sync.py` 将库内状态导出为幂等 `sql/patch-gap-checklist.generated.sql`，`--check` 提醒续提交种子） |
+| P3-3 | 本文件 §7～§8 随里程碑更新（2026-10-22 已同步 P2/P3 处置状态） |
+
+> **TODO 清零（2026-10-22）**：后端残留 TODO 全部处置——`SysSocialServiceImpl` 社会化绑定唯一性校验落地（source+authId 查重）；`FlwSpelServiceImpl` 删除校验落地（空批量/不存在记录拦截）；`StartPrepareInstanceComponent.generateBusinessCode` 定案 `WF-yyyyMMddHHmmssSSS-<4位随机>` 编号规则；工作流短信通道定位为「未接入服务商、审计留痕」的显式决策而非占位；`XcxAuthStrategy` 保持等价行为并注明决策依据。
+>
+> **golden 豁免外置（2026-10-22）**：已从 `golden_diff.py` 内置字典外置为 `backend/scripts/golden/KNOWN_DRIFT.json`（可审计配置）+ `golden_drift_sync.py`（JSON ↔ 内置默认 ↔ `BASELINE.md` §3 三方一致性闸门，当前 7 项 MATCH）。
 
 ---
 

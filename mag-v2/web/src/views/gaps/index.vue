@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import PageHead from '@/components/PageHead.vue';
-import { fetchGapsBootstrap } from '@/api/mag/ops';
+import { fetchGapsBootstrap, updateGapStatus } from '@/api/mag/ops';
 import { GAP_STATUS, dictOf } from '@/config/biz-dict';
 
 interface GapItem {
@@ -90,6 +90,22 @@ async function load() {
 }
 
 onMounted(load);
+
+/* P3-2 双向同步：页面状态变更 → POST 落库（DB 为唯一事实源，gap_sync.py 沉淀 SQL） */
+const savingId = ref<string | null>(null);
+
+async function markStatus(row: GapItem, status: 'pending' | 'done' | 'deferred') {
+  savingId.value = row.id;
+  try {
+    await updateGapStatus(row.id, status);
+    row.status = status;
+    ElMessage.success('已更新数据库');
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '更新失败');
+  } finally {
+    savingId.value = null;
+  }
+}
 </script>
 
 <template>
@@ -156,9 +172,23 @@ onMounted(load);
             <el-table-column prop="demo_view" label="所属视图" width="110">
               <template #default="{ row }">{{ row.demo_view || '—' }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="76" fixed="right">
+            <el-table-column label="操作" width="140" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+                <el-button
+                  v-if="row.status !== 'done'"
+                  link
+                  type="success"
+                  :loading="savingId === row.id"
+                  @click="markStatus(row, 'done')"
+                >标记完成</el-button>
+                <el-button
+                  v-else
+                  link
+                  type="warning"
+                  :loading="savingId === row.id"
+                  @click="markStatus(row, 'pending')"
+                >退回</el-button>
               </template>
             </el-table-column>
             <template #empty>无匹配需求项</template>

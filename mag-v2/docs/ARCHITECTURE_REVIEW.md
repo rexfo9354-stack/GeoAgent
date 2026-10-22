@@ -38,13 +38,27 @@
 **决策：mission/device 暂不纳入数据权限（保持单租户内网试点声明，R4 收口）；如需多项目/多部门交付，另起「补业务归属列 + 回填 + 前端筛选」专项。**
 当前 R4 生效面 = 系统系表（`sys_user`/`sys_dept`/`sys_role`/`sys_post`）。租户行级隔离（R6）已在 **SQL 层**补齐（`tenant_id` 强约束）；**租户管理 UI 与登录租户切换仍属专项**——当前 `mag_tenant` 仅 default=1，等效于无过滤，多租户真正生效还需「租户 CRUD + 登录选择租户 + 用户-租户归属」。
 
+> **R4/R6 专项收口（2026-10-22）**：摸底确认租户业务化基础设施此前已成型（`MagTenantContext/TenantLineInnerInterceptor` 自动探测、`/auth/tenants` `/auth/switch-tenant`、租户管理 CRUD + 前端页 + 登录租户选择 + 顶栏切换、`sys_user.tenant_id` 单列归属）；`mission`/`device` 已补 `dept_id`/`created_by` 列（`sql/patch-mission-device-dept.sql`）、行业务表装配 `@DataPermission`（Mapper 层 Scoped 六联）并按部门过滤。本轮补最后缺口：`sql/patch-tenant-pilot.sql` 注入第二个租户 `pilot-b` + 非超管租户管理员 `tenantb`（口令 666666），配套 `mag-v2/backend/scripts/verify_multi_tenant.py`（V1-V6：登录身份/用户与业务面行级隔离/非超管拒跨租户切换/admin 双向切换）。**验证状态：脚本已交付，待 docker 栈拉起后实机跑通**；`mag_tenant` 生效面仍为 2 租户试点，租户套餐/配额/租户级角色隔离不在本范围。
+
 ### P2 — 演进（按 ARCHITECTURE.md §8 已有计划）
 
-gis-map 去 iframe · SSE/WS 降轮询 · Bootstrap 瘦身（BFF 变窄） · OpenAPI 与 types 一一对应。
+原计划四项：gis-map 去 iframe · SSE/WS 降轮询 · Bootstrap 瘦身（BFF 变窄） · OpenAPI 与 types 一一对应。
+
+> **P2 处置记录（2026-10-22）**：
+> - **去 iframe**：`monitor` 视图已原生 2D 化（OpenLayers + `/mag/monitor/positions`，复用 `useTelemetrySocket` 帧驱动节流刷新）；`layers` 本就原生；`dual/replay/dash` 依赖 Cesium 3D，保留 pp iframe（bundle 化列 P3 评估）。
+> - **WS 降轮询**：抽 composable `useTelemetrySocket`（协议同 live-monitor：`/ws/telemetry` + subscribe 帧、5s 重连），网关页接入，遥测帧到达节流刷新连接表/传输作业/实时摘要。
+> - **Bootstrap 瘦身**：核查结论=不可瘦——`/pp` 原型直接消费全部 16 域聚合 + 全局 `/mag/bootstrap`，属「双 UI」自洽契约面；仅清理前端死封装（`ops.ts` 的 `fetchApiBootstrap/fetchDataBootstrap`，无页面调用）。
+> - **OpenAPI↔types**：`gen_ts_types.py` 从 Java VO 生成 `types.generated.ts`（15 接口）并提供 `--report` 对账手写 `types.ts`；现状：业务端点大量以 `Map<String,Object>` 直出，强契约面限于 bootstrap VO——生成链已立，契约自然收敛是长期项。
 
 ### P3 — 持续治理
 
-`API_INVENTORY.md` CI 刷新 · `gap_checklist` ↔ 需求双向同步 · 本文件 §2 随里程碑更新（每次发版上一个 ✅ 标注日期）。
+原计划：`API_INVENTORY.md` CI 刷新 · `gap_checklist` ↔ 需求双向同步 · 本文件 §2 随里程碑更新（每次发版上一个 ✅ 标注日期）。
+
+> **P3 处置记录（2026-10-22）**：
+> - **清单刷新**：`api_inventory_scan.py` 落地（静态扫描 → **372 端点 / 68 Controller**；较手工记账 363 多出的 9 个 = R4/R6/R2b' 期间真实新增的租户 CRUD/目录切换/sync-status 共 8 个 + 本轮 gap 状态端点 1 个，另修正多值映射截短问题）；`--check` 供 CI。
+> - **gap 双向同步**：新增 `POST /mag/gaps/checklist/{id}/status`（页面「标记完成/退回」落库，DB 为唯一事实源）+ `gap_sync.py` 导出幂等 SQL 补丁 `sql/patch-gap-checklist.generated.sql`。
+> - **TODO 清零**：5 处残留 TODO 全部落地或转化显式决策（详见 ARCHITECTURE.md §8 P3 附注）。
+> - **golden 豁免外置**：`KNOWN_DRIFT.json` + `golden_drift_sync.py` 三方一致闸门（7 项 MATCH）。
 
 ## 3. R4 数据权限实机核验证据（2026-10-13）
 
@@ -175,3 +189,4 @@ gis-map 去 iframe · SSE/WS 降轮询 · Bootstrap 瘦身（BFF 变窄） · Op
 | 2026-10-13 | R3 落地：ingest 背压管线（有界队列 + 独立线程池 + 批量多值 INSERT + 快速丢弃/可选限流）；新增 `e2e_ingest_backpressure.py`；实机证据见 §4 |
 | 2026-10-13 | golden 基线策略（旧栈退役后）：「结构闸门 + 7 项已知漂移豁免」35/35，新增 `golden/BASELINE.md`；见 §5 |
 | 2026-10-14 | R6 多租户行级隔离 + R7 异步执行器 + R2b' PostGIS 重试/断点 + ingest 丢弃节流告警 + Hikari 池；新增 §6 实机证据与 §7 生产化清单；全量回归 27/27、13/13、11/11、7/7、golden 35/35 |
+| 2026-10-22 | P2/P3 专项批量落地：多租户试点收口（pilot-b seed + verify_multi_tenant.py）；API_INVENTORY 转脚本生成（371 端点/68 Controller，补记账欠 8 端点）；monitor 视图原生 2D + WS composable 抽象（网关页接入）；BFF 瘦身核查结论=不可瘦（/pp 双 UI 契约面）+ 死封装清理；gen_ts_types.py 类型契约生成链；golden 豁免外置 KNOWN_DRIFT.json；gap 状态落库端点 + gap_sync.py 导出；TODO 清零（5 处）。改动明细见 §2 P2/P3 处置记录与 ARCHITECTURE.md §8 |

@@ -1,8 +1,10 @@
 package org.mag.workflow.liteflow.start;
 
 import cn.hutool.core.convert.Convert;
+import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.lang.Dict;
 import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.RandomUtil;
 import com.yomahub.liteflow.annotation.LiteflowComponent;
 import com.yomahub.liteflow.core.NodeComponent;
 import org.mag.common.core.exception.ServiceException;
@@ -44,8 +46,8 @@ public class StartPrepareInstanceComponent extends NodeComponent {
 
     private String generateBusinessCode(FlowInstanceBizExt bizExt) {
         if (ObjectUtil.isNull(bizExt.getBusinessCode()) || bizExt.getBusinessCode().isBlank()) {
-            // TODO: 按照自己业务规则生成编号
-            String businessCode = Convert.toStr(System.currentTimeMillis());
+            // 业务编号规则：WF-<yyyyMMddHHmmssSSS>-<4 位随机数>，时间前缀保证可读排序，随机后缀降低并发碰撞概率
+            String businessCode = "WF-" + DateUtil.format(DateUtil.date(), "yyyyMMddHHmmssSSS") + "-" + RandomUtil.randomNumbers(4);
             bizExt.setBusinessCode(businessCode);
             return businessCode;
         }

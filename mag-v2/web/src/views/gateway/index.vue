@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHead from '@/components/PageHead.vue';
 import { usePagedList } from '@/composables/usePagedList';
+import { useTelemetrySocket, useThrottledReload } from '@/composables/useTelemetrySocket';
 import {
   listGwConnections,
   addGwConnection,
@@ -74,6 +75,14 @@ async function loadAux() {
     trLoading.value = false;
   }
 }
+
+/* WS 驱动的实时刷新（P2-2）：网关 WS 推送任何遥测帧时，节流刷新列表与实时摘要 */
+const { pushState } = useTelemetrySocket(() => throttledAuxReload());
+
+async function loadAll() {
+  await Promise.all([load(), loadAux()]);
+}
+const throttledAuxReload = useThrottledReload(loadAll, 3000);
 
 /* 新增 / 编辑连接 */
 const formVisible = ref(false);
@@ -178,6 +187,9 @@ onMounted(() => {
   <div class="admin-page">
     <PageHead :stats="stats">
       <template #actions>
+        <el-tag size="small" :type="pushState === 'live' ? 'success' : pushState === 'poll' ? 'info' : 'warning'" style="margin-right: 8px">
+          {{ pushState === 'live' ? 'WS 推送' : pushState === 'poll' ? 'WS 离线' : 'WS 连接中' }}
+        </el-tag>
         <el-button :loading="loading || trLoading" @click="() => { load(); loadAux(); }">刷新</el-button>
         <el-button type="primary" @click="openAdd">新建会话</el-button>
       </template>

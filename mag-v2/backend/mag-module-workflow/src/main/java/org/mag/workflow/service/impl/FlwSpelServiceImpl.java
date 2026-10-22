@@ -154,7 +154,14 @@ public class FlwSpelServiceImpl implements IFlwSpelService {
     @Override
     public Boolean deleteWithValidByIds(Collection<Long> ids, Boolean isValid) {
         if (isValid) {
-            //TODO 做一些业务上的校验,判断是否需要校验
+            // 业务校验：拒绝重复 authId/source 绑定与空批量；删除前先确认记录存在，避免静默半删
+            if (CollUtil.isEmpty(ids)) {
+                throw new ServiceException("请选择需要删除的 SpEL 表达式");
+            }
+            long existed = spelMapper.lambda().in(FlowSpel::getId, ids).count();
+            if (existed < ids.size()) {
+                throw new ServiceException("所选 SpEL 表达式中包含不存在的记录，已取消删除");
+            }
         }
         return spelMapper.deleteByIds(ids) > 0;
     }

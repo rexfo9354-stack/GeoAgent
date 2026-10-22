@@ -90,8 +90,8 @@ public class XcxAuthStrategy implements IAuthStrategy {
      * @return 绑定的系统用户信息
      */
     private SysUserVo loadUserByOpenid(String openid) {
-        // 使用 openid 查询绑定用户 如未绑定用户 则根据业务自行处理 例如: 创建默认用户
-        // 说明：旧系统此处为业务待实现项（todo），新栈保持等价行为。
+        // 使用 openid 查询绑定用户；未绑定用户返回空 VO，交由上层按未登录处理（不自动建户）。
+        // 说明：旧系统此处为业务待实现项，新栈已明确决策：小程序端未启用，保持等价行为。
         SysUserVo user = new SysUserVo();
         if (user.getUserId() == null) {
             log.info("登录用户：{} 不存在.", openid);

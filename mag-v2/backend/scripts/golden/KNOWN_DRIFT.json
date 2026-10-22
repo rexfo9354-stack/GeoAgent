@@ -1,0 +1,26 @@
+{
+  "_doc": "golden 已知漂移豁免（外置配置）。语义：命中端点降级为「信封+键结构」闸门；allow_code=[(旧码,新码)] 允许迁移码翻转；allow_msg=true 忽略 msg 措辞差异。变更须同步 golden/BASELINE.md §3（golden_drift_sync.py --check 校验）。",
+  "mag_alarm_list.json": {
+    "why": "告警状态 open→acknowledged（handler/handledAt 由 null 变有值，共享库数据）"
+  },
+  "mag_bootstrap.json": {
+    "why": "同上：告警状态漂移"
+  },
+  "open-api_mag_bootstrap_signed.json": {
+    "why": "同上：告警状态漂移"
+  },
+  "mag_audit_list.json": {
+    "why": "审计行数漂移（旧录制 27 → 现 28，共享库持续追加）"
+  },
+  "mag_datasource_list.json": {
+    "why": "数据源行数漂移（旧录制 0 → v2 种子 12）"
+  },
+  "mag_dashboard_todos.json": {
+    "why": "待办随共享库告警/任务状态漂移"
+  },
+  "mag_infra_geoserver_sync.json": {
+    "why": "PostGIS 已启用：旧录制时 postgis-enabled=false（配置性，非契约）",
+    "allow_code": [[500, 200]],
+    "allow_msg": true
+  }
+}

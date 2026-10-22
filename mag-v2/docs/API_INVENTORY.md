@@ -1,56 +1,53 @@
 # 后端 REST API 全景清单（mag-v2）
-> 生成时间：2026-10-11 01:50 · 来源：静态扫描 `mag-v2/backend/**/*Controller.java`（68 个 Controller，363 个端点）+ 运行态实测
-> 增补：2026-10-14 新增 `POST /mag/infra/postgis/sync-resume`（R2b' PostGIS 断点续跑），端点总数 362→363。
+>
+  来源：`mag-v2/backend/scripts/api_inventory_scan.py` 静态扫描（P3-1：本文件由脚本生成，勿手改 §1/§2/§5；手写节 §3/§4 原样保留；生成时间以 git 提交为准）
+
 ## 1. 总量与分布
 | 维度 | 数据 |
 |---|---|
 | Controller | 68 个 |
-| 端点总数 | **363**（旧栈 348 → 迁移后 +15：openapi/stream 实时域 +14，R2b' PostGIS 断点续跑 +1） |
-| HTTP 动词 | GET 175 · POST 96 · PUT 49 · DELETE 43 |
+| 端点总数 | **372** |
+| HTTP 动词 | GET 179 · POST 99 · PUT 50 · DELETE 44 |
 
 **按模块：**
 
-| 模块 | 端点数 | 职责 |
-|---|---|---|
-| `mag-security` | 4 | 认证（login/logout/code/me） |
-| `mag-module-system` | 141 | 系统管理 system / 监控 monitor / 资源 resource / 代码生成 tool |
-| `mag-module-biz` | 140 | 地磁业务域 mag/*（任务/地图/设备/告警/空间等） |
-| `mag-module-workflow` | 61 | 工作流（warm-flow） |
-| `mag-module-stream` | 14 | 实时流（设备 ingest/遥测/控制/指标） |
-| `mag-module-openapi` | 2 | 对外开放 API（签名鉴权） |
-| `mag-infra` | 1 | 本地对象存储文件 |
+| 模块 | 端点数 |
+|---|---|
+| `mag-infra` | 1 |
+| `mag-module-biz` | 142 |
+| `mag-module-openapi` | 2 |
+| `mag-module-stream` | 14 |
+| `mag-module-system` | 146 |
+| `mag-module-workflow` | 61 |
+| `mag-security` | 6 |
 
 **按路径前缀 TOP：**
 
 ```
-system/user                                 20
-workflow/task                               16
-mag/mission                                 15
-system/dict                                 15
-system/role                                 15
-workflow/definition                         13
-workflow/instance                           13
-resource/oss                                12
-tool/gen                                    12
-mag/spatial                                 10
-mag/mapprod                                  9
-mag/plan                                     9
-system/config                                9
-system/menu                                  9
-system/post                                  8
+system/user                                  20
+workflow/task                                16
+mag/mission                                  15
+system/dict                                  15
+system/role                                  15
+workflow/definition                          13
+workflow/instance                            13
+resource/oss                                 12
+tool/gen                                     12
+mag/spatial                                  10
+mag/mapprod                                   9
+mag/plan                                      9
 ```
-## 2. RESTful 风格画像
-| 样式 | 数量 | 评价 |
-|---|---|---|
-| REST-标准 `资源/{id}` | 84 | ✅ 规范 |
-| REST-嵌套（多路径参数，如 `/mag/alarm/{id}/ack`） | 26 | ✅ 规范 |
-| 集合资源端点（`POST/PUT /资源/`，同路径双动词） | GET 22 · POST 33 · PUT 30 | ✅ 教科书式集合路由，31 条路径存在多动词复用 |
-| RuoYi 查询（`GET /list` + 查询参数） | 40 | ⚠️ 惯例式（过滤条件放 query，非规范但一致） |
-| 动作型 RPC 端点（GET 92 / POST 59 / PUT 44 / DELETE 4） | 199 | ⚠️ 主体为 RuoYi 框架惯例 + 业务动作（ack/assign/sync/bootstrap） |
-| 文件操作（export/import/template） | 13 | ✅ 惯例 |
 
-**mag-web 专属聚合端点**：`MagBootstrapController` 提供 **20 个 `bootstrap`** 页面聚合端点（每业务页一次拉取首屏数据），属面向前端的 BFF 风格。
+## 2. RESTful 风格画像（脚本口径：静态可判部分）
+| 样式 | 数量 |
+|---|---|
+| 集合资源（同路径多动词复用） | 33 |
+| 动作型/列表型端点（list / export / getInfo / sync…） | 101 |
+| 标准资源 路径参数 `{…Id}` 结尾形态估算 | 93 |
 
+> 深度风格评价与瑕疵清单见 §3/§4（手写节，人工维护）。
+
+<!-- ===== 以下 §3/§4 为人工评审节，脚本生成时原样保留 ===== -->
 ## 3. 匿名放行面（安全清单，实测验证）
 来源 `SaTokenWebConfig.AUTH_EXCLUDES`：
 | 路径 | 用途 | 实测 |
@@ -70,169 +67,20 @@ system/post                                  8
 4. **`/resource/oss/file/**` 通配符匿名读** —— 建议确认 LocalOssFileController 对 `..` 路径穿越做了防护，且文件名不带权限校验（桶内所有文件匿名可读）是否符合预期。
 5. **`/mag/stream/ingest` 匿名** —— 依赖 nginx 层只允许 device-gateway 来源访问，若 8083 直接暴露需加设备签名。
 
-## 5. 全量端点清单
+## 5. 全量端点清单（脚本生成）
 
-### `mag-security`（4）— 认证（login/logout/code/me）
-
-| 动词 | 路径 | Controller.method |
-|---|---|---|
-| GET | `/auth/code` | CaptchaController.code |
-| POST | `/auth/login` | AuthController.login |
-| POST | `/auth/logout` | AuthController.logout |
-| GET | `/auth/me` | AuthController.me |
-
-### `mag-module-system`（141）— 系统管理 system / 监控 monitor / 资源 resource / 代码生成 tool
+### `mag-infra`（1）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
-| GET | `/` | IndexController.index |
-| GET | `/auth/binding/{source}` | AuthExtensionController.authBinding |
-| POST | `/auth/register` | AuthExtensionController.register |
-| POST | `/auth/social/callback` | AuthExtensionController.socialCallback |
-| DELETE | `/auth/unlock/{socialId}` | AuthExtensionController.unlockSocial |
-| GET | `/monitor/cache/` | CacheController.getInfo |
-| DELETE | `/monitor/loginInfo/clean` | SysLoginInfoController.clean |
-| POST | `/monitor/loginInfo/export` | SysLoginInfoController.export |
-| GET | `/monitor/loginInfo/list` | SysLoginInfoController.list |
-| GET | `/monitor/loginInfo/unlock/{userName}` | SysLoginInfoController.unlock |
-| DELETE | `/monitor/loginInfo/{infoIds}` | SysLoginInfoController.remove |
-| GET | `/monitor/online/` | SysUserOnlineController.getInfo |
-| GET | `/monitor/online/list` | SysUserOnlineController.list |
-| DELETE | `/monitor/online/myself/{tokenId}` | SysUserOnlineController.remove |
-| DELETE | `/monitor/online/{tokenId}` | SysUserOnlineController.forceLogout |
-| DELETE | `/monitor/operlog/clean` | SysOperlogController.clean |
-| POST | `/monitor/operlog/export` | SysOperlogController.export |
-| GET | `/monitor/operlog/list` | SysOperlogController.list |
-| DELETE | `/monitor/operlog/{operIds}` | SysOperlogController.remove |
-| GET | `/resource/email/code` | ResourceCodeController.emailCode |
-| GET | `/resource/message/box` | SysMessageController.getBox |
-| POST | `/resource/oss/` | SysOssController.upload |
-| POST | `/resource/oss/config/` | SysOssConfigController.add |
-| PUT | `/resource/oss/config/` | SysOssConfigController.edit |
-| PUT | `/resource/oss/config/changeStatus` | SysOssConfigController.changeStatus |
-| GET | `/resource/oss/config/list` | SysOssConfigController.list |
-| DELETE | `/resource/oss/config/{ossConfigIds}` | SysOssConfigController.remove |
-| GET | `/resource/oss/config/{ossConfigId}` | SysOssConfigController.getInfo |
-| GET | `/resource/oss/download/{ossId}` | SysOssController.download |
-| GET | `/resource/oss/list` | SysOssController.list |
-| GET | `/resource/oss/listByIds/{ossIds}` | SysOssController.listByIds |
-| DELETE | `/resource/oss/{ossIds}` | SysOssController.remove |
-| GET | `/resource/sms/code` | ResourceCodeController.smsCode |
-| POST | `/system/client/` | SysClientController.add |
-| PUT | `/system/client/` | SysClientController.edit |
-| PUT | `/system/client/changeStatus` | SysClientController.changeStatus |
-| POST | `/system/client/export` | SysClientController.export |
-| GET | `/system/client/list` | SysClientController.list |
-| DELETE | `/system/client/{ids}` | SysClientController.remove |
-| GET | `/system/client/{id}` | SysClientController.getInfo |
-| GET | `/system/config/` | SysConfigController.getInfo |
-| GET | `/system/config/` | SysConfigController.getConfigKey |
-| POST | `/system/config/` | SysConfigController.add |
-| PUT | `/system/config/` | SysConfigController.edit |
-| POST | `/system/config/export` | SysConfigController.export |
-| GET | `/system/config/list` | SysConfigController.list |
-| DELETE | `/system/config/refreshCache` | SysConfigController.refreshCache |
-| PUT | `/system/config/updateByKey` | SysConfigController.updateByKey |
-| DELETE | `/system/config/{configIds}` | SysConfigController.remove |
-| GET | `/system/dept/` | SysDeptController.getInfo |
-| POST | `/system/dept/` | SysDeptController.add |
-| PUT | `/system/dept/` | SysDeptController.edit |
-| GET | `/system/dept/list` | SysDeptController.list |
-| GET | `/system/dept/list/exclude/{deptId}` | SysDeptController.excludeChild |
-| GET | `/system/dept/optionselect` | SysDeptController.optionselect |
-| DELETE | `/system/dept/{deptId}` | SysDeptController.remove |
-| GET | `/system/dict/data/` | SysDictDataController.getInfo |
-| GET | `/system/dict/data/` | SysDictDataController.dictType |
-| POST | `/system/dict/data/` | SysDictDataController.add |
-| PUT | `/system/dict/data/` | SysDictDataController.edit |
-| POST | `/system/dict/data/export` | SysDictDataController.export |
-| GET | `/system/dict/data/list` | SysDictDataController.list |
-| DELETE | `/system/dict/data/{dictCodes}` | SysDictDataController.remove |
-| GET | `/system/dict/type/` | SysDictTypeController.getInfo |
-| POST | `/system/dict/type/` | SysDictTypeController.add |
-| PUT | `/system/dict/type/` | SysDictTypeController.edit |
-| POST | `/system/dict/type/export` | SysDictTypeController.export |
-| GET | `/system/dict/type/list` | SysDictTypeController.list |
-| GET | `/system/dict/type/optionselect` | SysDictTypeController.optionselect |
-| DELETE | `/system/dict/type/refreshCache` | SysDictTypeController.refreshCache |
-| DELETE | `/system/dict/type/{dictIds}` | SysDictTypeController.remove |
-| GET | `/system/menu/` | SysMenuController.getInfo |
-| GET | `/system/menu/` | SysMenuController.roleMenuTreeselect |
-| POST | `/system/menu/` | SysMenuController.add |
-| PUT | `/system/menu/` | SysMenuController.edit |
-| DELETE | `/system/menu/cascade/{menuIds}` | SysMenuController.remove |
-| GET | `/system/menu/getRouters` | SysMenuController.getRouters |
-| GET | `/system/menu/list` | SysMenuController.list |
-| GET | `/system/menu/treeselect` | SysMenuController.treeselect |
-| DELETE | `/system/menu/{menuId}` | SysMenuController.remove |
-| GET | `/system/notice/` | SysNoticeController.getInfo |
-| POST | `/system/notice/` | SysNoticeController.add |
-| PUT | `/system/notice/` | SysNoticeController.edit |
-| GET | `/system/notice/list` | SysNoticeController.list |
-| DELETE | `/system/notice/{noticeIds}` | SysNoticeController.remove |
-| GET | `/system/post/` | SysPostController.getInfo |
-| POST | `/system/post/` | SysPostController.add |
-| PUT | `/system/post/` | SysPostController.edit |
-| GET | `/system/post/deptTree` | SysPostController.deptTree |
-| POST | `/system/post/export` | SysPostController.export |
-| GET | `/system/post/list` | SysPostController.list |
-| GET | `/system/post/optionselect` | SysPostController.optionselect |
-| DELETE | `/system/post/{postIds}` | SysPostController.remove |
-| GET | `/system/role/` | SysRoleController.getInfo |
-| GET | `/system/role/` | SysRoleController.roleDeptTreeselect |
-| POST | `/system/role/` | SysRoleController.add |
-| PUT | `/system/role/` | SysRoleController.edit |
-| GET | `/system/role/authUser/allocatedList` | SysRoleController.allocatedList |
-| PUT | `/system/role/authUser/cancel` | SysRoleController.cancelAuthUser |
-| PUT | `/system/role/authUser/cancelAll` | SysRoleController.cancelAuthUserAll |
-| PUT | `/system/role/authUser/selectAll` | SysRoleController.selectAuthUserAll |
-| GET | `/system/role/authUser/unallocatedList` | SysRoleController.unallocatedList |
-| PUT | `/system/role/changeStatus` | SysRoleController.changeStatus |
-| POST | `/system/role/export` | SysRoleController.export |
-| GET | `/system/role/list` | SysRoleController.list |
-| GET | `/system/role/optionselect` | SysRoleController.optionselect |
-| PUT | `/system/role/permission` | SysRoleController.editPermission |
-| DELETE | `/system/role/{roleIds}` | SysRoleController.remove |
-| GET | `/system/social/list` | SysSocialController.list |
-| GET | `/system/user/` | SysUserController.getInfo |
-| POST | `/system/user/` | SysUserController.importData |
-| POST | `/system/user/` | SysUserController.add |
-| PUT | `/system/user/` | SysUserController.edit |
-| PUT | `/system/user/authRole` | SysUserController.insertAuthRole |
-| GET | `/system/user/authRole/{userId}` | SysUserController.authRole |
-| PUT | `/system/user/changeStatus` | SysUserController.changeStatus |
-| GET | `/system/user/deptTree` | SysUserController.deptTree |
-| POST | `/system/user/export` | SysUserController.export |
-| GET | `/system/user/getInfo` | SysUserController.getInfo |
-| POST | `/system/user/importTemplate` | SysUserController.importTemplate |
-| GET | `/system/user/list` | SysUserController.list |
-| GET | `/system/user/list/dept/{deptId}` | SysUserController.listByDept |
-| GET | `/system/user/optionselect` | SysUserController.optionselect |
-| GET | `/system/user/profile/` | SysProfileController.profile |
-| PUT | `/system/user/profile/` | SysProfileController.updateProfile |
-| PUT | `/system/user/profile/updatePwd` | SysProfileController.updatePwd |
-| PUT | `/system/user/resetPwd` | SysUserController.resetPwd |
-| GET | `/system/user/unlock/{userId}` | SysUserController.unlock |
-| DELETE | `/system/user/{userIds}` | SysUserController.remove |
-| GET | `/tool/gen/` | GenController.getInfo |
-| GET | `/tool/gen/` | GenController.columnList |
-| GET | `/tool/gen/` | GenController.getCurrentDataSourceNameList |
-| PUT | `/tool/gen/` | GenController.editSave |
-| GET | `/tool/gen/batchGenCode` | GenController.batchGenCode |
-| GET | `/tool/gen/db/list` | GenController.dataList |
-| GET | `/tool/gen/download/{tableId}` | GenController.download |
-| POST | `/tool/gen/importTable` | GenController.importTableSave |
-| GET | `/tool/gen/list` | GenController.genList |
-| GET | `/tool/gen/preview/{tableId}` | GenController.preview |
-| GET | `/tool/gen/synchDb/{tableId}` | GenController.synchDb |
-| DELETE | `/tool/gen/{tableIds}` | GenController.remove |
+| GET | `/resource/oss/file/**` | LocalOssFileController.get |
 
-### `mag-module-biz`（140）— 地磁业务域 mag/*（任务/地图/设备/告警/空间等）
+### `mag-module-biz`（142）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
-| POST | `/mag/alarm/` | MagAlarmController.add |
-| PUT | `/mag/alarm/` | MagAlarmController.edit |
+| POST | `/mag/alarm` | MagAlarmController.add |
+| PUT | `/mag/alarm` | MagAlarmController.edit |
 | GET | `/mag/alarm/list` | MagAlarmController.list |
 | DELETE | `/mag/alarm/{ids}` | MagAlarmController.remove |
 | GET | `/mag/alarm/{id}` | MagAlarmController.info |
@@ -244,17 +92,17 @@ system/post                                  8
 | GET | `/mag/algo/task/{id}/quality-report` | MagAlgoController.taskQualityReport |
 | GET | `/mag/algo/task/{id}/shards` | MagAlgoController.taskShards |
 | GET | `/mag/api/bootstrap` | MagBootstrapController.apiPageBootstrap |
-| POST | `/mag/audit/` | MagAuditController.add |
+| POST | `/mag/audit` | MagAuditController.add |
 | GET | `/mag/audit/bootstrap` | MagBootstrapController.auditPageBootstrap |
 | GET | `/mag/audit/list` | MagAuditController.list |
 | GET | `/mag/bootstrap` | MagBootstrapController.bootstrap |
-| POST | `/mag/calib/` | MagCalibController.add |
-| PUT | `/mag/calib/` | MagCalibController.edit |
+| POST | `/mag/calib` | MagCalibController.add |
+| PUT | `/mag/calib` | MagCalibController.edit |
 | GET | `/mag/calib/list` | MagCalibController.list |
 | DELETE | `/mag/calib/{ids}` | MagCalibController.remove |
 | GET | `/mag/calib/{id}` | MagCalibController.info |
-| POST | `/mag/cert/` | MagCertController.add |
-| PUT | `/mag/cert/` | MagCertController.edit |
+| POST | `/mag/cert` | MagCertController.add |
+| PUT | `/mag/cert` | MagCertController.edit |
 | GET | `/mag/cert/list` | MagCertController.list |
 | DELETE | `/mag/cert/{ids}` | MagCertController.remove |
 | POST | `/mag/cert/{ids}/revoke` | MagCertController.revoke |
@@ -266,42 +114,44 @@ system/post                                  8
 | GET | `/mag/dashboard/kpi` | MagDashboardController.kpi |
 | GET | `/mag/dashboard/map-overlay` | MagDashboardController.mapOverlay |
 | GET | `/mag/dashboard/todos` | MagDashboardController.todos |
-| GET | `/mag/data/` | MagDataController.search |
 | GET | `/mag/data/bootstrap` | MagBootstrapController.dataPageBootstrap |
-| POST | `/mag/datasource/` | MagDataSourceController.add |
-| PUT | `/mag/datasource/` | MagDataSourceController.edit |
+| GET | `/mag/data/search` | MagDataController.search |
+| POST | `/mag/datasource` | MagDataSourceController.add |
+| PUT | `/mag/datasource` | MagDataSourceController.edit |
 | GET | `/mag/datasource/bootstrap` | MagBootstrapController.datasourcePageBootstrap |
 | GET | `/mag/datasource/list` | MagDataSourceController.list |
 | DELETE | `/mag/datasource/{ids}` | MagDataSourceController.remove |
 | GET | `/mag/datasource/{id}` | MagDataSourceController.info |
-| POST | `/mag/device/` | MagDeviceController.add |
-| PUT | `/mag/device/` | MagDeviceController.edit |
+| POST | `/mag/device` | MagDeviceController.add |
+| PUT | `/mag/device` | MagDeviceController.edit |
 | GET | `/mag/device/bootstrap` | MagDeviceController.bootstrap |
 | GET | `/mag/device/list` | MagDeviceController.list |
 | DELETE | `/mag/device/{ids}` | MagDeviceController.remove |
 | GET | `/mag/device/{id}` | MagDeviceController.info |
 | GET | `/mag/gaps/bootstrap` | MagBootstrapController.gapsPageBootstrap |
+| POST | `/mag/gaps/checklist/{id}/status` | MagBootstrapController.gapChecklistStatus |
 | GET | `/mag/gateway/bootstrap` | MagBootstrapController.gatewayPageBootstrap |
 | GET | `/mag/gis/bootstrap` | MagGisController.gisBootstrap |
 | GET | `/mag/gis/tree` | MagGisController.tree |
 | GET | `/mag/gis/types` | MagGisController.types |
 | POST | `/mag/gis/types/sync-dict` | MagGisController.syncDict |
-| POST | `/mag/group/` | MagDeviceGroupController.add |
-| PUT | `/mag/group/` | MagDeviceGroupController.edit |
+| POST | `/mag/group` | MagDeviceGroupController.add |
+| PUT | `/mag/group` | MagDeviceGroupController.edit |
 | GET | `/mag/group/list` | MagDeviceGroupController.list |
 | DELETE | `/mag/group/{ids}` | MagDeviceGroupController.remove |
 | GET | `/mag/group/{id}` | MagDeviceGroupController.info |
-| POST | `/mag/gw/` | MagGwController.add |
-| PUT | `/mag/gw/` | MagGwController.edit |
+| POST | `/mag/gw` | MagGwController.add |
+| PUT | `/mag/gw` | MagGwController.edit |
 | GET | `/mag/gw/list` | MagGwController.list |
 | DELETE | `/mag/gw/{ids}` | MagGwController.remove |
 | GET | `/mag/gw/{id}` | MagGwController.info |
 | POST | `/mag/infra/geoserver/sync` | MagInfraController.geoserverSync |
 | POST | `/mag/infra/postgis/sync-resume` | MagInfraController.postgisSyncResume |
+| GET | `/mag/infra/postgis/sync-status` | MagInfraController.postgisSyncStatus |
 | GET | `/mag/infra/status` | MagInfraController.status |
 | GET | `/mag/magmap/bootstrap` | MagBootstrapController.magmapPageBootstrap |
-| POST | `/mag/mapprod/` | MagMapProdController.add |
-| PUT | `/mag/mapprod/` | MagMapProdController.edit |
+| POST | `/mag/mapprod` | MagMapProdController.add |
+| PUT | `/mag/mapprod` | MagMapProdController.edit |
 | GET | `/mag/mapprod/list` | MagMapProdController.list |
 | DELETE | `/mag/mapprod/{ids}` | MagMapProdController.remove |
 | GET | `/mag/mapprod/{id}` | MagMapProdController.info |
@@ -309,8 +159,8 @@ system/post                                  8
 | POST | `/mag/mapprod/{id}/gray` | MagMapProdController.gray |
 | POST | `/mag/mapprod/{id}/publish` | MagMapProdController.publish |
 | POST | `/mag/mapprod/{id}/retest` | MagMapProdController.retest |
-| POST | `/mag/mission/` | MagMissionController.add |
-| PUT | `/mag/mission/` | MagMissionController.edit |
+| POST | `/mag/mission` | MagMissionController.add |
+| PUT | `/mag/mission` | MagMissionController.edit |
 | POST | `/mag/mission/draft` | MagMissionController.saveDraft |
 | GET | `/mag/mission/list` | MagMissionController.list |
 | POST | `/mag/mission/validate-route` | MagMissionController.validateRoute |
@@ -325,12 +175,12 @@ system/post                                  8
 | POST | `/mag/mission/{id}/reject` | MagMissionController.reject |
 | POST | `/mag/mission/{id}/resume` | MagMissionController.resume |
 | GET | `/mag/monitor/bootstrap` | MagBootstrapController.monitorPageBootstrap |
-| POST | `/mag/nav/` | MagNavController.add |
+| POST | `/mag/nav` | MagNavController.add |
 | GET | `/mag/nav/list` | MagNavController.list |
 | GET | `/mag/nav/{id}` | MagNavController.info |
 | GET | `/mag/ops/bootstrap` | MagBootstrapController.opsPageBootstrap |
-| POST | `/mag/plan/` | MagPlanController.add |
-| PUT | `/mag/plan/` | MagPlanController.edit |
+| POST | `/mag/plan` | MagPlanController.add |
+| PUT | `/mag/plan` | MagPlanController.edit |
 | GET | `/mag/plan/latest` | MagPlanController.latest |
 | GET | `/mag/plan/list` | MagPlanController.list |
 | DELETE | `/mag/plan/{ids}` | MagPlanController.remove |
@@ -343,8 +193,8 @@ system/post                                  8
 | POST | `/mag/prod/job/{id}/abort` | MagProdController.jobAbort |
 | POST | `/mag/prod/job/{id}/retry` | MagProdController.jobRetry |
 | GET | `/mag/prod/nodes` | MagProdController.nodes |
-| POST | `/mag/prodjob/` | MagProdJobController.add |
-| PUT | `/mag/prodjob/` | MagProdJobController.edit |
+| POST | `/mag/prodjob` | MagProdJobController.add |
+| PUT | `/mag/prodjob` | MagProdJobController.edit |
 | GET | `/mag/prodjob/list` | MagProdJobController.list |
 | DELETE | `/mag/prodjob/{ids}` | MagProdJobController.remove |
 | GET | `/mag/prodjob/{id}` | MagProdJobController.info |
@@ -354,8 +204,8 @@ system/post                                  8
 | GET | `/mag/replay/meta` | MagReplayController.meta |
 | GET | `/mag/replay/nav` | MagReplayController.nav |
 | GET | `/mag/replay/series` | MagReplayController.series |
-| POST | `/mag/spatial/` | MagSpatialController.add |
-| PUT | `/mag/spatial/` | MagSpatialController.edit |
+| POST | `/mag/spatial` | MagSpatialController.add |
+| PUT | `/mag/spatial` | MagSpatialController.edit |
 | POST | `/mag/spatial/conflict-check` | MagSpatialController.conflictCheck |
 | GET | `/mag/spatial/export` | MagSpatialController.spatialExport |
 | POST | `/mag/spatial/import` | MagSpatialController.spatialImport |
@@ -366,26 +216,202 @@ system/post                                  8
 | POST | `/mag/spatial/{id}/hide` | MagSpatialController.hide |
 | GET | `/mag/system/bootstrap` | MagBootstrapController.systemPageBootstrap |
 | GET | `/mag/telemetry/series` | MagTelemetryController.series |
-| POST | `/mag/transfer/` | MagTransferController.add |
-| PUT | `/mag/transfer/` | MagTransferController.edit |
+| POST | `/mag/transfer` | MagTransferController.add |
+| PUT | `/mag/transfer` | MagTransferController.edit |
 | GET | `/mag/transfer/list` | MagTransferController.list |
 | DELETE | `/mag/transfer/{ids}` | MagTransferController.remove |
 | GET | `/mag/transfer/{id}` | MagTransferController.info |
 
-### `mag-module-workflow`（61）— 工作流（warm-flow）
+### `mag-module-openapi`（2）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
-| POST | `/workflow/category/` | FlwCategoryController.add |
-| PUT | `/workflow/category/` | FlwCategoryController.edit |
+| GET | `/open-api/mag/bootstrap` | MagOpenApiProxyController.bootstrap |
+| POST | `/open-api/mag/token` | MagOpenApiController.token |
+
+### `mag-module-stream`（14）
+
+| 动词 | 路径 | Controller.method |
+|---|---|---|
+| POST | `/mag/control` | MagStreamControlController.submit |
+| GET | `/mag/control/audits` | MagStreamControlController.audits |
+| GET | `/mag/dashboard/throughput-trend` | MagLiveDataController.dashboardThroughputTrend |
+| GET | `/mag/devices/{deviceId}/snapshot` | MagStreamSnapshotController.snapshot |
+| GET | `/mag/gateway/live/metrics` | MagLiveDataController.gatewayLiveMetrics |
+| GET | `/mag/gateway/live/summary` | MagLiveDataController.gatewayLiveSummary |
+| GET | `/mag/monitor/metrics` | MagStreamMetricsController.metrics |
+| GET | `/mag/monitor/positions` | MagLiveDataController.monitorPositions |
+| GET | `/mag/monitor/snapshot-all` | MagLiveDataController.monitorSnapshotAll |
+| GET | `/mag/monitor/telemetry/recent` | MagLiveDataController.monitorTelemetryRecent |
+| POST | `/mag/monitor/trace/send` | MagLiveDataController.traceSend |
+| POST | `/mag/stream/ingest` | MagStreamIngestController.ingest |
+| POST | `/mag/stream/mission/reply` | MagStreamMissionReplyController.reply |
+| POST | `/mag/stream/transfer/progress` | MagStreamTransferController.progress |
+
+### `mag-module-system`（146）
+
+| 动词 | 路径 | Controller.method |
+|---|---|---|
+| GET | `/` | IndexController.index |
+| GET | `/auth/binding/{source}` | AuthExtensionController.authBinding |
+| POST | `/auth/register` | AuthExtensionController.register |
+| POST | `/auth/social/callback` | AuthExtensionController.socialCallback |
+| DELETE | `/auth/unlock/{socialId}` | AuthExtensionController.unlockSocial |
+| GET | `/monitor/cache` | CacheController.getInfo |
+| DELETE | `/monitor/loginInfo/clean` | SysLoginInfoController.clean |
+| POST | `/monitor/loginInfo/export` | SysLoginInfoController.export |
+| GET | `/monitor/loginInfo/list` | SysLoginInfoController.list |
+| GET | `/monitor/loginInfo/unlock/{userName}` | SysLoginInfoController.unlock |
+| DELETE | `/monitor/loginInfo/{infoIds}` | SysLoginInfoController.remove |
+| GET | `/monitor/online` | SysUserOnlineController.getInfo |
+| GET | `/monitor/online/list` | SysUserOnlineController.list |
+| DELETE | `/monitor/online/myself/{tokenId}` | SysUserOnlineController.remove |
+| DELETE | `/monitor/online/{tokenId}` | SysUserOnlineController.forceLogout |
+| DELETE | `/monitor/operlog/clean` | SysOperlogController.clean |
+| POST | `/monitor/operlog/export` | SysOperlogController.export |
+| GET | `/monitor/operlog/list` | SysOperlogController.list |
+| DELETE | `/monitor/operlog/{operIds}` | SysOperlogController.remove |
+| GET | `/resource/email/code` | ResourceCodeController.emailCode |
+| GET | `/resource/message/box` | SysMessageController.getBox |
+| POST | `/resource/oss/config` | SysOssConfigController.add |
+| PUT | `/resource/oss/config` | SysOssConfigController.edit |
+| PUT | `/resource/oss/config/changeStatus` | SysOssConfigController.changeStatus |
+| GET | `/resource/oss/config/list` | SysOssConfigController.list |
+| DELETE | `/resource/oss/config/{ossConfigIds}` | SysOssConfigController.remove |
+| GET | `/resource/oss/config/{ossConfigId}` | SysOssConfigController.getInfo |
+| GET | `/resource/oss/download/{ossId}` | SysOssController.download |
+| GET | `/resource/oss/list` | SysOssController.list |
+| GET | `/resource/oss/listByIds/{ossIds}` | SysOssController.listByIds |
+| POST | `/resource/oss/upload` | SysOssController.upload |
+| DELETE | `/resource/oss/{ossIds}` | SysOssController.remove |
+| GET | `/resource/sms/code` | ResourceCodeController.smsCode |
+| POST | `/system/client` | SysClientController.add |
+| PUT | `/system/client` | SysClientController.edit |
+| PUT | `/system/client/changeStatus` | SysClientController.changeStatus |
+| POST | `/system/client/export` | SysClientController.export |
+| GET | `/system/client/list` | SysClientController.list |
+| DELETE | `/system/client/{ids}` | SysClientController.remove |
+| GET | `/system/client/{id}` | SysClientController.getInfo |
+| POST | `/system/config` | SysConfigController.add |
+| PUT | `/system/config` | SysConfigController.edit |
+| GET | `/system/config/configKey/{configKey}` | SysConfigController.getConfigKey |
+| POST | `/system/config/export` | SysConfigController.export |
+| GET | `/system/config/list` | SysConfigController.list |
+| DELETE | `/system/config/refreshCache` | SysConfigController.refreshCache |
+| PUT | `/system/config/updateByKey` | SysConfigController.updateByKey |
+| DELETE | `/system/config/{configIds}` | SysConfigController.remove |
+| GET | `/system/config/{configId}` | SysConfigController.getInfo |
+| POST | `/system/dept` | SysDeptController.add |
+| PUT | `/system/dept` | SysDeptController.edit |
+| GET | `/system/dept/list` | SysDeptController.list |
+| GET | `/system/dept/list/exclude/{deptId}` | SysDeptController.excludeChild |
+| GET | `/system/dept/optionselect` | SysDeptController.optionselect |
+| DELETE | `/system/dept/{deptId}` | SysDeptController.remove |
+| GET | `/system/dept/{deptId}` | SysDeptController.getInfo |
+| POST | `/system/dict/data` | SysDictDataController.add |
+| PUT | `/system/dict/data` | SysDictDataController.edit |
+| POST | `/system/dict/data/export` | SysDictDataController.export |
+| GET | `/system/dict/data/list` | SysDictDataController.list |
+| GET | `/system/dict/data/type/{dictType}` | SysDictDataController.dictType |
+| DELETE | `/system/dict/data/{dictCodes}` | SysDictDataController.remove |
+| GET | `/system/dict/data/{dictCode}` | SysDictDataController.getInfo |
+| POST | `/system/dict/type` | SysDictTypeController.add |
+| PUT | `/system/dict/type` | SysDictTypeController.edit |
+| POST | `/system/dict/type/export` | SysDictTypeController.export |
+| GET | `/system/dict/type/list` | SysDictTypeController.list |
+| GET | `/system/dict/type/optionselect` | SysDictTypeController.optionselect |
+| DELETE | `/system/dict/type/refreshCache` | SysDictTypeController.refreshCache |
+| DELETE | `/system/dict/type/{dictIds}` | SysDictTypeController.remove |
+| GET | `/system/dict/type/{dictId}` | SysDictTypeController.getInfo |
+| POST | `/system/menu` | SysMenuController.add |
+| PUT | `/system/menu` | SysMenuController.edit |
+| DELETE | `/system/menu/cascade/{menuIds}` | SysMenuController.remove |
+| GET | `/system/menu/getRouters` | SysMenuController.getRouters |
+| GET | `/system/menu/list` | SysMenuController.list |
+| GET | `/system/menu/roleMenuTreeselect/{roleId}` | SysMenuController.roleMenuTreeselect |
+| GET | `/system/menu/treeselect` | SysMenuController.treeselect |
+| DELETE | `/system/menu/{menuId}` | SysMenuController.remove |
+| GET | `/system/menu/{menuId}` | SysMenuController.getInfo |
+| POST | `/system/notice` | SysNoticeController.add |
+| PUT | `/system/notice` | SysNoticeController.edit |
+| GET | `/system/notice/list` | SysNoticeController.list |
+| DELETE | `/system/notice/{noticeIds}` | SysNoticeController.remove |
+| GET | `/system/notice/{noticeId}` | SysNoticeController.getInfo |
+| POST | `/system/post` | SysPostController.add |
+| PUT | `/system/post` | SysPostController.edit |
+| GET | `/system/post/deptTree` | SysPostController.deptTree |
+| POST | `/system/post/export` | SysPostController.export |
+| GET | `/system/post/list` | SysPostController.list |
+| GET | `/system/post/optionselect` | SysPostController.optionselect |
+| DELETE | `/system/post/{postIds}` | SysPostController.remove |
+| GET | `/system/post/{postId}` | SysPostController.getInfo |
+| POST | `/system/role` | SysRoleController.add |
+| PUT | `/system/role` | SysRoleController.edit |
+| GET | `/system/role/authUser/allocatedList` | SysRoleController.allocatedList |
+| PUT | `/system/role/authUser/cancel` | SysRoleController.cancelAuthUser |
+| PUT | `/system/role/authUser/cancelAll` | SysRoleController.cancelAuthUserAll |
+| PUT | `/system/role/authUser/selectAll` | SysRoleController.selectAuthUserAll |
+| GET | `/system/role/authUser/unallocatedList` | SysRoleController.unallocatedList |
+| PUT | `/system/role/changeStatus` | SysRoleController.changeStatus |
+| GET | `/system/role/deptTree/{roleId}` | SysRoleController.roleDeptTreeselect |
+| POST | `/system/role/export` | SysRoleController.export |
+| GET | `/system/role/list` | SysRoleController.list |
+| GET | `/system/role/optionselect` | SysRoleController.optionselect |
+| PUT | `/system/role/permission` | SysRoleController.editPermission |
+| DELETE | `/system/role/{roleIds}` | SysRoleController.remove |
+| GET | `/system/role/{roleId}` | SysRoleController.getInfo |
+| GET | `/system/social/list` | SysSocialController.list |
+| POST | `/system/tenant` | MagTenantController.add |
+| PUT | `/system/tenant` | MagTenantController.edit |
+| GET | `/system/tenant/list` | MagTenantController.list |
+| DELETE | `/system/tenant/{ids}` | MagTenantController.remove |
+| GET | `/system/tenant/{id}` | MagTenantController.getInfo |
+| GET | `/system/user` | SysUserController.getInfo |
+| POST | `/system/user` | SysUserController.add |
+| PUT | `/system/user` | SysUserController.edit |
+| PUT | `/system/user/authRole` | SysUserController.insertAuthRole |
+| GET | `/system/user/authRole/{userId}` | SysUserController.authRole |
+| PUT | `/system/user/changeStatus` | SysUserController.changeStatus |
+| GET | `/system/user/deptTree` | SysUserController.deptTree |
+| POST | `/system/user/export` | SysUserController.export |
+| GET | `/system/user/getInfo` | SysUserController.getInfo |
+| POST | `/system/user/importData` | SysUserController.importData |
+| POST | `/system/user/importTemplate` | SysUserController.importTemplate |
+| GET | `/system/user/list` | SysUserController.list |
+| GET | `/system/user/list/dept/{deptId}` | SysUserController.listByDept |
+| GET | `/system/user/optionselect` | SysUserController.optionselect |
+| GET | `/system/user/profile` | SysProfileController.profile |
+| PUT | `/system/user/profile` | SysProfileController.updateProfile |
+| PUT | `/system/user/profile/updatePwd` | SysProfileController.updatePwd |
+| PUT | `/system/user/resetPwd` | SysUserController.resetPwd |
+| GET | `/system/user/unlock/{userId}` | SysUserController.unlock |
+| DELETE | `/system/user/{userIds}` | SysUserController.remove |
+| PUT | `/tool/gen` | GenController.editSave |
+| GET | `/tool/gen/batchGenCode` | GenController.batchGenCode |
+| GET | `/tool/gen/column/{tableId}` | GenController.columnList |
+| GET | `/tool/gen/db/list` | GenController.dataList |
+| GET | `/tool/gen/download/{tableId}` | GenController.download |
+| GET | `/tool/gen/getDataNames` | GenController.getCurrentDataSourceNameList |
+| POST | `/tool/gen/importTable` | GenController.importTableSave |
+| GET | `/tool/gen/list` | GenController.genList |
+| GET | `/tool/gen/preview/{tableId}` | GenController.preview |
+| GET | `/tool/gen/synchDb/{tableId}` | GenController.synchDb |
+| DELETE | `/tool/gen/{tableIds}` | GenController.remove |
+| GET | `/tool/gen/{tableId}` | GenController.getInfo |
+
+### `mag-module-workflow`（61）
+
+| 动词 | 路径 | Controller.method |
+|---|---|---|
+| POST | `/workflow/category` | FlwCategoryController.add |
+| PUT | `/workflow/category` | FlwCategoryController.edit |
 | GET | `/workflow/category/categoryTree` | FlwCategoryController.categoryTree |
 | POST | `/workflow/category/export` | FlwCategoryController.export |
 | GET | `/workflow/category/list` | FlwCategoryController.list |
 | DELETE | `/workflow/category/{categoryId}` | FlwCategoryController.remove |
 | GET | `/workflow/category/{categoryId}` | FlwCategoryController.getInfo |
-| GET | `/workflow/definition/` | FlwDefinitionController.getInfo |
-| POST | `/workflow/definition/` | FlwDefinitionController.add |
-| PUT | `/workflow/definition/` | FlwDefinitionController.edit |
+| POST | `/workflow/definition` | FlwDefinitionController.add |
+| PUT | `/workflow/definition` | FlwDefinitionController.edit |
 | PUT | `/workflow/definition/active/{id}` | FlwDefinitionController.active |
 | POST | `/workflow/definition/copy/{id}` | FlwDefinitionController.copy |
 | POST | `/workflow/definition/exportDef/{id}` | FlwDefinitionController.exportDef |
@@ -396,6 +422,7 @@ system/post                                  8
 | GET | `/workflow/definition/unPublishList` | FlwDefinitionController.unPublishList |
 | GET | `/workflow/definition/xmlString/{id}` | FlwDefinitionController.xmlString |
 | DELETE | `/workflow/definition/{ids}` | FlwDefinitionController.remove |
+| GET | `/workflow/definition/{id}` | FlwDefinitionController.getInfo |
 | PUT | `/workflow/instance/active/{id}` | FlwInstanceController.active |
 | PUT | `/workflow/instance/cancelProcessApply` | FlwInstanceController.cancelProcessApply |
 | DELETE | `/workflow/instance/deleteByBusinessIds/{businessIds}` | FlwInstanceController.deleteByBusinessIds |
@@ -409,15 +436,15 @@ system/post                                  8
 | GET | `/workflow/instance/pageByFinish` | FlwInstanceController.selectFinishInstanceList |
 | GET | `/workflow/instance/pageByRunning` | FlwInstanceController.selectRunningInstanceList |
 | PUT | `/workflow/instance/updateVariable` | FlwInstanceController.updateVariable |
-| POST | `/workflow/leave/` | TestLeaveController.add |
-| PUT | `/workflow/leave/` | TestLeaveController.edit |
+| POST | `/workflow/leave` | TestLeaveController.add |
+| PUT | `/workflow/leave` | TestLeaveController.edit |
 | POST | `/workflow/leave/export` | TestLeaveController.export |
 | GET | `/workflow/leave/list` | TestLeaveController.list |
 | POST | `/workflow/leave/submitAndFlowStart` | TestLeaveController.submitAndFlowStart |
 | DELETE | `/workflow/leave/{ids}` | TestLeaveController.remove |
 | GET | `/workflow/leave/{id}` | TestLeaveController.getInfo |
-| POST | `/workflow/spel/` | FlwSpelController.add |
-| PUT | `/workflow/spel/` | FlwSpelController.edit |
+| POST | `/workflow/spel` | FlwSpelController.add |
+| PUT | `/workflow/spel` | FlwSpelController.edit |
 | GET | `/workflow/spel/list` | FlwSpelController.list |
 | DELETE | `/workflow/spel/{ids}` | FlwSpelController.remove |
 | GET | `/workflow/spel/{id}` | FlwSpelController.getInfo |
@@ -438,34 +465,13 @@ system/post                                  8
 | PUT | `/workflow/task/updateAssignee/{userId}` | FlwTaskController.updateAssignee |
 | POST | `/workflow/task/urgeTask` | FlwTaskController.urgeTask |
 
-### `mag-module-stream`（14）— 实时流（设备 ingest/遥测/控制/指标）
+### `mag-security`（6）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
-| POST | `/mag/control/` | MagStreamControlController.submit |
-| GET | `/mag/control/audits` | MagStreamControlController.audits |
-| GET | `/mag/dashboard/throughput-trend` | MagLiveDataController.dashboardThroughputTrend |
-| GET | `/mag/devices/{deviceId}/snapshot` | MagStreamSnapshotController.snapshot |
-| GET | `/mag/gateway/live/metrics` | MagLiveDataController.gatewayLiveMetrics |
-| GET | `/mag/gateway/live/summary` | MagLiveDataController.gatewayLiveSummary |
-| GET | `/mag/monitor/metrics` | MagStreamMetricsController.metrics |
-| GET | `/mag/monitor/positions` | MagLiveDataController.monitorPositions |
-| GET | `/mag/monitor/snapshot-all` | MagLiveDataController.monitorSnapshotAll |
-| GET | `/mag/monitor/telemetry/recent` | MagLiveDataController.monitorTelemetryRecent |
-| POST | `/mag/monitor/trace/send` | MagLiveDataController.traceSend |
-| POST | `/mag/stream/ingest` | MagStreamIngestController.ingest |
-| POST | `/mag/stream/mission/reply` | MagStreamMissionReplyController.reply |
-| POST | `/mag/stream/transfer/progress` | MagStreamTransferController.progress |
-
-### `mag-module-openapi`（2）— 对外开放 API（签名鉴权）
-
-| 动词 | 路径 | Controller.method |
-|---|---|---|
-| GET | `/open-api/mag/bootstrap` | MagOpenApiProxyController.bootstrap |
-| POST | `/open-api/mag/token` | MagOpenApiController.token |
-
-### `mag-infra`（1）— 本地对象存储文件
-
-| 动词 | 路径 | Controller.method |
-|---|---|---|
-| GET | `/resource/oss/file/**` | LocalOssFileController.get |
+| GET | `/auth/code` | CaptchaController.code |
+| POST | `/auth/login` | AuthController.login |
+| POST | `/auth/logout` | AuthController.logout |
+| GET | `/auth/me` | AuthController.me |
+| POST | `/auth/switch-tenant` | AuthController.switchTenant |
+| GET | `/auth/tenants` | AuthController.tenants |

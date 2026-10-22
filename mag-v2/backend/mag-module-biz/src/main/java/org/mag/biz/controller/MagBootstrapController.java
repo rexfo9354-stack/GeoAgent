@@ -25,6 +25,9 @@ import org.mag.domain.mapper.MagProdNodeMapper;
 import org.mag.domain.mapper.MagTransferJobMapper;
 import org.mag.domain.vo.MagBootstrapVo;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -196,6 +199,21 @@ public class MagBootstrapController {
         Map<String, Object> vo = new LinkedHashMap<>();
         vo.put("checklist", pageMapper.selectGapChecklist());
         vo.put("routes", pageMapper.selectRfRoutes());
+        return R.ok(vo);
+    }
+
+    /** 需求跟踪状态更新（P3-2 双向同步：页面操作落库，DB 为唯一事实源，seed/导出脚本沉淀）。 */
+    @PostMapping("/gaps/checklist/{id}/status")
+    public R<Map<String, Object>> gapChecklistStatus(@PathVariable("id") String id,
+                                                     @RequestBody Map<String, String> body) {
+        String status = body == null ? null : body.get("status");
+        if (status == null || !status.matches("pending|done|deferred")) {
+            throw new IllegalArgumentException("不支持的 gap 状态：" + status);
+        }
+        pageMapper.updateGapChecklistStatus(id, status);
+        Map<String, Object> vo = new LinkedHashMap<>();
+        vo.put("id", id);
+        vo.put("status", status);
         return R.ok(vo);
     }
 

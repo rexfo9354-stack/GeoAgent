@@ -1,6 +1,7 @@
 package org.mag.system.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import org.mag.common.core.exception.ServiceException;
 import org.mag.framework.core.utils.MapstructUtils;
 import org.mag.system.domain.SysSocial;
 import org.mag.system.domain.bo.SysSocialBo;
@@ -102,7 +103,17 @@ public class SysSocialServiceImpl implements ISysSocialService {
      * @param entity 待保存的社会化关系实体
      */
     private void validEntityBeforeSave(SysSocial entity) {
-        //TODO 做一些数据校验,如唯一约束
+        // 数据校验：同一来源（source）下 authId 唯一，禁止重复绑定同一次第三方授权
+        if (entity.getAuthId() != null && entity.getSource() != null) {
+            boolean exists = socialMapper.lambda()
+                .eq(SysSocial::getSource, entity.getSource())
+                .eq(SysSocial::getAuthId, entity.getAuthId())
+                .neIfPresent(SysSocial::getId, entity.getId())
+                .exists();
+            if (exists) {
+                throw new ServiceException("同一来源下已存在相同的第三方授权记录（authId 重复）");
+            }
+        }
     }
 
 

@@ -111,7 +111,9 @@ ENDPOINTS = [
 # 旧栈（:8080）已下线，golden/old 为【冻结契约快照】。下列端点由可变共享库数据或
 # 运行配置驱动：数组长度、null↔非空标量翻转、特定 code/msg 迁移不构成契约漂移。
 # 豁免后闸门对这些端点降为「信封 + 键结构」比较（键集/嵌套强弱仍校验，但忽略长度与 null）。
-KNOWN_DRIFT = {
+# P2-4 外置化：优先读 golden/KNOWN_DRIFT.json（可审计配置），缺省回落到内置默认；
+# 改豁免时同步更新 BASELINE.md §3 与该 JSON（golden_drift_sync.py --check 会双向校验）。
+DEFAULT_KNOWN_DRIFT = {
     "mag_alarm_list.json": {
         "why": "告警状态 open→acknowledged（handler/handledAt 由 null 变有值，共享库数据）",
     },
@@ -136,6 +138,21 @@ KNOWN_DRIFT = {
         "allow_msg": True,
     },
 }
+
+def _load_known_drift():
+    """豁免表外置：golden/KNOWN_DRIFT.json 优先，缺省回落 DEFAULT_KNOWN_DRIFT。"""
+    cfg = Path(__file__).resolve().parent / "golden" / "KNOWN_DRIFT.json"
+    try:
+        data = json.loads(cfg.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+    except FileNotFoundError:
+        pass
+    except Exception as e:  # 配置坏则快速失败，避免静默放大豁免
+        raise RuntimeError(f"KNOWN_DRIFT.json 解析失败: {e}") from e
+    return DEFAULT_KNOWN_DRIFT
+
+KNOWN_DRIFT = _load_known_drift()
 
 
 def ep_name(entry):

@@ -21,17 +21,13 @@ export function fetchPostgisSyncStatus() {
   return request.get<any, ApiResult<Record<string, unknown>>>('/mag/infra/postgis/sync-status');
 }
 
-/** 接口管理 bootstrap（端点清单） */
-export function fetchApiBootstrap() {
-  return request.get<any, ApiResult<Record<string, unknown>>>('/mag/api/bootstrap');
-}
-
 /** 需求对照 bootstrap（清单 + 路由） */
 export function fetchGapsBootstrap() {
   return request.get<any, ApiResult<Record<string, unknown>>>('/mag/gaps/bootstrap');
 }
 
-/** 数据中心 bootstrap */
-export function fetchDataBootstrap() {
-  return request.get<any, ApiResult<Record<string, unknown>>>('/mag/data/bootstrap');
+/** 需求跟踪状态更新（P3-2 双向同步：页面 → DB，导出脚本沉淀 seed） */
+export function updateGapStatus(id: string, status: 'pending' | 'done' | 'deferred') {
+  return request.post<any, ApiResult<Record<string, unknown>>>(`/mag/gaps/checklist/${id}/status`, { status });
 }
+

@@ -3,6 +3,7 @@ package org.mag.domain.mapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 import java.util.Map;
@@ -188,6 +189,9 @@ public interface MagPageMapper {
 
     @Select("SELECT * FROM gap_checklist ORDER BY sort_no, id LIMIT 200")
     List<Map<String, Object>> selectGapChecklist();
+
+    @Update("UPDATE gap_checklist SET status = #{status} WHERE id = #{id}")
+    int updateGapChecklistStatus(@Param("id") String id, @Param("status") String status);
 
     @Select("SELECT * FROM rf_route_index ORDER BY sort_no, id LIMIT 100")
     List<Map<String, Object>> selectRfRoutes();

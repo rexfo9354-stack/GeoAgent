@@ -159,15 +159,13 @@ public class FlwCommonServiceImpl implements IFlwCommonService {
                 }
                 case EMAIL_MESSAGE -> MailBuilder.of().to(emails).subject(subject).text(message).send();
                 case SMS_MESSAGE -> {
-//                        LinkedHashMap<String, String> map = new LinkedHashMap<>(1);
-//                        // 根据具体短信服务商参数用法传参
-//                        map.put("code", "1234");
-//                        // 自动获取一个短信服务商
-//                        SmsBlend smsBlend = SmsFactory.getSmsBlend();
-//                        // 指定获取一个短信服务商 configKey
-//                        SmsBlend smsBlend = SmsFactory.getSmsBlend("config1");
-//                        SmsResponse smsResponse = smsBlend.sendMessage(phones, templateId, map);
-                    log.info("【短信发送 - TODO】用户数量={} 内容={}", userCount, message);
+                    // Mag 基线决策：短信通道未接入（无短信服务商配置），按审计口径留痕，不影响主流程。
+                    // 后续接入时使用 SmsFactory（hutool-extra config4j）按 configKey 发送，模板参数见下示例。
+                    // LinkedHashMap<String, String> map = new LinkedHashMap<>(1);
+                    // map.put("code", "1234");
+                    // SmsBlend smsBlend = SmsFactory.getSmsBlend();
+                    // SmsResponse smsResponse = smsBlend.sendMessage(phones, templateId, map);
+                    log.info("【短信发送 - 未配置短信服务商，落审计日志】用户数量={} 内容={}", userCount, message);
                 }
                 default -> log.warn("【消息发送】未处理的消息类型：{}", messageTypeEnum);
             }

@@ -9,6 +9,7 @@ import XYZ from 'ol/source/XYZ';
 import VectorSource from 'ol/source/Vector';
 import GeoJSON from 'ol/format/GeoJSON';
 import Feature from 'ol/Feature';
+import Point from 'ol/geom/Point';
 import { fromLonLat } from 'ol/proj';
 import { Circle as CircleStyle, Fill, Stroke, Style, Text } from 'ol/style';
 import Draw, { type DrawEvent } from 'ol/interaction/Draw';
@@ -18,12 +19,16 @@ import type { Geometry } from 'ol/geom';
 import 'ol/ol.css';
 import PageHead from '@/components/PageHead.vue';
 import { createSpatial, deleteSpatial, fetchSpatialExport, updateSpatial, type SpatialSaveBody } from '@/api/mag/gis';
+import { fetchMonitorPositions } from '@/api/mag/monitor';
+import { useTelemetrySocket, useThrottledReload } from '@/composables/useTelemetrySocket';
 import { useUserStore } from '@/store/user';
 import { toastErr } from '@/utils/admin';
 
 /**
  * 业务图层：OpenLayers 上绘制、改节点、标注、删除，全部走 /mag/spatial 入库。
- * 双屏三维仍由 public/pp 承载，绘制同样入库。
+ * P2-1 去 iframe：monitor（设备监控地图，纯 2D）已原生渲染，WS 帧驱动刷新；
+ * dual / replay / dash 依赖 Cesium 三维，暂由 public/pp iframe 承载
+ * （Cesium bundle 化列入 P3 评估，见 ARCHITECTURE.md §7）。
  */
 
 const VIEW_HASH: Record<string, string> = {
@@ -87,7 +92,10 @@ const geojson = new GeoJSON({
 });
 
 const vectorSource = new VectorSource();
+const positionSource = new VectorSource();
 let map: Map | null = null;
+let monitorMap: Map | null = null;
+let monitorLoaded = false;
 let fitted = false;
 let draw: Draw | null = null;
 let modify: Modify | null = null;
@@ -373,13 +381,114 @@ function fitFeatures() {
   map.getView().fit(extent, { padding: [40, 40, 40, 40], maxZoom: 14, duration: 200 });
 }
 
+/* ---------- P2-1：monitor 视图原生 2D（设备位置） ---------- */
+
+const monitorEl = ref<HTMLDivElement | null>(null);
+const positions = ref<Record<string, unknown>[]>([]);
+const monitorLoading = ref(false);
+
+function positionStyle(feature: FeatureLike) {
+  const online = String(feature.get('onlineStatus')) === 'ONLINE';
+  const fix = Number(feature.get('gnssFix') ?? 0) > 0;
+  const color = online ? (fix ? '#52c41a' : '#faad14') : '#57606a';
+  return new Style({
+    image: new CircleStyle({
+      radius: 7,
+      fill: new Fill({ color }),
+      stroke: new Stroke({ color: '#e6f7ff', width: 1.5 })
+    }),
+    text: new Text({
+      text: String(feature.get('deviceSn') || ''),
+      offsetY: -16,
+      font: '11px sans-serif',
+      fill: new Fill({ color: '#e6edf3' }),
+      backgroundFill: new Fill({ color: 'rgba(13,17,23,0.8)' }),
+      padding: [2, 4, 2, 4]
+    })
+  });
+}
+
+function ensureMonitorMap() {
+  if (monitorMap || !monitorEl.value) return;
+  monitorMap = new Map({
+    target: monitorEl.value,
+    layers: [
+      new TileLayer({
+        source: new XYZ({
+          url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+          attributions: 'Tiles © Esri',
+          maxZoom: 16
+        })
+      }),
+      new VectorLayer({ source: positionSource, style: positionStyle, zIndex: 4 })
+    ],
+    view: new View({
+      center: fromLonLat([121.47, 31.23]),
+      zoom: 11,
+      minZoom: 3,
+      maxZoom: 18
+    })
+  });
+}
+
+async function loadPositions() {
+  monitorLoading.value = true;
+  try {
+    const res = await fetchMonitorPositions();
+    const devices = (res.data?.devices ?? []) as Record<string, unknown>[];
+    positions.value = devices;
+    positionSource.clear();
+    const feats: Feature<Geometry>[] = [];
+    for (const d of devices) {
+      const lat = Number(d.lat);
+      const lon = Number(d.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) continue;
+      const f = new Feature({ geometry: new Point(fromLonLat([lon, lat])) });
+      f.set('deviceSn', d.deviceSn);
+      f.set('onlineStatus', d.onlineStatus);
+      f.set('gnssFix', d.gnssFix);
+      feats.push(f);
+    }
+    positionSource.addFeatures(feats);
+    if (monitorMap) {
+      const extent = positionSource.getExtent();
+      if (extent && Number.isFinite(extent[0])) {
+        monitorMap.getView().fit(extent, { padding: [40, 40, 40, 40], maxZoom: 14, duration: 200 });
+      }
+      nextTick(() => monitorMap?.updateSize());
+    }
+    monitorLoaded = true;
+  } catch (e) {
+    toastErr(e, '设备位置加载失败');
+  } finally {
+    monitorLoading.value = false;
+  }
+}
+
+const { pushState: monitorPushState } = useTelemetrySocket(() => throttledMonitorReload());
+const throttledMonitorReload = useThrottledReload(() => {
+  if (view.value === 'monitor') void loadPositions();
+}, 5000);
+
 function onView(v: string | number | boolean) {
-  if (v !== 'layers') frameKey.value = Date.now();
-  else nextTick(() => map?.updateSize());
+  if (v === 'layers') {
+    nextTick(() => map?.updateSize());
+    return;
+  }
+  if (v === 'monitor') {
+    frameKey.value = Date.now();
+    nextTick(() => {
+      ensureMonitorMap();
+      monitorMap?.updateSize();
+      if (!monitorLoaded) void loadPositions();
+    });
+    return;
+  }
+  frameKey.value = Date.now();
 }
 
 function openFull() {
-  if (view.value === 'layers') return;
+  if (view.value === 'layers' || view.value === 'monitor') return;
   window.open(`/pp/index.html#${VIEW_HASH[view.value]}`, '_blank');
 }
 
@@ -427,6 +536,9 @@ onUnmounted(() => {
   map?.setTarget(undefined);
   map?.dispose();
   map = null;
+  monitorMap?.setTarget(undefined);
+  monitorMap?.dispose();
+  monitorMap = null;
 });
 </script>
 
@@ -441,7 +553,8 @@ onUnmounted(() => {
         </el-radio-group>
         <el-button v-if="view !== 'layers'" @click="openFull">新标签页打开</el-button>
         <el-button v-if="view === 'layers'" :loading="loading" @click="loadLayers">刷新图层</el-button>
-        <el-button v-else @click="frameKey = Date.now()">重载画布</el-button>
+        <el-button v-if="view === 'monitor'" :loading="monitorLoading" @click="loadPositions">刷新位置</el-button>
+        <el-button v-if="view === 'dual' || view === 'replay' || view === 'dash'" @click="frameKey = Date.now()">重载画布</el-button>
       </template>
     </PageHead>
 
@@ -493,9 +606,29 @@ onUnmounted(() => {
       </div>
     </el-card>
 
-    <el-card v-show="view !== 'layers'" shadow="never" body-style="padding:0" class="map-card">
+    <el-card v-show="view === 'monitor'" shadow="never" body-style="padding:0" class="map-card" v-loading="monitorLoading">
+      <div class="ol-wrap">
+        <div class="edit-bar">
+          <el-tag size="small" :type="monitorPushState === 'live' ? 'success' : 'warning'" style="margin-right: 8px">
+            {{ monitorPushState === 'live' ? 'WS 推送' : '轮询兜底' }}
+          </el-tag>
+          <span class="hint-inline">在线设备按 GNSS 最近定位展示 · 遥测帧到达自动刷新</span>
+        </div>
+        <div ref="monitorEl" class="ol-host" />
+        <aside class="edit-panel">
+          <p class="hint">原生 2D 监控视图（P2-1 去 iframe）：点击图元看定位时间。</p>
+          <el-form label-position="top" size="small">
+            <el-form-item v-for="pt in positions.slice(0, 8)" :key="String(pt.deviceSn)" :label="String(pt.deviceSn)">
+              <span>在线 {{ String(pt.onlineStatus) }} · 电量 {{ pt.battery ?? '—' }}% · {{ Number(pt.lat).toFixed(4) }}, {{ Number(pt.lon).toFixed(4) }}</span>
+            </el-form-item>
+          </el-form>
+        </aside>
+      </div>
+    </el-card>
+
+    <el-card v-show="view === 'dual' || view === 'replay' || view === 'dash'" shadow="never" body-style="padding:0" class="map-card">
       <iframe
-        v-if="view !== 'layers'"
+        v-if="view === 'dual' || view === 'replay' || view === 'dash'"
         :key="frameKey"
         class="map-frame"
         :src="frameSrc"
@@ -548,6 +681,10 @@ onUnmounted(() => {
   gap: 6px;
   flex-wrap: wrap;
   max-width: calc(100% - 300px);
+}
+.hint-inline {
+  color: #8b949e;
+  font-size: 12px;
 }
 .edit-panel {
   width: 260px;

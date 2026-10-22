@@ -15,3 +15,7 @@ export function fetchTelemetryRecent(params?: Record<string, string | number>) {
 export function fetchGatewaySummary() {
   return request.get<any, ApiResult<Record<string, unknown>>>('/mag/gateway/live/summary');
 }
+
+export function fetchMonitorPositions() {
+  return request.get<any, ApiResult<{ devices: Record<string, unknown>[] }>>('/mag/monitor/positions');
+}
