@@ -1,0 +1,54 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "data": {
+   "total": 3,
+   "rows": [
+    {
+     "alarmType": "AL-6",
+     "createdAt": "2026-09-10 21:50:23",
+     "deviceId": null,
+     "handledAt": null,
+     "handler": null,
+     "id": 3,
+     "level": "warning",
+     "message": "生产任务重试 1 次",
+     "missionId": null,
+     "source": "job:3101",
+     "status": "open",
+     "tenantId": 1
+    },
+    {
+     "alarmType": "AL-7",
+     "createdAt": "2026-09-10 20:55:23",
+     "deviceId": null,
+     "handledAt": null,
+     "handler": null,
+     "id": 2,
+     "level": "warning",
+     "message": "航线 NW-RZ-1 禁飞区边缘接近",
+     "missionId": null,
+     "source": "mission:1004",
+     "status": "acknowledged",
+     "tenantId": 1
+    },
+    {
+     "alarmType": "AL-1",
+     "createdAt": "2026-09-10 19:55:23",
+     "deviceId": null,
+     "handledAt": null,
+     "handler": null,
+     "id": 1,
+     "level": "critical",
+     "message": "UAV-003 离线超时（3 小时未心跳）",
+     "missionId": null,
+     "source": "device:503",
+     "status": "open",
+     "tenantId": 1
+    }
+   ]
+  },
+  "msg": "操作成功"
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "data": [
+   {
+    "actionFilter": "待审核",
+    "actionView": "tasks",
+    "color": "var(--yellow)",
+    "done": false,
+    "id": "review-1009",
+    "text": "审核任务 MAP-2026-4755 · 新航线规划-2026911"
+   },
+   {
+    "actionFilter": "待审核",
+    "actionView": "tasks",
+    "color": "var(--yellow)",
+    "done": false,
+    "id": "review-1003",
+    "text": "审核任务 CHK-2026-0042 · 华东区域复测任务"
+   },
+   {
+    "actionFilter": null,
+    "actionView": "alerts",
+    "color": "var(--yellow)",
+    "done": false,
+    "id": "alarm-3",
+    "text": "处理告警 · 生产任务重试 1 次"
+   },
+   {
+    "actionFilter": null,
+    "actionView": "alerts",
+    "color": "var(--red)",
+    "done": false,
+    "id": "alarm-1",
+    "text": "处理告警 · UAV-003 离线超时（3 小时未心跳）"
+   }
+  ],
+  "msg": "操作成功"
+ }
+}

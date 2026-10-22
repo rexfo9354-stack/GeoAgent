@@ -1,0 +1,101 @@
+[
+ {
+  "tag": "token.valid",
+  "status": 200,
+  "body": {
+   "code": 200,
+   "data": {
+    "clientId": "mag-demo-client",
+    "tenantId": 1,
+    "scopes": "mag:read,mag:write",
+    "rateLimitRpm": 600,
+    "signAlgo": "SHA256",
+    "signPayload": "clientId\\ntimestamp\\nMETHOD\\npath\\nclientSecret",
+    "headers": {
+     "X-Mag-Timestamp": "毫秒时间戳",
+     "X-Mag-Client-Id": "客户端 ID",
+     "X-Mag-Signature": "SHA256 签名"
+    }
+   },
+   "msg": "操作成功"
+  }
+ },
+ {
+  "tag": "token.bad_id",
+  "status": 200,
+  "body": {
+   "code": 500,
+   "data": null,
+   "msg": "client_id 无效"
+  }
+ },
+ {
+  "tag": "token.bad_secret",
+  "status": 200,
+  "body": {
+   "code": 500,
+   "data": null,
+   "msg": "client_secret 无效"
+  }
+ },
+ {
+  "tag": "token.malformed",
+  "status": 200,
+  "body": {
+   "code": 400,
+   "data": null,
+   "msg": "请求参数格式错误"
+  }
+ },
+ {
+  "tag": "token.empty_obj",
+  "status": 200,
+  "body": {
+   "code": 500,
+   "data": null,
+   "msg": "client_id 无效"
+  }
+ },
+ {
+  "tag": "boot.no_headers",
+  "status": 401,
+  "body": {
+   "code": 401,
+   "msg": "缺少开放 API 鉴权头：X-Mag-Client-Id / X-Mag-Timestamp / X-Mag-Signature"
+  }
+ },
+ {
+  "tag": "boot.ghost_client",
+  "status": 401,
+  "body": {
+   "code": 401,
+   "msg": "无效的 client_id"
+  }
+ },
+ {
+  "tag": "boot.expired_ts",
+  "status": 401,
+  "body": {
+   "code": 401,
+   "msg": "请求时间戳过期"
+  }
+ },
+ {
+  "tag": "boot.bad_sig",
+  "status": 401,
+  "body": {
+   "code": 401,
+   "msg": "签名验证失败"
+  }
+ },
+ {
+  "tag": "boot.valid_sig",
+  "status": 200,
+  "body": "<bootstrap envelope code=200 data_keys=['alarms', 'calibCoeffs', 'coverageCells', 'deviceCerts', 'deviceGroups', 'devices', 'gwConnections', 'mapProducts', 'missions', 'plans', 'prodJobs', 'spatials', 'transferJobs']>"
+ },
+ {
+  "tag": "mag.bootstrap.authed",
+  "status": 200,
+  "body": "brief"
+ }
+]

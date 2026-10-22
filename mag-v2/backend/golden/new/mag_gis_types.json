@@ -1,0 +1,589 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "msg": "操作成功",
+  "data": {
+   "categories": 7,
+   "total": 65,
+   "demo": 13,
+   "restrictObjTypes": [
+    "restricted_zone",
+    "temp_restricted_zone",
+    "military_zone",
+    "geo_fence"
+   ],
+   "catalog": [
+    {
+     "id": "airspace_control",
+     "name": "????",
+     "icon": "?",
+     "types": [
+      {
+       "objType": "flyable_zone",
+       "label": "????",
+       "geom": "?",
+       "demo": true,
+       "color": "#00e676",
+       "instanceCount": 0
+      },
+      {
+       "objType": "restricted_zone",
+       "label": "???/????",
+       "geom": "?",
+       "demo": true,
+       "color": "#f85149",
+       "instanceCount": 2
+      },
+      {
+       "objType": "temp_restricted_zone",
+       "label": "?????",
+       "geom": "?",
+       "demo": true,
+       "color": "#ff5252",
+       "instanceCount": 0
+      },
+      {
+       "objType": "controlled_airspace",
+       "label": "????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "airport_clearance",
+       "label": "???????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "military_zone",
+       "label": "????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "key_target_zone",
+       "label": "???????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "linear_control_buffer",
+       "label": "??/???????",
+       "geom": "?+??",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "geo_fence",
+       "label": "????",
+       "geom": "?+??",
+       "demo": true,
+       "color": "#ffc107",
+       "instanceCount": 0
+      },
+      {
+       "objType": "altitude_limit_zone",
+       "label": "???",
+       "geom": "?",
+       "demo": true,
+       "color": "#8b949e",
+       "instanceCount": 0
+      },
+      {
+       "objType": "temp_airspace_apply",
+       "label": "????????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      }
+     ]
+    },
+    {
+     "id": "env_risk",
+     "name": "?????",
+     "icon": "?",
+     "types": [
+      {
+       "objType": "em_sensitive_zone",
+       "label": "?????",
+       "geom": "?+??",
+       "demo": true,
+       "color": "#b388ff",
+       "instanceCount": 0
+      },
+      {
+       "objType": "dense_population",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "sparse_population",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "building_cluster",
+       "label": "?????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "weather_risk_zone",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "terrain_complex",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "forest_fire_zone",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "water_source",
+       "label": "???/?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "heritage_zone",
+       "label": "??/??????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      }
+     ]
+    },
+    {
+     "id": "flight_facility",
+     "name": "??????",
+     "icon": "??",
+     "types": [
+      {
+       "objType": "airport_point",
+       "label": "???",
+       "geom": "?",
+       "demo": true,
+       "color": "#3fb950",
+       "instanceCount": 2
+      },
+      {
+       "objType": "vertiport",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "hangar_apron",
+       "label": "??/???",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "charge_station",
+       "label": "??/????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "emergency_landing",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "cns_facility",
+       "label": "CNS ????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "weather_station",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "comm_base",
+       "label": "5G/??????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "uss_edge",
+       "label": "USS ??????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "maint_facility",
+       "label": "??????",
+       "geom": "?/?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      }
+     ]
+    },
+    {
+     "id": "geo_base",
+     "name": "??????",
+     "icon": "??",
+     "types": [
+      {
+       "objType": "project_area",
+       "label": "????",
+       "geom": "?",
+       "demo": true,
+       "color": "#58a6ff",
+       "instanceCount": 3
+      },
+      {
+       "objType": "mesh_3d",
+       "label": "??????",
+       "geom": "Mesh",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "dem_dsm",
+       "label": "DEM/DSM ??",
+       "geom": "??",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "admin_boundary",
+       "label": "??????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "beidou_grid_ref",
+       "label": "??????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "ortho_imagery",
+       "label": "????/???",
+       "geom": "??",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "cim_bim",
+       "label": "CIM/BIM",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      }
+     ]
+    },
+    {
+     "id": "industry_topic",
+     "name": "??????",
+     "icon": "??",
+     "types": [
+      {
+       "objType": "topic_logistics",
+       "label": "??????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "topic_uam",
+       "label": "????????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "topic_emergency",
+       "label": "??????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "topic_agri",
+       "label": "???????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "topic_powerline",
+       "label": "??????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "topic_pipeline",
+       "label": "????????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "topic_tourism",
+       "label": "??????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "topic_survey",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "topic_env_monitor",
+       "label": "??????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "topic_police",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "topic_marine",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      }
+     ]
+    },
+    {
+     "id": "ops_regulatory",
+     "name": "?????",
+     "icon": "??",
+     "types": [
+      {
+       "objType": "flight_plan_scope",
+       "label": "??????",
+       "geom": "?/3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "live_flight_blob",
+       "label": "????????",
+       "geom": "???",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "history_track",
+       "label": "??????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "violation_event",
+       "label": "????????",
+       "geom": "?+??",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "emergency_response",
+       "label": "??????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "privacy_zone",
+       "label": "?????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "data_security_cell",
+       "label": "????????",
+       "geom": "?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "safety_boundary",
+       "label": "????",
+       "geom": "?",
+       "demo": true,
+       "color": "#58a6ff",
+       "instanceCount": 1
+      },
+      {
+       "objType": "flight_level",
+       "label": "?????",
+       "geom": "?",
+       "demo": true,
+       "color": "#8b949e",
+       "instanceCount": 2
+      }
+     ]
+    },
+    {
+     "id": "traffic_network",
+     "name": "??????",
+     "icon": "??",
+     "types": [
+      {
+       "objType": "fixed_airway",
+       "label": "??????",
+       "geom": "3D?",
+       "demo": true,
+       "color": "#58a6ff",
+       "instanceCount": 0
+      },
+      {
+       "objType": "operation_route",
+       "label": "????",
+       "geom": "3D?",
+       "demo": true,
+       "color": "#d29922",
+       "instanceCount": 3
+      },
+      {
+       "objType": "airway_corridor",
+       "label": "????/UAM",
+       "geom": "3D?",
+       "demo": true,
+       "color": "#3fb950",
+       "instanceCount": 2
+      },
+      {
+       "objType": "access_procedure",
+       "label": "?????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "vertical_layer_unit",
+       "label": "??????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "beidou_grid_cell",
+       "label": "??????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "emergency_route",
+       "label": "??/????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      },
+      {
+       "objType": "transfer_route",
+       "label": "????",
+       "geom": "3D?",
+       "demo": false,
+       "color": null,
+       "instanceCount": 0
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

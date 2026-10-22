@@ -1,0 +1,40 @@
+<featureType>
+  <id>FeatureTypeInfoImpl-632b9b2d:1a1143d2b0f:-7ff7</id>
+  <name>coverage</name>
+  <nativeName>coverage</nativeName>
+  <namespace>
+    <id>NamespaceInfoImpl-632b9b2d:1a1143d2b0f:-7ffb</id>
+  </namespace>
+  <title>Magnetic coverage cells</title>
+  <keywords>
+    <string>coverage</string>
+    <string>features</string>
+  </keywords>
+  <srs>EPSG:4326</srs>
+  <nativeBoundingBox>
+    <minx>121.43</minx>
+    <maxx>121.583</maxx>
+    <miny>31.169</miny>
+    <maxy>31.27</maxy>
+    <crs>EPSG:4326</crs>
+  </nativeBoundingBox>
+  <latLonBoundingBox>
+    <minx>121.43</minx>
+    <maxx>121.583</maxx>
+    <miny>31.169</miny>
+    <maxy>31.27</maxy>
+  </latLonBoundingBox>
+  <projectionPolicy>FORCE_DECLARED</projectionPolicy>
+  <enabled>true</enabled>
+  <store class="dataStore">
+    <id>DataStoreInfoImpl-632b9b2d:1a1143d2b0f:-7ffa</id>
+  </store>
+  <serviceConfiguration>false</serviceConfiguration>
+  <maxFeatures>0</maxFeatures>
+  <numDecimals>0</numDecimals>
+  <padWithZeros>false</padWithZeros>
+  <forcedDecimal>false</forcedDecimal>
+  <overridingServiceSRS>false</overridingServiceSRS>
+  <skipNumberMatched>false</skipNumberMatched>
+  <circularArcPresent>false</circularArcPresent>
+</featureType>

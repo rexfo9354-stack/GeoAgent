@@ -1,0 +1,7 @@
+{
+ "http_status": 401,
+ "body": {
+  "code": 401,
+  "msg": "缺少开放 API 鉴权头：X-Mag-Client-Id / X-Mag-Timestamp / X-Mag-Signature"
+ }
+}

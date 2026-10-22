@@ -1,0 +1,17 @@
+<dataStore>
+  <id>DataStoreInfoImpl-632b9b2d:1a1143d2b0f:-7ffa</id>
+  <name>magshp</name>
+  <type>Directory of spatial files (shapefiles)</type>
+  <enabled>true</enabled>
+  <workspace>
+    <id>WorkspaceInfoImpl-632b9b2d:1a1143d2b0f:-7ffc</id>
+  </workspace>
+  <connectionParameters>
+    <entry key="namespace">http://mag</entry>
+    <entry key="url">file:/opt/geoserver/data_dir/data/mag</entry>
+  </connectionParameters>
+  <__default>false</__default>
+  <dateCreated>2026-10-07 02:44:21.63 UTC</dateCreated>
+  <dateModified>2026-10-07 03:12:49.3 UTC</dateModified>
+  <disableOnConnFailure>false</disableOnConnFailure>
+</dataStore>

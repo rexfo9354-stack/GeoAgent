@@ -1,0 +1,27 @@
+<dataStore>
+  <id>DataStoreInfoImpl-632b9b2d:1a1143d2b0f:-7fdf</id>
+  <name>magpg</name>
+  <type>PostGIS</type>
+  <enabled>true</enabled>
+  <workspace>
+    <id>WorkspaceInfoImpl-632b9b2d:1a1143d2b0f:-7ffc</id>
+  </workspace>
+  <connectionParameters>
+    <entry key="schema">public</entry>
+    <entry key="Expose primary keys">true</entry>
+    <entry key="validate connections">true</entry>
+    <entry key="Connection timeout">10</entry>
+    <entry key="database">mag_gis</entry>
+    <entry key="port">5433</entry>
+    <entry key="passwd">crypt2:du9vODua/ZYyt+kdnx1SIPDTpRRuQR0WFI4ZixY7puY=</entry>
+    <entry key="min connections">1</entry>
+    <entry key="dbtype">postgis</entry>
+    <entry key="host">host.docker.internal</entry>
+    <entry key="namespace">http://mag</entry>
+    <entry key="max connections">10</entry>
+    <entry key="user">mag</entry>
+  </connectionParameters>
+  <__default>false</__default>
+  <dateCreated>2026-10-07 03:12:48.673 UTC</dateCreated>
+  <disableOnConnFailure>false</disableOnConnFailure>
+</dataStore>

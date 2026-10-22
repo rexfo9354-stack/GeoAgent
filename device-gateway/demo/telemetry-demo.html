@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>设备遥测实时监控</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --green: #3fb950;
+    --yellow: #d29922;
+    --red: #f85149;
+    --telem: #58a6ff;
+    --mag: #bc8cff;
+    --gnss: #3fb950;
+    --hb: #d29922;
+    --msg: #f0883e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    display: flex; flex-direction: column; height: 100vh;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px;
+    padding: 10px 20px; background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 16px; font-weight: 600; letter-spacing: .5px; }
+  .badge { font-size: 12px; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--border); }
+  .badge.connected { color: var(--green); border-color: var(--green); }
+  .badge.connecting { color: var(--yellow); border-color: var(--yellow); }
+  .badge.disconnected { color: var(--red); border-color: var(--red); }
+  .stat { font-size: 12px; color: var(--muted); }
+  .stat b { color: var(--text); }
+  .spacer { flex: 1; }
+  .filter { display: flex; gap: 6px; }
+  .filter button {
+    font-size: 11px; padding: 3px 10px; border-radius: 10px;
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--border); cursor: pointer;
+  }
+  .filter button.active { color: var(--accent); border-color: var(--accent); }
+  main { flex: 1; display: flex; overflow: hidden; }
+  section { flex: 1; display: flex; flex-direction: column; }
+  section h2 {
+    font-size: 12px; font-weight: 600; color: var(--muted);
+    padding: 8px 14px; border-bottom: 1px solid var(--border);
+  }
+  #devices {
+    width: 340px; border-right: 1px solid var(--border); overflow-y: auto;
+  }
+  .dev-card {
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+    cursor: pointer; transition: background .15s;
+  }
+  .dev-card:hover { background: #1c2128; }
+  .dev-card.active { background: #1f2630; box-shadow: inset 3px 0 0 var(--accent); }
+  .dev-card .head { display: flex; justify-content: space-between; align-items: center; }
+  .dev-card .id { font-family: Consolas, monospace; font-size: 13px; }
+  .dev-card .count { font-size: 11px; color: var(--muted); }
+  .dev-card .meta { display: flex; gap: 10px; margin-top: 4px; font-size: 11px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .dot.stale { background: var(--yellow); }
+  #stream { flex: 2; }
+  #streamList { flex: 1; overflow-y: auto; padding: 8px 14px; font-family: Consolas, monospace; font-size: 12px; }
+  .entry { padding: 3px 0; border-bottom: 1px dashed #21262d; word-break: break-all; }
+  .entry .t { color: var(--muted); margin-right: 8px; }
+  .entry .d { color: #7ee787; }
+  .entry.Ttelemetry { color: var(--telem); }
+  .entry.Tmagnetic { color: var(--mag); }
+  .entry.Tgnss { color: var(--gnss); }
+  .entry.Theartbeat { color: var(--hb); }
+  .entry .body { color: var(--text); }
+  #empty { color: var(--muted); text-align: center; margin-top: 40px; font-size: 13px; }
+  .send-btn {
+    font-size: 12px; padding: 5px 14px; border-radius: 6px;
+    background: var(--accent); color: #fff; border: none; cursor: pointer;
+  }
+  .send-btn:hover { filter: brightness(1.15); }
+  #sendPanel {
+    display: none; position: fixed; right: 20px; top: 60px; z-index: 10;
+    width: 420px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5);
+  }
+  #sendPanel.open { display: block; }
+  #sendPanel label { font-size: 11px; color: var(--muted); display: block; margin: 8px 0 4px; }
+  #sendPanel input, #sendPanel textarea {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+    font-family: Consolas, monospace; font-size: 12px; resize: vertical;
+  }
+  #sendPanel .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  #sendResult { font-size: 11px; min-height: 16px; margin-top: 8px; }
+  #sendResult.ok { color: var(--green); }
+  #sendResult.err { color: var(--red); }
+  .type-badge { font-size: 10px; padding: 1px 7px; border-radius: 8px; margin-right: 6px; }
+  .type-badge.telemetry { background: rgba(88,166,255,.15); color: var(--telem); }
+  .type-badge.magnetic { background: rgba(188,140,255,.15); color: var(--mag); }
+  .type-badge.gnss { background: rgba(63,185,80,.15); color: var(--gnss); }
+  .type-badge.heartbeat { background: rgba(210,153,34,.15); color: var(--hb); }
+  .type-badge.mission_up { background: rgba(240,136,67,.15); color: var(--msg); }
+  .type-badge.online { background: rgba(120,231,135,.12); color: var(--green); }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚡ 设备遥测实时监控</h1>
+  <span id="wsBadge" class="badge connecting">连接中</span>
+  <span class="stat">在线设备 <b id="onlineCount">0</b></span>
+  <span class="stat">总设备 <b id="totalCount">0</b></span>
+  <span class="stat">消息 <b id="msgCount">0</b></span>
+  <span class="spacer"></span>
+  <button id="sendBtn" class="send-btn">发送测试遥测</button>
+  <div class="filter" id="filter">
+    <button data-t="all" class="active">全部</button>
+    <button data-t="telemetry">遥测</button>
+    <button data-t="magnetic">磁数据</button>
+    <button data-t="gnss">GNSS</button>
+    <button data-t="heartbeat">心跳</button>
+    <button data-t="mission_up">任务回执</button>
+  </div>
+</header>
+<main>
+  <section id="devices">
+    <h2>设备列表</h2>
+    <div id="devList"></div>
+  </section>
+  <section id="stream">
+    <h2>实时消息流</h2>
+    <div id="streamList">
+      <div id="empty">等待遥测数据…<br>可在控制台发布：<br>docker exec mqtt-broker sh -c "echo 'eyJkYXRhIjp7IngiOjF9fQ==' | base64 -d | mosquitto_pub -h 127.0.0.1 -t 'platform/device/dev-001/telemetry' -s"</div>
+    </div>
+  </section>
+</main>
+<div id="sendPanel">
+  <div class="row"><b style="font-size:12px">发布 MQTT 遥测</b><button id="closeSend" style="background:none;border:none;color:var(--muted);cursor:pointer">✕</button></div>
+  <label>Topic</label>
+  <input id="sendTopic" value="platform/device/demo-dev/telemetry">
+  <label>Payload (JSON)</label>
+  <textarea id="sendPayload" rows="3">{"data":{"x":100,"y":200,"z":300},"unit":"uT"}</textarea>
+  <div class="row">
+    <div id="sendResult" class="ok"></div>
+    <button id="doSend" class="send-btn">发布</button>
+  </div>
+</div>
+<script>
+(function () {
+  const state = {
+    devices: new Map(),   // deviceId -> {type, count, ts, online}
+    filter: 'all',        // all | data_type | dev:deviceId
+    msgTotal: 0
+  };
+  const $ = id => document.getElementById(id);
+  const fmtTime = ts => {
+    const d = new Date(ts);
+    return d.toLocaleTimeString('zh-CN', { hour12: false });
+  };
+
+  function wsUrl() {
+    // 页面经网关静态托管 (http://host:8000/demo/...) 时用同主机
+    const host = location.host || '127.0.0.1:8000';
+    return 'ws://' + host + '/ws/telemetry';
+  }
+
+  function connect() {
+    const ws = new WebSocket(wsUrl());
+    setBadge('connecting');
+    ws.onopen = () => setBadge('connected');
+    ws.onclose = () => { setBadge('disconnected'); setTimeout(connect, 2000); };
+    ws.onerror = () => { try { ws.close(); } catch (e) {} };
+    ws.onmessage = ev => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (msg.type === 'online') return;
+      onMessage(msg);
+    };
+  }
+
+  function setBadge(kind) {
+    const b = $('wsBadge');
+    b.className = 'badge ' + kind;
+    b.textContent = { connected: '已连接', connecting: '连接中', disconnected: '已断开，重连中…' }[kind];
+  }
+
+  function onMessage(msg) {
+    const { device_id, data_type, timestamp } = msg;
+    state.msgTotal++;
+    $('msgCount').textContent = state.msgTotal;
+    const d = state.devices.get(device_id) || { id: device_id, type: '', count: 0, ts: timestamp || Date.now(), online: true };
+    d.type = data_type; d.count++; d.ts = timestamp || Date.now(); d.online = true;
+    state.devices.set(device_id, d);
+    renderDevices();
+    pushStream(msg);
+  }
+
+  function renderDevices() {
+    const list = $('devList');
+    list.innerHTML = '';
+    const ids = [...state.devices.keys()].sort();
+    ids.forEach(id => {
+      const d = state.devices.get(id);
+      const div = document.createElement('div');
+      div.className = 'dev-card';
+      div.innerHTML =
+        '<div class="head"><span class="id">' + escapeHtml(id) + '</span>' +
+        '<span class="dot online" title="在线"></span></div>' +
+        '<div class="meta"><span class="type-badge ' + (d.type || '') + '">' + (d.type || '—') + '</span>' +
+        '<span class="count">' + d.count + ' 条</span>' +
+        '<span>' + fmtTime(d.ts) + '</span></div>';
+      div.onclick = () => toggleDeviceFilter(id);
+      if (state.filter === 'dev:' + id) div.classList.add('active');
+      list.appendChild(div);
+    });
+  }
+
+  function pushStream(msg) {
+    let match = state.filter === 'all' ||
+      (state.filter === msg.data_type) ||
+      (state.filter === 'dev:' + msg.device_id);
+    if (!match) return;
+    const list = $('streamList');
+    const empty = $('empty'); if (empty) empty.remove();
+    const e = document.createElement('div');
+    e.className = 'entry T' + escapeAttr(msg.data_type);
+    e.innerHTML =
+      '<span class="t">' + fmtTime(msg.timestamp || Date.now()) + '</span>' +
+      '<span class="d">' + escapeHtml(msg.device_id) + '</span>' +
+      '<span class="type-badge ' + escapeAttr(msg.data_type) + '">' + escapeHtml(msg.data_type) + '</span>' +
+      '<span class="body">' + escapeHtml(JSON.stringify(msg.data)) + '</span>';
+    list.insertBefore(e, list.firstChild);
+    while (list.children.length > 200) list.removeChild(list.lastChild);
+  }
+
+  function toggleDeviceFilter(id) {
+    if (state.filter === 'dev:' + id) {
+      state.filter = state.filterType || 'all';
+    } else {
+      state.filterType = state.filter;
+      state.filter = 'dev:' + id;
+    }
+    renderDevices();
+    syncTypeFilter();
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function escapeAttr(s) { return escapeHtml(s).replace(/\s/g, '_'); }
+
+  // 过滤按钮
+  function syncTypeFilter() {
+    const active = state.filter.startsWith('dev:') ? 'all' : state.filter;
+    document.querySelectorAll('#filter button').forEach(x => {
+      x.classList.toggle('active', x.dataset.t === active);
+    });
+  }
+  $('filter').addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    state.filter = b.dataset.t === 'all' ? state.filterType || 'all' : b.dataset.t;
+    syncTypeFilter();
+    renderDevices();
+  });
+
+  // 发布面板
+  const sendBtn = $('sendBtn'), panel = $('sendPanel');
+  sendBtn.onclick = () => panel.classList.toggle('open');
+  $('closeSend').onclick = () => panel.classList.remove('open');
+  $('doSend').onclick = async () => {
+    const topic = $('sendTopic').value.trim();
+    const payload = $('sendPayload').value.trim();
+    const res = $('sendResult');
+    if (!topic || !payload) { res.className = 'err'; res.textContent = 'topic 与 payload 不能为空'; return; }
+    try {
+      JSON.parse(payload);
+    } catch (e) {
+      res.className = 'err'; res.textContent = 'payload 不是合法 JSON：' + e.message; return;
+    }
+    try {
+      const r = await fetch('/api/mqtt/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topic, payload })
+      });
+      const j = await r.json();
+      if (j.code === 0) {
+        res.className = 'ok'; res.textContent = '已发布 → ' + topic;
+      } else {
+        res.className = 'err'; res.textContent = '发布失败：' + (j.message || r.status);
+      }
+    } catch (e) {
+      res.className = 'err'; res.textContent = '请求失败：' + e.message;
+    }
+  };
+
+  connect();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+# Docker Compose 栈内专用（mqtt-broker / ruoyi-server 为服务名）
+server:
+  address: ":8000"
+  openapiPath: "/api.json"
+  swaggerPath: "/swagger"
+
+mqtt:
+  broker: "tcp://mqtt-broker:1883"
+  clientId: "device-gateway-1"
+  username: "device-gateway"
+  password: "device-gateway"
+  tls:
+    enabled: false
+    insecureSkipVerify: false
+    caFile: ""
+    certFile: ""
+    keyFile: ""
+
+points:
+  path: "manifest/config/points.yml"
+
+platform:
+  ingestUrl: "http://mag-server:8083/mag/stream/ingest"
+  missionReplyUrl: "http://mag-server:8083/mag/stream/mission/reply"
+  transferUrl: "http://mag-server:8083/mag/stream/transfer/progress"
+  gatewayKey: "mag-gw-2026-7f3c9a1e5b2d4c60a9e1"
+
+kafka:
+  enabled: false
+  brokers: ["kafka:9092"]
+  telemetryTopic: "mag.telemetry.v1"
+
+upload:
+  dir: "data/uploads"
+
+grpc:
+  address: ":9090"
+  serviceName: "device-gateway"
+  discovery: ""
+
+logger:
+  level: "all"
+  stdout: true

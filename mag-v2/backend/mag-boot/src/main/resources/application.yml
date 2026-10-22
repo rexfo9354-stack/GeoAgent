@@ -1,0 +1,133 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: mag-server
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/ry-vue?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 连接池：生产按 DB max_connections 与实例数核算（单实例默认 20，含流式写入线程）。
+    hikari:
+      pool-name: mag-hikari
+      maximum-pool-size: ${MAG_DB_POOL_MAX:20}
+      minimum-idle: ${MAG_DB_POOL_MIN:5}
+      connection-timeout: ${MAG_DB_POOL_TIMEOUT_MS:30000}
+      idle-timeout: 600000
+      max-lifetime: 1800000
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      database: ${SPRING_DATA_REDIS_DATABASE:8}
+  mvc:
+    format:
+      # 查询参数日期绑定默认格式（与旧系统一致；响应序列化格式见 org.mag.infra.json.config.MagJacksonConfig）
+      date-time: yyyy-MM-dd HH:mm:ss
+  jackson:
+    serialization:
+      # 格式化输出（与旧系统一致）
+      indent_output: false
+      # 忽略无法转换的对象
+      fail_on_empty_beans: false
+    deserialization:
+      # 允许对象忽略 json 中不存在的属性
+      fail_on_unknown_properties: false
+
+# Sa-Token（登录令牌）
+sa-token:
+  # token 名称（请求头）
+  token-name: Authorization
+  # 令牌有效期（秒）7 天
+  timeout: 604800
+  is-concurrent: true
+  is-share: false
+  is-log: false
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+# Warm-Flow 工作流引擎（与旧系统一致；flow_* 表复用 ry-vue 现有实例）
+warm-flow:
+  # 是否开启工作流，默认 true
+  enabled: true
+  # 是否开启设计器 ui
+  ui: true
+  # 是否显示流程图顶部文本
+  top-text-show: true
+  # 是否渲染节点悬浮提示，默认 true
+  node-tooltip: true
+  # 鉴权 token 名（与 sa-token.token-name 一致；旧栈为 ${sa-token.token-name},clientid）
+  token-name: Authorization
+
+# LiteFlow 业务规则编排（跟随工作流模块开关，任务办理链）
+liteflow:
+  enable: ${warm-flow.enabled:true}
+  # 工作流模块用于编排任务办理链（规则在 mag-module-workflow resources/liteflow/*.el.xml）
+  rule-source: classpath:liteflow/*.el.xml
+
+# 业务开关
+mag:
+  captcha:
+    enabled: ${MAG_CAPTCHA_ENABLED:false}
+  # 多租户行级隔离：仅对含 tenant_id 列的表生效（表清单启动时自动探测）。
+  # 单租户部署下 tenant_id 恒为 1，等效于无过滤；多租户时按登录用户租户过滤。
+  tenant:
+    enabled: ${MAG_TENANT_ENABLED:true}
+    default-tenant-id: ${MAG_TENANT_DEFAULT_ID:1}
+    # 额外忽略表（逗号分隔，小写）；一般留空，用于豁免个别复杂 SQL 的表
+    ignore-tables: ${MAG_TENANT_IGNORE_TABLES:}
+  stream:
+    gateway-base-url: ${MAG_STREAM_GATEWAY_BASE_URL:http://127.0.0.1:8000}
+    geoserver-base-url: ${MAG_STREAM_GEOSERVER_BASE_URL:http://127.0.0.1:8081/geoserver}
+    # 网关回传 X-Mag-Gateway-Key（与 device-gateway config.yaml platform.gatewayKey 同值）。
+    # 已移除弱默认值 mag-gateway-dev，改用强密钥；生产请用 MAG_STREAM_GATEWAY_KEY 覆盖并轮换。
+    gateway-key: ${MAG_STREAM_GATEWAY_KEY:mag-gw-2026-7f3c9a1e5b2d4c60a9e1}
+    # ingest 源 IP 白名单（逗号分隔；支持精确 IP 与 IPv4 CIDR）。默认回环；容器栈需含 Docker 网段。
+    ingest-allowed-ips: ${MAG_STREAM_INGEST_ALLOWED_IPS:127.0.0.1,::1}
+    # R3 ingest 背压管线：请求线程仅入队，落库由独立线程池批量完成（与 CRUD 线程隔离）
+    ingest:
+      # 有界队列容量（行）；队满丢弃并计入 ingestDropped
+      queue-capacity: ${MAG_STREAM_INGEST_QUEUE_CAPACITY:20000}
+      # 单批最大行数（多值 INSERT）
+      batch-size: ${MAG_STREAM_INGEST_BATCH_SIZE:500}
+      # 空队列最长等待（毫秒）→ 触发 flush
+      flush-interval-ms: ${MAG_STREAM_INGEST_FLUSH_MS:200}
+      # 落库线程数
+      threads: ${MAG_STREAM_INGEST_THREADS:1}
+      # 秒窗限流（行/秒）；0 = 关闭（保持旧行为）
+      max-rate-per-sec: ${MAG_STREAM_INGEST_MAX_RATE:0}
+    # PostGIS 空间副本（MySQL 唯一事实源 → 单向同步 → PG 空间库，键名与旧系统一致）
+    postgis-enabled: ${MAG_STREAM_POSTGIS_ENABLED:true}
+    postgis-jdbc-url: ${MAG_STREAM_POSTGIS_JDBC_URL:jdbc:postgresql://127.0.0.1:5433/mag_gis}
+    postgis-username: ${MAG_STREAM_POSTGIS_USERNAME:mag}
+    postgis-password: ${MAG_STREAM_POSTGIS_PASSWORD:mag123456}
+    # PostGIS 同步可靠性（R2b'）：单元级退避重试 + 断点续跑（/mag/infra/postgis/sync-resume）
+    postgis-sync:
+      max-attempts: ${MAG_POSTGIS_SYNC_MAX_ATTEMPTS:3}
+      retry-backoff-ms: ${MAG_POSTGIS_SYNC_BACKOFF_MS:500}
+
+# 密码安全策略（与旧系统一致）
+user:
+  password:
+    maxRetryCount: ${MAG_PWD_MAX_RETRY:5}
+    lockTime: ${MAG_PWD_LOCK_MIN:10}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  level:
+    org.mag: info

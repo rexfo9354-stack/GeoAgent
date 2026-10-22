@@ -1,0 +1,70 @@
+// 设备网关 gRPC 服务定义
+// 用于 Java RuoYi 平台与 Go 设备网关之间通信
+syntax = "proto3";
+
+package gateway.v1;
+
+option go_package = "device-gateway/manifest/protobuf/v1;v1";
+
+// 设备网关服务
+service DeviceGateway {
+  // Java 平台下行：设备上报数据到平台（网关转发）
+  rpc DeviceReport(DeviceReportRequest) returns (DeviceReportResponse);
+  // 设备心跳状态上报
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  // 任务下发回执（终端确认执行任务）
+  rpc TaskDispatchReply(DispatchReplyRequest) returns (DispatchReplyResponse);
+  // Java 平台下行：向指定设备下发任务（占位）
+  rpc TaskDispatch(TaskDispatchRequest) returns (TaskDispatchResponse);
+}
+
+// 设备上报
+message DeviceReportRequest {
+  string device_id = 1;
+  string mission_id = 2;
+  string data_type = 3;   // telemetry / magnetic / gnss / imu / image
+  bytes data = 4;         // 原始数据负载
+  int64 timestamp = 5;    // 毫秒时间戳
+}
+
+message DeviceReportResponse {
+  string request_id = 1;
+  bool ack = 2;
+}
+
+// 心跳
+message HeartbeatRequest {
+  string device_id = 1;
+  int64 timestamp = 2;
+  string firmware_version = 3;
+  string map_version = 4;
+  float battery = 5;
+}
+
+message HeartbeatResponse {
+  bool ack = 1;
+}
+
+// 任务下发回执
+message DispatchReplyRequest {
+  string device_id = 1;
+  string mission_id = 2;
+  int32 status = 3;   // 0=确认 1=拒绝 2=执行中 3=完成 4=异常
+}
+
+message DispatchReplyResponse {
+  bool ack = 1;
+}
+
+// 任务下发（Java -> Go -> 终端，占位）
+message TaskDispatchRequest {
+  string device_id = 1;
+  string mission_id = 2;
+  string mission_config = 3;
+  int64 timestamp = 4;
+}
+
+message TaskDispatchResponse {
+  bool accepted = 1;
+  string message = 2;
+}

@@ -1,0 +1,56 @@
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  /* 具体底色/网格/字体由 styles/hud.css（html.dark）统一定义 */
+  background: var(--el-bg-color-page, #060a0f);
+  color: var(--el-text-color-primary);
+}
+
+/* ---------------- 管理页通用版式 ---------------- */
+.admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.admin-page > .el-card {
+  border-radius: var(--el-border-radius-base);
+  border-color: var(--el-border-color-lighter);
+}
+
+.admin-search :deep(.el-form-item),
+.admin-search .el-form-item {
+  margin-bottom: 0;
+}
+
+.admin-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-toolbar .spacer {
+  flex: 1;
+}
+
+.admin-pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.admin-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 表格内的链接型文本 */
+.el-table .cell .el-link {
+  font-size: 13px;
+}

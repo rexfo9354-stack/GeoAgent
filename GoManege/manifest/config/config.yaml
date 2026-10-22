@@ -1,0 +1,74 @@
+# GoManege 面板配置 — 用于管理/可视化 device-gateway Go 业务服务
+server:
+  address: ":8090"
+  name: "GoManege"
+
+# 被管理的设备网关（Go 业务）相关配置
+gateway:
+  # 网关工程目录（启动 go run 的 cwd）
+  dir: "E:/项目/地磁/device-gateway"
+  # 网关配置文件路径（面板只读展示，自动打码 password）
+  configPath: "E:/项目/地磁/device-gateway/manifest/config/config.yaml"
+  # 面板托管网关启动时，将其 stdout/stderr 重定向到的日志文件
+  log: "E:/项目/地磁/logs/gateway.run.log"
+  # 启动命令：固定写绝对路径 go，避免依赖 PATH
+  # goExe 为空时面板自动探测 (PATH / GOROOT)
+  goExe: "D:/UE_Temp/opencode/go/bin/go.exe"
+  runArgs: ["run", "main.go"]
+  # 探活端口：HTTP / gRPC
+  probePorts: [8000, 9090]
+
+# MQTT 观察者（面板作为旁路客户端订阅遥测，只读观察）
+broker:
+  # 与 device-gateway、mqtt-broker 一致（宿主映射 18831，勿用 :1883 外项目 JetLinks）
+  url: "tcp://127.0.0.1:18831"
+  username: "device-gateway"
+  password: "device-gateway"
+  clientId: "gomanege-observer"
+  # 监听主题前缀（通配符订阅）
+  subscribeTopic: "platform/device/#"
+  # 遥测历史环形缓冲容量
+  historySize: 500
+
+# 平台其它服务探活（仅展示，不参与管理）
+# 真相源：mag-server :8083（mag-v2 单栈）+ mag-front :8092（nginx 静态前端）。
+# 旧栈 ruoyi-server :8080 / mag-proxy :81 已废弃（compose profile=legacy），不再探活。
+probe:
+  java: "http://127.0.0.1:8083"
+  frontend: "http://127.0.0.1:8092"
+  mqtt: "tcp://127.0.0.1:18831"
+  mysql: "127.0.0.1:3306"
+  redis: "127.0.0.1:6379"
+  # mag-server /actuator/health 为匿名健康端点（show-details=never，无 HTTP Basic）
+  actuatorUser: ""
+  actuatorPassword: ""
+
+# Java 平台(mag-server)启停控制与日志文件尾读
+java:
+  logOut: "E:/项目/地磁/logs/mag8083.out.log"
+  logErr: "E:/项目/地磁/logs/mag8083.err.log"
+  jar: "E:/项目/地磁/mag-v2/backend/mag-boot/target/mag-server.jar"
+  dir: "E:/项目/地磁/mag-v2/backend"
+  javaExe: "D:/UE_Temp/opencode/jdk21/jdk-21.0.12.1+1/bin/java.exe"
+  args: []
+  port: 8083
+
+# Vue 前端(mag-web)启停控制
+vue:
+  dir: "E:/项目/地磁/mag-v2/web"
+  exe: "npm"
+  args: ["run", "dev"]
+  log: "E:/项目/地磁/logs/vue5199.out.log"
+  port: 5199
+  probeUrl: "http://127.0.0.1:5199"
+
+# Docker 服务启停控制（仅允许 restart/stop/start，面板会回显命令输出）
+docker:
+  containers:
+    - ruoyi-mysql
+    - ruoyi-redis
+    - mqtt-broker
+    - mag-postgis
+    - geoserver
+    - mag-server
+    - mag-front

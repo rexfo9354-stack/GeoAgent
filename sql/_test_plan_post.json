@@ -1,0 +1,18 @@
+{
+  "planName": "test-plan",
+  "missionType": "mapping",
+  "projectId": "proj-east",
+  "scanPattern": "grid",
+  "heightLayer": "100m",
+  "overlapPct": 30,
+  "sampleRateHz": 100,
+  "speedMs": 8,
+  "sensorsJson": "{}",
+  "waypoints": 12,
+  "routeJson": "{\"type\":\"LineString\",\"coordinates\":[[121.44,31.22],[121.45,31.23]]}",
+  "regionsJson": "[]",
+  "nfzConflict": false,
+  "routeValid": true,
+  "validationJson": "{}",
+  "status": "DRAFT"
+}

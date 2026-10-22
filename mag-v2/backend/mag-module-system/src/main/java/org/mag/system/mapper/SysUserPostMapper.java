@@ -1,0 +1,13 @@
+package org.mag.system.mapper;
+
+import org.mag.framework.mybatis.core.mapper.BaseMapperPlus;
+import org.mag.system.domain.SysUserPost;
+
+/**
+ * 用户与岗位关联表 数据层
+ *
+ * @author Lion Li
+ */
+public interface SysUserPostMapper extends BaseMapperPlus<SysUserPost, SysUserPost> {
+
+}

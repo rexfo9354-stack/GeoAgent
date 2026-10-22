@@ -1,0 +1,103 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "msg": "操作成功",
+  "data": [
+   {
+    "id": "prov-sh",
+    "type": "province",
+    "name": "上海市",
+    "projectId": "proj-east",
+    "children": [
+     {
+      "id": "city-sh",
+      "type": "city",
+      "name": "上海市",
+      "children": [
+       {
+        "id": "dist-pudong",
+        "type": "district",
+        "name": "浦东新区",
+        "children": [
+         {
+          "id": "ea-east-a",
+          "type": "exp_area",
+          "name": "A区实验区域",
+          "code": "EA-A",
+          "description": "主建图试验段"
+         },
+         {
+          "id": "ea-east-b",
+          "type": "exp_area",
+          "name": "B区补测区",
+          "code": "EA-B",
+          "description": "空白格补测段"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "prov-gs",
+    "type": "province",
+    "name": "甘肃省",
+    "projectId": "proj-nw",
+    "children": [
+     {
+      "id": "city-lz",
+      "type": "city",
+      "name": "兰州市",
+      "children": [
+       {
+        "id": "dist-qlh",
+        "type": "district",
+        "name": "七里河区",
+        "children": [
+         {
+          "id": "ea-nw-pipe",
+          "type": "exp_area",
+          "name": "管廊实验段",
+          "code": "EA-NW",
+          "description": "西北管廊磁图试验"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "prov-demo",
+    "type": "province",
+    "name": "演示省",
+    "projectId": "proj-demo",
+    "children": [
+     {
+      "id": "city-demo",
+      "type": "city",
+      "name": "演示市",
+      "children": [
+       {
+        "id": "dist-demo",
+        "type": "district",
+        "name": "演示区",
+        "children": [
+         {
+          "id": "ea-demo-1",
+          "type": "exp_area",
+          "name": "培训实验区域",
+          "code": "EA-DEMO",
+          "description": "内部培训用"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

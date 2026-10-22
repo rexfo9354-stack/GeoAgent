@@ -1,0 +1,16 @@
+<layer>
+  <name>spatial_line</name>
+  <id>LayerInfoImpl-632b9b2d:1a1143d2b0f:-7fc8</id>
+  <type>VECTOR</type>
+  <defaultStyle>
+    <id>StyleInfoImpl-7e72431d:1a1125ed4d2:-7fff</id>
+  </defaultStyle>
+  <resource class="featureType">
+    <id>FeatureTypeInfoImpl-632b9b2d:1a1143d2b0f:-7fc9</id>
+  </resource>
+  <attribution>
+    <logoWidth>0</logoWidth>
+    <logoHeight>0</logoHeight>
+  </attribution>
+  <dateCreated>2026-10-07 03:24:25.505 UTC</dateCreated>
+</layer>

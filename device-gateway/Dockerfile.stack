@@ -1,0 +1,21 @@
+FROM golang:1.25-alpine AS build
+# 国内构建：Google 的模块代理/校验库不可达，改用镜像源
+ENV GOPROXY=https://goproxy.cn,direct \
+    GOSUMDB=sum.golang.google.cn
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o /out/main .
+
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates tzdata
+ENV TZ=Asia/Shanghai
+WORKDIR /app
+COPY --from=build /out/main ./main
+COPY manifest/config/config.docker.yaml ./manifest/config/config.yaml
+COPY manifest/config/points.yml ./manifest/config/points.yml
+# cmd.go AddStaticPath("/demo","demo") 要求工作目录下存在 demo/，否则进程 fatal 退出
+COPY demo ./demo
+EXPOSE 8000 9090
+CMD ["./main"]

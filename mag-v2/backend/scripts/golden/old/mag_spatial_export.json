@@ -1,0 +1,716 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "data": {
+   "type": "FeatureCollection",
+   "features": [
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "500.00",
+      "altitudeMin": "0.00",
+      "attrs": "{\"area_code\": \"EA01-A\", \"area_usage\": \"建图/复测\", \"exp_area_id\": \"ea-east-a\"}",
+      "code": "SO-001",
+      "createdAt": "2026-09-07 10:00:00",
+      "createdBy": "张规划",
+      "description": "121.43–121.51°E, 31.19–31.27°N",
+      "geometry": "{\"type\": \"Polygon\", \"coordinates\": [[[121.43, 31.19], [121.51, 31.19], [121.51, 31.27], [121.43, 31.27], [121.43, 31.19]]]}",
+      "id": 101,
+      "name": "A区项目范围",
+      "objType": "project_area",
+      "projectId": 1,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-07 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-08-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         121.43,
+         31.19
+        ],
+        [
+         121.51,
+         31.19
+        ],
+        [
+         121.51,
+         31.27
+        ],
+        [
+         121.43,
+         31.27
+        ],
+        [
+         121.43,
+         31.19
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "5.00",
+      "altitudeMin": "0.00",
+      "attrs": "{\"heading\": 45, \"buffer_m\": 50, \"exp_area_id\": \"ea-east-a\", \"airport_type\": \"takeoff_landing\", \"safety_radius\": 50}",
+      "code": "SO-002",
+      "createdAt": "2026-09-01 10:00:00",
+      "createdBy": "张规划",
+      "description": "121.435°E, 31.195°N",
+      "geometry": "{\"type\": \"Point\", \"coordinates\": [121.435, 31.195]}",
+      "id": 102,
+      "name": "主起降场",
+      "objType": "airport_point",
+      "projectId": 1,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-10-07 15:09:14",
+      "updatedBy": "admin",
+      "validFrom": "2026-08-01 00:00:00",
+      "validTo": null,
+      "version": 2
+     },
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       121.435,
+       31.195
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "500.00",
+      "altitudeMin": "0.00",
+      "attrs": "{\"width\": 30, \"exp_area_id\": \"ea-east-a\", \"corridor_type\": \"pipe\"}",
+      "code": "SO-003",
+      "createdAt": "2026-09-05 10:00:00",
+      "createdBy": "张规划",
+      "description": "折线 4 点",
+      "geometry": "{\"type\": \"LineString\", \"coordinates\": [[121.44, 31.21], [121.46, 31.23], [121.48, 31.25], [121.5, 31.24]]}",
+      "id": 103,
+      "name": "A区管廊",
+      "objType": "airway_corridor",
+      "projectId": 1,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-05 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-08-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "LineString",
+      "coordinates": [
+       [
+        121.44,
+        31.21
+       ],
+       [
+        121.46,
+        31.23
+       ],
+       [
+        121.48,
+        31.25
+       ],
+       [
+        121.5,
+        31.24
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "1000.00",
+      "altitudeMin": "0.00",
+      "attrs": "{\"authority\": \"空管\", \"exp_area_id\": \"ea-east-a\", \"restrict_level\": \"permanent\"}",
+      "code": "SO-004",
+      "createdAt": "2026-08-20 10:00:00",
+      "createdBy": "admin",
+      "description": "121.48–121.50°E",
+      "geometry": "{\"type\": \"Polygon\", \"coordinates\": [[[121.48, 31.24], [121.5, 31.24], [121.5, 31.26], [121.48, 31.26], [121.48, 31.24]]]}",
+      "id": 104,
+      "name": "军事管制区",
+      "objType": "restricted_zone",
+      "projectId": 1,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-08 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-08-01 00:00:00",
+      "validTo": "2027-12-31 00:00:00",
+      "version": 3
+     },
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         121.48,
+         31.24
+        ],
+        [
+         121.5,
+         31.24
+        ],
+        [
+         121.5,
+         31.26
+        ],
+        [
+         121.48,
+         31.26
+        ],
+        [
+         121.48,
+         31.24
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "105.00",
+      "altitudeMin": "95.00",
+      "attrs": "{\"level_code\": \"L100\", \"exp_area_id\": \"ea-east-a\", \"flight_purpose\": \"建图\"}",
+      "code": "SO-005",
+      "createdAt": "2026-09-01 10:00:00",
+      "createdBy": "张规划",
+      "description": "100m ± 5m",
+      "geometry": "{\"type\": \"Polygon\", \"coordinates\": [[[121.44, 31.2], [121.5, 31.2], [121.5, 31.26], [121.44, 31.26], [121.44, 31.2]]]}",
+      "id": 105,
+      "name": "100m 层",
+      "objType": "flight_level",
+      "projectId": 1,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-01 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-08-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         121.44,
+         31.2
+        ],
+        [
+         121.5,
+         31.2
+        ],
+        [
+         121.5,
+         31.26
+        ],
+        [
+         121.44,
+         31.26
+        ],
+        [
+         121.44,
+         31.2
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "120.00",
+      "altitudeMin": "50.00",
+      "attrs": "{\"route_type\": \"scan\", \"exp_area_id\": \"ea-east-a\", \"overlap_ratio\": 0.7, \"waypoint_count\": 24}",
+      "code": "SO-006",
+      "createdAt": "2026-09-08 10:00:00",
+      "createdBy": "张规划",
+      "description": "24 航点",
+      "geometry": "{\"type\": \"LineString\", \"coordinates\": [[121.44, 31.22], [121.46, 31.24], [121.48, 31.22], [121.5, 31.25], [121.47, 31.26]]}",
+      "id": 106,
+      "name": "MAP-0312 航线",
+      "objType": "operation_route",
+      "projectId": 1,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-08 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-09-01 00:00:00",
+      "validTo": null,
+      "version": 2
+     },
+     "geometry": {
+      "type": "LineString",
+      "coordinates": [
+       [
+        121.44,
+        31.22
+       ],
+       [
+        121.46,
+        31.24
+       ],
+       [
+        121.48,
+        31.22
+       ],
+       [
+        121.5,
+        31.25
+       ],
+       [
+        121.47,
+        31.26
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "200.00",
+      "altitudeMin": "0.00",
+      "attrs": "{\"buffer_m\": 50, \"exp_area_id\": \"ea-east-a\", \"boundary_type\": \"geofence\", \"action_on_breach\": \"auto_return\"}",
+      "code": "SO-007",
+      "createdAt": "2026-09-07 10:00:00",
+      "createdBy": "张规划",
+      "description": "缓冲 50m",
+      "geometry": "{\"type\": \"Polygon\", \"coordinates\": [[[121.425, 31.185], [121.515, 31.185], [121.515, 31.275], [121.425, 31.275], [121.425, 31.185]]]}",
+      "id": 107,
+      "name": "A区边界",
+      "objType": "safety_boundary",
+      "projectId": 1,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-07 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-08-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         121.425,
+         31.185
+        ],
+        [
+         121.515,
+         31.185
+        ],
+        [
+         121.515,
+         31.275
+        ],
+        [
+         121.425,
+         31.275
+        ],
+        [
+         121.425,
+         31.185
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "500.00",
+      "altitudeMin": "0.00",
+      "attrs": "{\"area_code\": \"NW-P1\", \"area_usage\": \"管廊扫描\", \"exp_area_id\": \"ea-nw-pipe\"}",
+      "code": "SO-008",
+      "createdAt": "2026-09-06 10:00:00",
+      "createdBy": "张规划",
+      "description": "西北管廊试验段",
+      "geometry": "{\"type\": \"Polygon\", \"coordinates\": [[[121.52, 31.18], [121.58, 31.18], [121.58, 31.24], [121.52, 31.24], [121.52, 31.18]]]}",
+      "id": 108,
+      "name": "管廊试验段",
+      "objType": "project_area",
+      "projectId": 2,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-06 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-08-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         121.52,
+         31.18
+        ],
+        [
+         121.58,
+         31.18
+        ],
+        [
+         121.58,
+         31.24
+        ],
+        [
+         121.52,
+         31.24
+        ],
+        [
+         121.52,
+         31.18
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "1000.00",
+      "altitudeMin": "0.00",
+      "attrs": "{\"authority\": \"管道局\", \"exp_area_id\": \"ea-nw-pipe\", \"restrict_level\": \"permanent\"}",
+      "code": "SO-009",
+      "createdAt": "2026-08-15 10:00:00",
+      "createdBy": "admin",
+      "description": "管廊核心区",
+      "geometry": "{\"type\": \"Polygon\", \"coordinates\": [[[121.54, 31.2], [121.56, 31.2], [121.56, 31.22], [121.54, 31.22], [121.54, 31.2]]]}",
+      "id": 109,
+      "name": "管廊禁入区",
+      "objType": "restricted_zone",
+      "projectId": 2,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-08-15 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-08-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         121.54,
+         31.2
+        ],
+        [
+         121.56,
+         31.2
+        ],
+        [
+         121.56,
+         31.22
+        ],
+        [
+         121.54,
+         31.22
+        ],
+        [
+         121.54,
+         31.2
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "500.00",
+      "altitudeMin": "0.00",
+      "attrs": "{\"area_code\": \"EA01-B\", \"area_usage\": \"建图/复测\", \"exp_area_id\": \"ea-east-b\"}",
+      "code": "SO-010",
+      "createdAt": "2026-09-08 10:00:00",
+      "createdBy": "张规划",
+      "description": "121.43–121.47°E, 31.19–31.23°N",
+      "geometry": "{\"type\": \"Polygon\", \"coordinates\": [[[121.43, 31.19], [121.47, 31.19], [121.47, 31.23], [121.43, 31.23], [121.43, 31.19]]]}",
+      "id": 110,
+      "name": "B区项目范围",
+      "objType": "project_area",
+      "projectId": 1,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-08 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-08-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         121.43,
+         31.19
+        ],
+        [
+         121.47,
+         31.19
+        ],
+        [
+         121.47,
+         31.23
+        ],
+        [
+         121.43,
+         31.23
+        ],
+        [
+         121.43,
+         31.19
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "5.00",
+      "altitudeMin": "0.00",
+      "attrs": "{\"heading\": 90, \"exp_area_id\": \"ea-east-b\", \"airport_type\": \"takeoff_landing\", \"safety_radius\": 40}",
+      "code": "SO-011",
+      "createdAt": "2026-09-08 10:00:00",
+      "createdBy": "张规划",
+      "description": "121.432°E, 31.192°N",
+      "geometry": "{\"type\": \"Point\", \"coordinates\": [121.432, 31.192]}",
+      "id": 111,
+      "name": "B区起降点",
+      "objType": "airport_point",
+      "projectId": 1,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-08 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-08-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       121.432,
+       31.192
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "120.00",
+      "altitudeMin": "50.00",
+      "attrs": "{\"route_type\": \"scan\", \"exp_area_id\": \"ea-east-b\", \"overlap_ratio\": 0.7, \"waypoint_count\": 12}",
+      "code": "SO-012",
+      "createdAt": "2026-09-08 10:00:00",
+      "createdBy": "张规划",
+      "description": "12 航点",
+      "geometry": "{\"type\": \"LineString\", \"coordinates\": [[121.435, 31.2], [121.44, 31.21], [121.445, 31.22], [121.45, 31.215]]}",
+      "id": 112,
+      "name": "B区补测航线",
+      "objType": "operation_route",
+      "projectId": 1,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-08 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-09-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "LineString",
+      "coordinates": [
+       [
+        121.435,
+        31.2
+       ],
+       [
+        121.44,
+        31.21
+       ],
+       [
+        121.445,
+        31.22
+       ],
+       [
+        121.45,
+        31.215
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "105.00",
+      "altitudeMin": "95.00",
+      "attrs": "{\"level_code\": \"L100\", \"exp_area_id\": \"ea-east-b\", \"flight_purpose\": \"建图\"}",
+      "code": "SO-013",
+      "createdAt": "2026-09-08 10:00:00",
+      "createdBy": "张规划",
+      "description": "100m ± 5m",
+      "geometry": "{\"type\": \"Polygon\", \"coordinates\": [[[121.43, 31.19], [121.47, 31.19], [121.47, 31.23], [121.43, 31.23], [121.43, 31.19]]]}",
+      "id": 113,
+      "name": "100m 层",
+      "objType": "flight_level",
+      "projectId": 1,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-08 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-09-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         121.43,
+         31.19
+        ],
+        [
+         121.47,
+         31.19
+        ],
+        [
+         121.47,
+         31.23
+        ],
+        [
+         121.43,
+         31.23
+        ],
+        [
+         121.43,
+         31.19
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "500.00",
+      "altitudeMin": "0.00",
+      "attrs": "{\"width\": 20, \"exp_area_id\": \"ea-nw-pipe\", \"corridor_type\": \"pipe\"}",
+      "code": "SO-014",
+      "createdAt": "2026-09-06 10:00:00",
+      "createdBy": "张规划",
+      "description": "折线 4 点",
+      "geometry": "{\"type\": \"LineString\", \"coordinates\": [[121.44, 31.21], [121.46, 31.23], [121.48, 31.25], [121.5, 31.24]]}",
+      "id": 114,
+      "name": "管廊中心线",
+      "objType": "airway_corridor",
+      "projectId": 2,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-06 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-09-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "LineString",
+      "coordinates": [
+       [
+        121.44,
+        31.21
+       ],
+       [
+        121.46,
+        31.23
+       ],
+       [
+        121.48,
+        31.25
+       ],
+       [
+        121.5,
+        31.24
+       ]
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "altitudeMax": "120.00",
+      "altitudeMin": "50.00",
+      "attrs": "{\"route_type\": \"scan\", \"exp_area_id\": \"ea-nw-pipe\", \"overlap_ratio\": 0.7, \"waypoint_count\": 16}",
+      "code": "SO-015",
+      "createdAt": "2026-09-06 10:00:00",
+      "createdBy": "张规划",
+      "description": "16 航点",
+      "geometry": "{\"type\": \"LineString\", \"coordinates\": [[121.44, 31.22], [121.46, 31.24], [121.48, 31.22], [121.5, 31.25], [121.47, 31.26]]}",
+      "id": 115,
+      "name": "管廊扫描航线",
+      "objType": "operation_route",
+      "projectId": 2,
+      "status": "active",
+      "tenantId": 1,
+      "updatedAt": "2026-09-06 10:00:00",
+      "updatedBy": null,
+      "validFrom": "2026-09-01 00:00:00",
+      "validTo": null,
+      "version": 1
+     },
+     "geometry": {
+      "type": "LineString",
+      "coordinates": [
+       [
+        121.44,
+        31.22
+       ],
+       [
+        121.46,
+        31.24
+       ],
+       [
+        121.48,
+        31.22
+       ],
+       [
+        121.5,
+        31.25
+       ],
+       [
+        121.47,
+        31.26
+       ]
+      ]
+     }
+    }
+   ],
+   "count": 15
+  },
+  "msg": "操作成功"
+ }
+}

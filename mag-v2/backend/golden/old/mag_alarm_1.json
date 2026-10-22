@@ -1,0 +1,21 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "data": {
+   "alarmType": "AL-1",
+   "createdAt": "2026-09-10 19:55:23",
+   "deviceId": null,
+   "handledAt": null,
+   "handler": null,
+   "id": 1,
+   "level": "critical",
+   "message": "UAV-003 离线超时（3 小时未心跳）",
+   "missionId": null,
+   "source": "device:503",
+   "status": "open",
+   "tenantId": 1
+  },
+  "msg": "操作成功"
+ }
+}

@@ -1,0 +1,79 @@
+[PASS] B1 baseline spatial=15
+[PASS] B2 baseline audit=0
+[PASS] B3 baseline sys_dict mag_gis=65
+[PASS] B4 baseline pg=15
+[PASS] R1 tree code=200 + exp_area leaf found
+[PASS] R2 tree exp_area leaf key 'description' (not 'desc')
+[PASS] R3 bootstrap exp_area leaf key 'desc' (not 'description')
+[PASS] R4 bootstrap spatials=15
+[PASS] R5 types code=200 + categories=7
+[PASS] R6 types catalog + restrictObjTypes + restricted_zone instanceCount=2
+[PASS] R7 list code=200 + total=15 + rows=15 (total/rows shape)
+[PASS] R8 export FeatureCollection count=15
+[PASS] R9 conflict-check hasConflict=true + objectId=104
+[PASS] R10 sync-dict categories=7 + sys_dict mag_gis_% stable
+[PASS] M-old POST create code=200 ver=1 active + id
+[PASS] M-old POST db row
+[PASS] M-old POST audit x0 (OLD_AUDIT_SILENT_FAIL)
+[PASS] M-old GET info code=200 + name
+[PASS] M-old PUT code=200 ver=2
+[PASS] M-old PUT audit x0 (OLD_AUDIT_SILENT_FAIL)
+[PASS] M-old audits after PUT == [] (OLD_AUDIT_SILENT_FAIL)
+[PASS] M-old hide -> status=hidden
+[PASS] M-old hide audit x0 (OLD_AUDIT_SILENT_FAIL)
+[PASS] M-old DELETE -> status=deleted
+[PASS] M-old DELETE audit x0 (OLD_AUDIT_SILENT_FAIL)
+[PASS] M-old audits final == [] (OLD_AUDIT_SILENT_FAIL)
+[PASS] M-old list total+1
+[PASS] M-old PUT missing -> 500 R.fail
+[PASS] M-old hide missing -> 500 R.fail
+[PASS] M-old DELETE missing -> 200 ok
+[PASS] M-old restore -> spatial=15 + audit=0
+[PASS] M-new POST create code=200 ver=1 active + id
+[PASS] M-new POST db row
+[PASS] M-new POST audit x1
+[PASS] M-new GET info code=200 + name
+[PASS] M-new PUT code=200 ver=2
+[PASS] M-new PUT audit x2
+[PASS] M-new audits after PUT == create@1 + update@2
+[PASS] M-new hide -> status=hidden
+[PASS] M-new hide audit x3
+[PASS] M-new DELETE -> status=deleted
+[PASS] M-new DELETE audit x4
+[PASS] M-new audits final multiset create@1 update@2 x2 delete@2
+[PASS] M-new list total+1
+[PASS] M-new PUT missing -> 500 R.fail
+[PASS] M-new hide missing -> 500 R.fail
+[PASS] M-new DELETE missing -> 200 ok
+[PASS] M-new restore -> spatial=15 + audit=0
+[PASS] X old face mutation chain complete (deployed jar serves CRUD routes)
+[PASS] X[audits2] code+msg equal + old=[] vs new non-empty (documented)
+[PASS] X[audits4] code+msg equal + old=[] vs new non-empty (documented)
+[PASS] X[delete] code+msg equal
+[PASS] X[delete] shape equal
+[PASS] X[delete_missing] code+msg equal
+[PASS] X[delete_missing] shape equal
+[PASS] X[hide] code+msg equal
+[PASS] X[hide] shape equal
+[PASS] X[hide_missing] code+msg equal
+[PASS] X[hide_missing] shape equal
+[PASS] X[info1] code+msg equal
+[PASS] X[info1] shape equal
+[PASS] X[post] code+msg equal
+[PASS] X[post] shape equal
+[PASS] X[put] code+msg equal
+[PASS] X[put] shape equal
+[PASS] X[put_missing] code+msg equal
+[PASS] X[put_missing] shape equal
+[PASS] X db audit side-effect old=[] vs new=4 (OLD_AUDIT_SILENT_FAIL documented)
+[PASS] M-old import OLD_MISSING (deployed jar gap)
+[PASS] M-new import imported=2 + ids=2 + postgisSpatialSynced key
+[PASS] M-new import db rows=2
+[PASS] M postgis resync via /mag/infra/geoserver/sync
+[PASS] F1 spatial_object count restored
+[PASS] F2 spatial_object_audit zeroed
+[PASS] F3 sys_dict mag_gis_% stable
+[PASS] F4 pg mag_spatial_feature restored
+[PASS] F5 fixture 15-row snapshot identical (status/version/updated_at)
+
+RESULT: 77/77 PASS, 0 FAIL

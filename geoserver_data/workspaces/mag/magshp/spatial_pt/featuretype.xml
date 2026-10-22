@@ -1,0 +1,41 @@
+<featureType>
+  <id>FeatureTypeInfoImpl-632b9b2d:1a1143d2b0f:-7fc7</id>
+  <name>spatial_pt</name>
+  <nativeName>spatial_pt</nativeName>
+  <namespace>
+    <id>NamespaceInfoImpl-632b9b2d:1a1143d2b0f:-7ffb</id>
+  </namespace>
+  <title>GIS spatial points (MySQL)</title>
+  <keywords>
+    <string>features</string>
+    <string>spatial_pt</string>
+  </keywords>
+  <srs>EPSG:4326</srs>
+  <nativeBoundingBox>
+    <minx>121.4</minx>
+    <maxx>121.6</maxx>
+    <miny>31.15</miny>
+    <maxy>31.3</maxy>
+    <crs>EPSG:4326</crs>
+  </nativeBoundingBox>
+  <latLonBoundingBox>
+    <minx>121.4</minx>
+    <maxx>121.6</maxx>
+    <miny>31.15</miny>
+    <maxy>31.3</maxy>
+    <crs>EPSG:4326</crs>
+  </latLonBoundingBox>
+  <projectionPolicy>FORCE_DECLARED</projectionPolicy>
+  <enabled>true</enabled>
+  <store class="dataStore">
+    <id>DataStoreInfoImpl-632b9b2d:1a1143d2b0f:-7ffa</id>
+  </store>
+  <serviceConfiguration>false</serviceConfiguration>
+  <maxFeatures>0</maxFeatures>
+  <numDecimals>0</numDecimals>
+  <padWithZeros>false</padWithZeros>
+  <forcedDecimal>false</forcedDecimal>
+  <overridingServiceSRS>false</overridingServiceSRS>
+  <skipNumberMatched>false</skipNumberMatched>
+  <circularArcPresent>false</circularArcPresent>
+</featureType>

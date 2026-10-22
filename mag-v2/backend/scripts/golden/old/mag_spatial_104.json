@@ -1,0 +1,28 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "data": {
+   "altitudeMax": "1000.00",
+   "altitudeMin": "0.00",
+   "attrs": "{\"authority\": \"空管\", \"exp_area_id\": \"ea-east-a\", \"restrict_level\": \"permanent\"}",
+   "code": "SO-004",
+   "createdAt": "2026-08-20 10:00:00",
+   "createdBy": "admin",
+   "description": "121.48–121.50°E",
+   "geometry": "{\"type\": \"Polygon\", \"coordinates\": [[[121.48, 31.24], [121.5, 31.24], [121.5, 31.26], [121.48, 31.26], [121.48, 31.24]]]}",
+   "id": 104,
+   "name": "军事管制区",
+   "objType": "restricted_zone",
+   "projectId": 1,
+   "status": "active",
+   "tenantId": 1,
+   "updatedAt": "2026-09-08 10:00:00",
+   "updatedBy": null,
+   "validFrom": "2026-08-01 00:00:00",
+   "validTo": "2027-12-31 00:00:00",
+   "version": 3
+  },
+  "msg": "操作成功"
+ }
+}

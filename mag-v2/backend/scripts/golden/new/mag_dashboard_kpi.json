@@ -1,0 +1,14 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "msg": "操作成功",
+  "data": {
+   "onlineDevices": 10,
+   "executingMissions": 1,
+   "pendingReview": 2,
+   "openAlarms": 1,
+   "projectId": null
+  }
+ }
+}

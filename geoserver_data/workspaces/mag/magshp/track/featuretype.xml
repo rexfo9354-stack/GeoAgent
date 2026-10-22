@@ -1,0 +1,40 @@
+<featureType>
+  <id>FeatureTypeInfoImpl-632b9b2d:1a1143d2b0f:-7ff5</id>
+  <name>track</name>
+  <nativeName>track</nativeName>
+  <namespace>
+    <id>NamespaceInfoImpl-632b9b2d:1a1143d2b0f:-7ffb</id>
+  </namespace>
+  <title>GNSS track points</title>
+  <keywords>
+    <string>features</string>
+    <string>track</string>
+  </keywords>
+  <srs>EPSG:4326</srs>
+  <nativeBoundingBox>
+    <minx>121.46</minx>
+    <maxx>121.468985</maxx>
+    <miny>31.22</miny>
+    <maxy>31.227188</maxy>
+    <crs>EPSG:4326</crs>
+  </nativeBoundingBox>
+  <latLonBoundingBox>
+    <minx>121.46</minx>
+    <maxx>121.468985</maxx>
+    <miny>31.22</miny>
+    <maxy>31.227188</maxy>
+  </latLonBoundingBox>
+  <projectionPolicy>FORCE_DECLARED</projectionPolicy>
+  <enabled>true</enabled>
+  <store class="dataStore">
+    <id>DataStoreInfoImpl-632b9b2d:1a1143d2b0f:-7ffa</id>
+  </store>
+  <serviceConfiguration>false</serviceConfiguration>
+  <maxFeatures>0</maxFeatures>
+  <numDecimals>0</numDecimals>
+  <padWithZeros>false</padWithZeros>
+  <forcedDecimal>false</forcedDecimal>
+  <overridingServiceSRS>false</overridingServiceSRS>
+  <skipNumberMatched>false</skipNumberMatched>
+  <circularArcPresent>false</circularArcPresent>
+</featureType>

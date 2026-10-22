@@ -1,0 +1,12 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "msg": "操作成功",
+  "data": {
+   "categories": 7,
+   "dataRows": 65,
+   "sourceRows": 65
+  }
+ }
+}

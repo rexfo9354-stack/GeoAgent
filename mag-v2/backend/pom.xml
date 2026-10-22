@@ -1,0 +1,260 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.3.5</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>org.mag</groupId>
+    <artifactId>mag-v2</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>mag-v2</name>
+    <description>地磁平台自研后端（替代 RuoYi-Vue-Plus）</description>
+
+    <modules>
+        <module>mag-common</module>
+        <module>mag-infra</module>
+        <module>mag-security</module>
+        <module>mag-module-biz</module>
+        <module>mag-module-stream</module>
+        <module>mag-module-openapi</module>
+        <module>mag-module-system-api</module>
+        <module>mag-module-system</module>
+        <module>mag-boot</module>
+        <module>mag-module-workflow</module>
+    </modules>
+
+    <properties>
+        <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <mybatis-plus.version>3.5.9</mybatis-plus.version>
+        <sa-token.version>1.39.0</sa-token.version>
+        <hutool.version>5.8.32</hutool.version>
+        <hutool.http.version>5.8.47</hutool.http.version>
+        <fesod.version>2.0.2-incubating</fesod.version>
+        <lock4j.version>2.2.7</lock4j.version>
+        <freemarker.version>2.3.34</freemarker.version>
+        <!-- Warm-Flow 工作流引擎（旧栈 1.8.9；SB3 用 sb-starter，旧栈 SB4 用 sb4-starter） -->
+        <warm-flow.version>1.8.9</warm-flow.version>
+        <liteflow.version>2.16.1.2</liteflow.version>
+        <mapstruct-plus.version>1.5.1</mapstruct-plus.version>
+        <!-- interface docs (mag-infra doc; SB3 uses springdoc 2.x) -->
+        <springdoc.version>2.8.13</springdoc.version>
+        <therapi-javadoc.version>0.15.0</therapi-javadoc.version>
+        <!-- sms (sms4j) -->
+        <sms4j.version>3.3.5</sms4j.version>
+        <!-- social (JustAuth, windtool java17 fork) -->
+        <justauth.version>3.0.1</justauth.version>
+        <guava.version>33.7.1-jre</guava.version>
+        <simple-http.version>1.0.5</simple-http.version>
+        <tools-jackson.version>3.1.4</tools-jackson.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- 鑷湁妯″潡 -->
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-infra</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-security</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-biz</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-stream</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-openapi</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-system-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-system</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-workflow</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+                <version>${mybatis-plus.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>mybatis-plus-jsqlparser</artifactId>
+                <version>${mybatis-plus.version}</version>
+            </dependency>
+            <!-- Sa-Token -->
+            <dependency>
+                <groupId>cn.dev33</groupId>
+                <artifactId>sa-token-spring-boot3-starter</artifactId>
+                <version>${sa-token.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>cn.dev33</groupId>
+                <artifactId>sa-token-redis-jackson</artifactId>
+                <version>${sa-token.version}</version>
+            </dependency>
+            <!-- Hutool -->
+            <dependency>
+                <groupId>cn.hutool</groupId>
+                <artifactId>hutool-crypto</artifactId>
+                <version>${hutool.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>cn.hutool</groupId>
+                <artifactId>hutool-core</artifactId>
+                <version>${hutool.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>cn.hutool</groupId>
+                <artifactId>hutool-poi</artifactId>
+                <version>${hutool.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>cn.hutool</groupId>
+                <artifactId>hutool-http</artifactId>
+                <version>${hutool.http.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>cn.hutool</groupId>
+                <artifactId>hutool-extra</artifactId>
+                <version>${hutool.http.version}</version>
+            </dependency>
+            <!-- 浠ｇ爜鐢熸垚妯℃澘寮曟搸锛坔utool-extra FreemarkerEngine 搴曞骇锛?-->
+            <dependency>
+                <groupId>org.freemarker</groupId>
+                <artifactId>freemarker</artifactId>
+                <version>${freemarker.version}</version>
+            </dependency>
+            <!-- Excel 瀵煎叆锛坒esod锛屽搴旀棫绯荤粺 ruoyi-common-excel 渚濊禆锛?-->
+            <dependency>
+                <groupId>org.apache.fesod</groupId>
+                <artifactId>fesod-sheet</artifactId>
+                <version>${fesod.version}</version>
+            </dependency>
+            <!-- 鍒嗗竷寮忛攣娉ㄨВ锛園Lock4j锛?-->
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>lock4j-core</artifactId>
+                <version>${lock4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>lock4j-redis-template-spring-boot-starter</artifactId>
+                <version>${lock4j.version}</version>
+            </dependency>
+            <!-- Caffeine 鏈湴缂撳瓨锛圖eptExcelConverter锛?-->
+            <dependency>
+                <groupId>com.github.ben-manes.caffeine</groupId>
+                <artifactId>caffeine</artifactId>
+                <version>3.1.8</version>
+            </dependency>
+            <!-- Warm-Flow 工作流引擎（mag-module-workflow；SB3 适配 starter） -->
+            <dependency>
+                <groupId>org.dromara.warm</groupId>
+                <artifactId>warm-flow-mybatis-plus-sb-starter</artifactId>
+                <version>${warm-flow.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dromara.warm</groupId>
+                <artifactId>warm-flow-plugin-ui-sb-web</artifactId>
+                <version>${warm-flow.version}</version>
+            </dependency>
+            <!-- LiteFlow 规则编排（任务办理链，旧栈 liteflow 2.16.1.2） -->
+            <dependency>
+                <groupId>com.yomahub</groupId>
+                <artifactId>liteflow-spring-boot-starter</artifactId>
+                <version>${liteflow.version}</version>
+            </dependency>
+            <!-- MapStruct Plus（VO/Entity AutoMapper 转换，旧栈 1.5.1） -->
+            <dependency>
+                <groupId>io.github.linpeilie</groupId>
+                <artifactId>mapstruct-plus-spring-boot-starter</artifactId>
+                <version>${mapstruct-plus.version}</version>
+            </dependency>
+            <!-- API doc (ruoyi-common-doc) -->
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.therapi</groupId>
+                <artifactId>therapi-runtime-javadoc</artifactId>
+                <version>${therapi-javadoc.version}</version>
+            </dependency>
+            <!-- SMS (ruoyi-common-sms) -->
+            <dependency>
+                <groupId>org.dromara.sms4j</groupId>
+                <artifactId>sms4j-spring-boot-starter</artifactId>
+                <version>${sms4j.version}</version>
+            </dependency>
+            <!-- Social (ruoyi-common-social) -->
+            <dependency>
+                <groupId>io.github.windtool</groupId>
+                <artifactId>JustAuth</artifactId>
+                <version>${justauth.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>${guava.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.xkcoding.http</groupId>
+                <artifactId>simple-http</artifactId>
+                <version>${simple-http.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>tools.jackson.core</groupId>
+                <artifactId>jackson-databind</artifactId>
+                <version>${tools-jackson.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>
+
+

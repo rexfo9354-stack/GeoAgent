@@ -1,0 +1,247 @@
+// Package cfg 负责加载面板自身配置，并读取被管理的 device-gateway 配置（只读+打码）。
+package cfg
+
+import (
+	"os"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Probe 其它平台服务探活配置（仅展示）。
+type Probe struct {
+	Java             string `yaml:"java"`
+	Frontend         string `yaml:"frontend"`
+	MQTT             string `yaml:"mqtt"`
+	MySQL            string `yaml:"mysql"`
+	Redis            string `yaml:"redis"`
+	ActuatorUser     string `yaml:"actuatorUser"`
+	ActuatorPassword string `yaml:"actuatorPassword"`
+}
+
+// Java Java 平台(RuoYi)启停控制与日志配置。
+type Java struct {
+	LogOut  string   `yaml:"logOut"`
+	LogErr  string   `yaml:"logErr"`
+	Jar     string   `yaml:"jar"`
+	Dir     string   `yaml:"dir"`
+	JavaExe string   `yaml:"javaExe"`
+	Args    []string `yaml:"args"`
+	Port    int      `yaml:"port"`
+}
+
+// Vue Vue 管理台启停控制配置。
+type Vue struct {
+	Dir      string   `yaml:"dir"`
+	Exe      string   `yaml:"exe"`
+	Args     []string `yaml:"args"`
+	Log      string   `yaml:"log"`
+	Port     int      `yaml:"port"`
+	ProbeURL string   `yaml:"probeUrl"`
+}
+
+// DockerCtl docker 容器启停控制配置。
+type DockerCtl struct {
+	Containers []string `yaml:"containers"`
+}
+
+// Gateway 设备网关(Go 业务)管理配置。
+type Gateway struct {
+	Dir        string   `yaml:"dir"`
+	ConfigPath string   `yaml:"configPath"`
+	Log        string   `yaml:"log"`
+	GoExe      string   `yaml:"goExe"`
+	RunArgs    []string `yaml:"runArgs"`
+	ProbePorts []int    `yaml:"probePorts"`
+}
+
+// Broker MQTT 观察者配置。
+type Broker struct {
+	URL            string `yaml:"url"`
+	Username       string `yaml:"username"`
+	Password       string `yaml:"password"`
+	ClientID       string `yaml:"clientId"`
+	SubscribeTopic string `yaml:"subscribeTopic"`
+	HistorySize    int    `yaml:"historySize"`
+}
+
+// Server 面板自身 HTTP 服务配置。
+type Server struct {
+	Address string `yaml:"address"`
+	Name    string `yaml:"name"`
+}
+
+// Config 面板总配置。
+type Config struct {
+	Server  Server     `yaml:"server"`
+	Gateway Gateway    `yaml:"gateway"`
+	Broker  Broker     `yaml:"broker"`
+	Probe   Probe      `yaml:"probe"`
+	Java    Java       `yaml:"java"`
+	Vue     Vue        `yaml:"vue"`
+	Docker  DockerCtl  `yaml:"docker"`
+
+	// 加载来源（用于展示）
+	Source string `yaml:"-"`
+}
+
+// Global 全局面板配置（启动时初始化）。
+var Global *Config
+
+// Load 读取 yaml 配置并填充默认值。
+func Load(path string) (*Config, error) {
+	c := &Config{Source: path}
+	// 默认值
+	c.Server.Address = ":8090"
+	c.Server.Name = "GoManege"
+	c.Gateway.Dir = "."
+	c.Broker.URL = "tcp://127.0.0.1:18831"
+	c.Broker.ClientID = "gomanege-observer"
+	c.Broker.SubscribeTopic = "platform/device/#"
+	c.Broker.HistorySize = 500
+	c.Probe.Java = "http://127.0.0.1:8083"
+	c.Probe.Frontend = "http://127.0.0.1:8092"
+	c.Probe.MQTT = "tcp://127.0.0.1:18831"
+	c.Probe.MySQL = "127.0.0.1:3306"
+	c.Probe.Redis = "127.0.0.1:6379"
+	c.Probe.ActuatorUser = ""
+	c.Probe.ActuatorPassword = ""
+	c.Java.LogOut = "E:/项目/地磁/logs/mag8083.out.log"
+	c.Java.LogErr = "E:/项目/地磁/logs/mag8083.err.log"
+	c.Java.Jar = "E:/项目/地磁/mag-v2/backend/mag-boot/target/mag-server.jar"
+	c.Java.Dir = "E:/项目/地磁/mag-v2/backend"
+	c.Java.Args = []string{}
+	c.Java.Port = 8083
+	c.Vue.Dir = "E:/项目/地磁/mag-v2/web"
+	c.Vue.Exe = "npm"
+	c.Vue.Args = []string{"run", "dev"}
+	c.Vue.Log = "E:/项目/地磁/logs/vue5199.out.log"
+	c.Vue.Port = 5199
+	c.Vue.ProbeURL = "http://127.0.0.1:5199"
+	c.Docker.Containers = []string{"ruoyi-mysql", "ruoyi-redis", "mqtt-broker", "mag-postgis", "geoserver", "mag-server", "mag-front"}
+
+	if path == "" {
+		Global = c
+		return c, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := yaml.Unmarshal(data, c); err != nil {
+		return nil, err
+	}
+	Global = c
+	return c, nil
+}
+
+// Masked 返回脱敏后的配置视图（用于 /api/config）。
+func (c *Config) Masked() map[string]any {
+	return map[string]any{
+		"server":  c.Server,
+		"gateway": c.Gateway.View(),
+		"java": map[string]any{
+			"logOut":  c.Java.LogOut,
+			"logErr":  c.Java.LogErr,
+			"jar":     c.Java.Jar,
+			"dir":     c.Java.Dir,
+			"javaExe": c.Java.JavaExe,
+			"args":    c.Java.Args,
+			"port":    c.Java.Port,
+		},
+		"vue": map[string]any{
+			"dir":      c.Vue.Dir,
+			"exe":      c.Vue.Exe,
+			"args":     c.Vue.Args,
+			"log":      c.Vue.Log,
+			"port":     c.Vue.Port,
+			"probeUrl": c.Vue.ProbeURL,
+		},
+		"docker": map[string]any{
+			"containers": c.Docker.Containers,
+		},
+		"broker": map[string]any{
+			"url":             c.Broker.URL,
+			"username":        c.Broker.Username,
+			"password":        mask(c.Broker.Password),
+			"clientId":        c.Broker.ClientID,
+			"subscribeTopic":  c.Broker.SubscribeTopic,
+			"history_size_cap": c.Broker.HistorySize,
+		},
+		"probe":  c.Probe,
+		"source": c.Source,
+	}
+}
+
+// View 网关管理段脱敏视图。
+func (g Gateway) View() map[string]any {
+	return map[string]any{
+		"dir":          g.Dir,
+		"configPath":   g.ConfigPath,
+		"log":          g.Log,
+		"goExe":        g.GoExe,
+		"runArgs":      g.RunArgs,
+		"probePorts":   g.ProbePorts,
+	}
+}
+
+// ReadGatewayConfig 读取 device-gateway 配置并递归打码敏感字段。
+func ReadGatewayConfig(path string) (map[string]any, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var raw map[string]any
+	if err := yaml.Unmarshal(data, &raw); err != nil {
+		return nil, err
+	}
+	return maskMap(raw), nil
+}
+
+var sensitiveKeys = map[string]bool{
+	"password": true, "passwd": true, "token": true, "secret": true, "pwd": true,
+}
+
+func maskMap(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		if sensitiveKeys[strings.ToLower(k)] {
+			out[k] = mask(toString(v))
+			continue
+		}
+		switch t := v.(type) {
+		case map[string]any:
+			out[k] = maskMap(t)
+		case map[any]any:
+			mm := make(map[string]any, len(t))
+			for kk, vv := range t {
+				mm[toString(kk)] = vv
+			}
+			out[k] = maskMap(mm)
+		default:
+			out[k] = v
+		}
+	}
+	return out
+}
+
+func mask(s string) string {
+	if s == "" {
+		return ""
+	}
+	if len(s) <= 4 {
+		return "****"
+	}
+	return s[:2] + strings.Repeat("*", 6) + s[len(s)-2:]
+}
+
+func toString(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case nil:
+		return ""
+	default:
+		return ""
+	}
+}

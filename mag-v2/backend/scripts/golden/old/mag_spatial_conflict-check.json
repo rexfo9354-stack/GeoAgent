@@ -1,0 +1,18 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "data": {
+   "conflicts": [
+    {
+     "intersectType": "ST_Intersects",
+     "name": "军事管制区",
+     "objType": "restricted_zone",
+     "objectId": 104
+    }
+   ],
+   "hasConflict": true
+  },
+  "msg": "操作成功"
+ }
+}

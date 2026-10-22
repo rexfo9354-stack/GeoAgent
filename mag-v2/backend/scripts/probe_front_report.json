@@ -1,0 +1,687 @@
+{
+ "pass_a_front": [
+  {
+   "path": "/system/user/getInfo",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/menu/getRouters",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/user/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/role/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/menu/list",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/dept/list",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/post/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/notice/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/config/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/dict/type/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/dict/data/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/dict/data/type/mag_gis_type",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/client/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/system/social/list",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/monitor/online/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/monitor/operlog/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/monitor/loginInfo/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/monitor/cache",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/tool/gen/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/demo/demo/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/demo/tree/list",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/workflow/category/list",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/workflow/instance/pageByRunning?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/workflow/task/pageByTaskWait?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/workflow/leave/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/workflow/definition/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/resource/oss/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/resource/oss/config/list?pageNum=1&pageSize=10",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/resource/message/box",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/alerts/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/algo/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/api/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/audit/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/curves/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/data/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/datasource/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/device/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/gaps/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/gateway/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/gis/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/magmap/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/monitor/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/ops/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/production/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/python/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/replay/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/system/bootstrap",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/dashboard/kpi",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "auth": "v2"
+  },
+  {
+   "path": "/mag/dashboard/todos",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "auth": "v2"
+  },
+  {
+   "path": "/mag/dashboard/throughput-trend",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "auth": "v2"
+  },
+  {
+   "path": "/mag/dashboard/map-overlay",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "auth": "v2"
+  },
+  {
+   "path": "/mag/infra/status",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "auth": "v2"
+  },
+  {
+   "path": "/mag/gis/types",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/gis/tree",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "auth": "v2"
+  },
+  {
+   "path": "/mag/alarm/list?pageNum=1&pageSize=20",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/audit/list?pageNum=1&pageSize=20",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/mission/list?pageNum=1&pageSize=20",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/plan/list?pageNum=1&pageSize=20",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/plan/latest",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/spatial/list?pageNum=1&pageSize=20",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/data/list?pageNum=1&pageSize=20",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/monitor/positions",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "auth": "v2"
+  },
+  {
+   "path": "/mag/monitor/telemetry/recent",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "auth": "v2"
+  },
+  {
+   "path": "/mag/gateway/live/summary",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "auth": "v2"
+  },
+  {
+   "path": "/mag/spatial/export",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "auth": "v2"
+  },
+  {
+   "path": "/mag/replay/meta",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/replay/nav",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/replay/series",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/curves/series",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json;charset=utf-8",
+   "auth": "old"
+  },
+  {
+   "path": "/mag/mission/validate-route",
+   "http": 200,
+   "cls": "METHOD",
+   "msg": "Request method 'POST' is not supported",
+   "ctype": "application/json",
+   "method": "POST",
+   "auth": "old",
+   "note": "real POST"
+  },
+  {
+   "path": "/mag/mission/draft",
+   "http": 200,
+   "cls": "METHOD",
+   "msg": "Request method 'POST' is not supported",
+   "ctype": "application/json",
+   "method": "POST",
+   "auth": "old",
+   "note": "real POST"
+  },
+  {
+   "path": "/mag/spatial/conflict-check",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "method": "POST",
+   "auth": "v2",
+   "note": "real POST"
+  },
+  {
+   "path": "/mag/gis/types/sync-dict",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "method": "POST",
+   "auth": "v2",
+   "note": "real POST"
+  },
+  {
+   "path": "/mag/infra/geoserver/sync",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "method": "POST",
+   "auth": "v2",
+   "note": "real POST"
+  },
+  {
+   "path": "/mag/monitor/trace/send",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json",
+   "method": "POST",
+   "auth": "v2",
+   "note": "real POST"
+  }
+ ],
+ "pass_b_v2": [
+  {
+   "path": "/mag/gis/types/sync-dict",
+   "http": 200,
+   "cls": "METHOD",
+   "msg": "Request method 'GET' is not supported",
+   "ctype": "application/json"
+  },
+  {
+   "path": "/mag/infra/geoserver/sync",
+   "http": 200,
+   "cls": "METHOD",
+   "msg": "Request method 'GET' is not supported",
+   "ctype": "application/json"
+  },
+  {
+   "path": "/mag/mission/draft",
+   "http": 200,
+   "cls": "SERVER_ERR",
+   "msg": "发生未知异常，请联系管理员",
+   "ctype": "application/json"
+  },
+  {
+   "path": "/mag/mission/validate-route",
+   "http": 200,
+   "cls": "SERVER_ERR",
+   "msg": "发生未知异常，请联系管理员",
+   "ctype": "application/json"
+  },
+  {
+   "path": "/mag/monitor/trace/send",
+   "http": 200,
+   "cls": "METHOD",
+   "msg": "Request method 'GET' is not supported",
+   "ctype": "application/json"
+  },
+  {
+   "path": "/mag/spatial/conflict-check",
+   "http": 200,
+   "cls": "SERVER_ERR",
+   "msg": "请求参数类型不匹配，参数[id]要求类型为：'java.lang.Long'，但输入值为：'conflict-check'",
+   "ctype": "application/json"
+  },
+  {
+   "path": "/mag/spatial/export",
+   "http": 200,
+   "cls": "OK",
+   "msg": "操作成功",
+   "ctype": "application/json"
+  }
+ ],
+ "geoserver": {
+  "via8092": {
+   "http": 200,
+   "cls": "NON_JSON",
+   "ctype": "text/xml"
+  },
+  "via8081": {
+   "http": 200,
+   "cls": "NON_JSON",
+   "ctype": "text/xml"
+  }
+ }
+}

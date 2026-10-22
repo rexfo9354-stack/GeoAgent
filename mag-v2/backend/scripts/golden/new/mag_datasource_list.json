@@ -1,0 +1,168 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "msg": "操作成功",
+  "data": {
+   "total": 12,
+   "rows": [
+    {
+     "id": 7012,
+     "tenantId": 1,
+     "name": "无人机磁测终端 A-05 采集包",
+     "sourceType": "terminal",
+     "deviceId": 508,
+     "taskId": 1005,
+     "batchNo": "BATCH-2026-10-A05",
+     "recordCount": 156042,
+     "totalSize": 399441920,
+     "status": "READY",
+     "createdAt": "2026-10-06 17:40:00"
+    },
+    {
+     "id": 7011,
+     "tenantId": 1,
+     "name": "海外项目交换数据（脱敏）",
+     "sourceType": "external",
+     "deviceId": null,
+     "taskId": 1004,
+     "batchNo": "BATCH-2026-10-OVS",
+     "recordCount": 87220,
+     "totalSize": 223297536,
+     "status": "DISABLED",
+     "createdAt": "2026-10-06 11:11:00"
+    },
+    {
+     "id": 7010,
+     "tenantId": 1,
+     "name": "机载磁梯度仪 C-02 采集包",
+     "sourceType": "terminal",
+     "deviceId": 507,
+     "taskId": 1003,
+     "batchNo": "BATCH-2026-10-C02",
+     "recordCount": 205760,
+     "totalSize": 526721024,
+     "status": "ERROR",
+     "createdAt": "2026-10-05 15:22:00"
+    },
+    {
+     "id": 7009,
+     "tenantId": 1,
+     "name": "标定场采集记录",
+     "sourceType": "manual",
+     "deviceId": 506,
+     "taskId": 1002,
+     "batchNo": "BATCH-2026-10-CAL",
+     "recordCount": 12480,
+     "totalSize": 31948800,
+     "status": "READY",
+     "createdAt": "2026-10-05 09:05:00"
+    },
+    {
+     "id": 7008,
+     "tenantId": 1,
+     "name": "无人机磁测终端 A-04 采集包",
+     "sourceType": "terminal",
+     "deviceId": 505,
+     "taskId": 1001,
+     "batchNo": "BATCH-2026-10-A04",
+     "recordCount": 191233,
+     "totalSize": 489426944,
+     "status": "INGESTING",
+     "createdAt": "2026-10-04 13:48:00"
+    },
+    {
+     "id": 7007,
+     "tenantId": 1,
+     "name": "第三方测绘院交换数据",
+     "sourceType": "external",
+     "deviceId": null,
+     "taskId": 1009,
+     "batchNo": "BATCH-2026-10-EXT01",
+     "recordCount": 220150,
+     "totalSize": 563544064,
+     "status": "READY",
+     "createdAt": "2026-10-04 10:15:00"
+    },
+    {
+     "id": 7006,
+     "tenantId": 1,
+     "name": "历史归档磁图 2025Q4 补录",
+     "sourceType": "manual",
+     "deviceId": null,
+     "taskId": 1006,
+     "batchNo": "BATCH-2025-Q4-REPLAY",
+     "recordCount": 1354000,
+     "totalSize": 3466854400,
+     "status": "READY",
+     "createdAt": "2026-10-03 16:30:00"
+    },
+    {
+     "id": 7005,
+     "tenantId": 1,
+     "name": "无人机磁测终端 A-03 采集包",
+     "sourceType": "terminal",
+     "deviceId": 504,
+     "taskId": 1005,
+     "batchNo": "BATCH-2026-10-A03",
+     "recordCount": 168901,
+     "totalSize": 432128000,
+     "status": "READY",
+     "createdAt": "2026-10-03 07:56:00"
+    },
+    {
+     "id": 7004,
+     "tenantId": 1,
+     "name": "地磁台站联网实时流",
+     "sourceType": "external",
+     "deviceId": null,
+     "taskId": 1004,
+     "batchNo": "BATCH-2026-10-STATION",
+     "recordCount": 998240,
+     "totalSize": 2555000832,
+     "status": "INGESTING",
+     "createdAt": "2026-10-02 14:03:00"
+    },
+    {
+     "id": 7003,
+     "tenantId": 1,
+     "name": "地面磁力仪 B-07 手工导出",
+     "sourceType": "manual",
+     "deviceId": 503,
+     "taskId": 1003,
+     "batchNo": "BATCH-2026-10-B07",
+     "recordCount": 42180,
+     "totalSize": 107520000,
+     "status": "READY",
+     "createdAt": "2026-10-02 08:25:00"
+    },
+    {
+     "id": 7002,
+     "tenantId": 1,
+     "name": "无人机磁测终端 A-02 采集包",
+     "sourceType": "terminal",
+     "deviceId": 502,
+     "taskId": 1002,
+     "batchNo": "BATCH-2026-10-A02",
+     "recordCount": 176512,
+     "totalSize": 451276800,
+     "status": "READY",
+     "createdAt": "2026-10-01 11:40:00"
+    },
+    {
+     "id": 7001,
+     "tenantId": 1,
+     "name": "无人机磁测终端 A-01 采集包",
+     "sourceType": "terminal",
+     "deviceId": 501,
+     "taskId": 1001,
+     "batchNo": "BATCH-2026-10-A01",
+     "recordCount": 184320,
+     "totalSize": 472891392,
+     "status": "READY",
+     "createdAt": "2026-10-01 09:12:00"
+    }
+   ]
+  }
+ }
+}

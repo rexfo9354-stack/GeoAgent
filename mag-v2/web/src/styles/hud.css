@@ -1,0 +1,243 @@
+/* ============================================================================
+   mag-web HUD 深色主题
+   ----------------------------------------------------------------------------
+   目标：让 mag-web（Vue SPA，全部页面）视觉语言与旧原型 /pp/index.html 对齐。
+   令牌来源：public/pp/styles.css 的 :root（同一套配色/直角/等宽标签）。
+   依赖：element-plus/theme-chalk/dark/css-vars.css 先于本文件加载，
+        且 <html class="dark"> 生效（见 index.html）。
+   规则：本文件只在 html.dark 作用域内覆写 Element Plus 令牌，不改组件结构，
+        因此全站一次性生效、可整体回退（删除本文件 + 去掉 dark class）。
+   ========================================================================== */
+
+html.dark {
+  /* ---------------- 原型令牌（与 public/pp/styles.css 对齐） ---------------- */
+  --hud-bg: #060a0f;
+  --hud-panel: #0c1018;
+  --hud-panel2: #111820;
+  --hud-border: #1e3a5f;
+  --hud-text: #e8f0fe;
+  --hud-muted: #6b8299;
+  --hud-accent: #00d4ff;
+  --hud-green: #00e676;
+  --hud-yellow: #ffc107;
+  --hud-red: #ff5252;
+  --hud-mag: #b388ff;
+  --hud-orange: #ff9100;
+  --hud-radius: 0;
+  --hud-glow: 0 0 12px rgba(0, 212, 255, 0.15);
+  --hud-accent-dim: rgba(0, 212, 255, 0.12);
+  --hud-grid: rgba(0, 212, 255, 0.035);
+  --hud-mono: Consolas, 'Cascadia Mono', 'Segoe UI', monospace;
+  --hud-font: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  /* ---------------- Element Plus 令牌覆写（深色 HUD 调色板） ---------------- */
+  color-scheme: dark;
+
+  --el-font-family: var(--hud-font);
+
+  --el-bg-color: var(--hud-panel);
+  --el-bg-color-page: var(--hud-bg);
+  --el-bg-color-overlay: var(--hud-panel2);
+
+  --el-text-color-primary: var(--hud-text);
+  --el-text-color-regular: #c6d7e8;
+  --el-text-color-secondary: #8fa9c0;
+  --el-text-color-placeholder: var(--hud-muted);
+  --el-text-color-disabled: #4a5f75;
+
+  --el-border-color: var(--hud-border);
+  --el-border-color-light: #16304f;
+  --el-border-color-lighter: #122840;
+  --el-border-color-extra-light: #0f2135;
+  --el-border-color-dark: #2a4f7a;
+  --el-border-color-darker: #35618f;
+
+  --el-fill-color: var(--hud-panel2);
+  --el-fill-color-light: #131b26;
+  --el-fill-color-lighter: #141d29;
+  --el-fill-color-extra-light: #161f2c;
+  --el-fill-color-dark: #0e141d;
+  --el-fill-color-darker: #0b1119;
+  --el-fill-color-blank: var(--hud-panel);
+
+  --el-color-primary: var(--hud-accent);
+  /* 深色模式下 light-N = 向背景收敛，避免 hover 底色过亮 */
+  --el-color-primary-light-3: #0b7f99;
+  --el-color-primary-light-5: #0a5f73;
+  --el-color-primary-light-7: #094050;
+  --el-color-primary-light-8: #083444;
+  --el-color-primary-light-9: #072a37;
+  --el-color-primary-dark-2: #4de0ff;
+
+  --el-color-success: var(--hud-green);
+  --el-color-success-light-3: #0a8f52;
+  --el-color-success-light-5: #0a6b40;
+  --el-color-success-light-7: #094a2e;
+  --el-color-success-light-8: #083c27;
+  --el-color-success-light-9: #072f1f;
+  --el-color-success-dark-2: #4dea9a;
+
+  --el-color-warning: var(--hud-yellow);
+  --el-color-warning-light-3: #a37c0a;
+  --el-color-warning-light-5: #7a5c0a;
+  --el-color-warning-light-7: #523e09;
+  --el-color-warning-light-8: #423209;
+  --el-color-warning-light-9: #332708;
+  --el-color-warning-dark-2: #ffd24d;
+
+  --el-color-danger: var(--hud-red);
+  --el-color-error: var(--hud-red);
+  --el-color-danger-light-3: #a93a3a;
+  --el-color-danger-light-5: #7f2e2e;
+  --el-color-danger-light-7: #562121;
+  --el-color-danger-light-8: #441b1b;
+  --el-color-danger-light-9: #331616;
+  --el-color-danger-dark-2: #ff7a7a;
+  --el-color-error-light-3: #a93a3a;
+  --el-color-error-light-5: #7f2e2e;
+  --el-color-error-light-7: #562121;
+  --el-color-error-light-8: #441b1b;
+  --el-color-error-light-9: #331616;
+  --el-color-error-dark-2: #ff7a7a;
+
+  --el-color-info: var(--hud-muted);
+  --el-color-info-light-3: #4e6272;
+  --el-color-info-light-5: #3d4c59;
+  --el-color-info-light-7: #2c3741;
+  --el-color-info-light-8: #242e36;
+  --el-color-info-light-9: #1c242a;
+  --el-color-info-dark-2: #92a6b8;
+
+  /* 原型直角 */
+  --el-border-radius-base: var(--hud-radius);
+  --el-border-radius-small: var(--hud-radius);
+  --el-border-radius-round: var(--hud-radius);
+
+  --el-box-shadow: var(--hud-glow);
+  --el-box-shadow-light: 0 0 8px rgba(0, 212, 255, 0.1);
+  --el-box-shadow-lighter: 0 0 6px rgba(0, 212, 255, 0.08);
+  --el-mask-color: rgba(6, 10, 15, 0.8);
+  --el-mask-color-extra-light: rgba(6, 10, 15, 0.3);
+
+  /* 表格（原型：等宽大写表头、深色面板底） */
+  --el-table-bg-color: var(--hud-panel);
+  --el-table-tr-bg-color: var(--hud-panel);
+  --el-table-header-bg-color: var(--hud-panel2);
+  --el-table-header-text-color: var(--hud-muted);
+  --el-table-text-color: var(--hud-text);
+  --el-table-border-color: var(--hud-border);
+  --el-table-row-hover-bg-color: var(--hud-panel2);
+  --el-table-current-row-bg-color: rgba(0, 212, 255, 0.08);
+  --el-table-expanded-cell-bg-color: var(--hud-panel2);
+}
+
+/* ---------------- 全局底板：网格 + 叠层（对齐原型 body 背景） ---------------- */
+html.dark body {
+  background-color: var(--hud-bg);
+  background-image:
+    linear-gradient(var(--hud-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hud-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+  color: var(--hud-text);
+  font-family: var(--hud-font);
+}
+
+html.dark #app {
+  position: relative;
+  z-index: 1;
+}
+
+html.dark body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 212, 255, 0.04) 0%,
+    transparent 22%,
+    transparent 78%,
+    rgba(0, 230, 118, 0.025) 100%
+  );
+}
+
+html.dark body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 212, 255, 0.012) 2px,
+    rgba(0, 212, 255, 0.012) 3px
+  );
+}
+
+/* ---------------- 通用组件微调（不改结构，仅皮肤） ---------------- */
+/* 卡片：去掉圆角、加青色内描边（原型 .panel） */
+html.dark .el-card {
+  --el-card-border-radius: var(--hud-radius);
+  border-color: var(--hud-border);
+  background: var(--hud-panel);
+  box-shadow: inset 0 1px 0 rgba(0, 212, 255, 0.06);
+}
+
+/* 表头：等宽大写（原型 th） */
+html.dark .el-table th.el-table__cell > .cell {
+  font-family: var(--hud-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* 按钮：直角 + 悬停青色发光（原型 .btn:hover） */
+html.dark .el-button {
+  --el-button-hover-text-color: var(--hud-accent);
+  --el-button-hover-border-color: var(--hud-accent);
+}
+
+html.dark .el-button:not(.is-text):not(.is-link):hover {
+  box-shadow: var(--hud-glow);
+}
+
+/* 顶栏/面板标题统一等宽大写观感 */
+html.dark .hud-mono {
+  font-family: var(--hud-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+/* ---------------- 组件级令牌（EP 在组件根元素上直接声明同名变量，
+   仅在 html 上覆写会被就近声明遮蔽，必须就近再覆写一次） ---------------- */
+html.dark .el-table {
+  --el-table-bg-color: var(--hud-panel);
+  --el-table-tr-bg-color: var(--hud-panel);
+  --el-table-header-bg-color: var(--hud-panel2);
+  --el-table-header-text-color: var(--hud-muted);
+  --el-table-text-color: var(--hud-text);
+  --el-table-border-color: var(--hud-border);
+  --el-table-row-hover-bg-color: var(--hud-panel2);
+  --el-table-current-row-bg-color: rgba(0, 212, 255, 0.08);
+  --el-table-expanded-cell-bg-color: var(--hud-panel2);
+  background-color: var(--hud-panel);
+}
+
+html.dark .el-input__wrapper,
+html.dark .el-textarea__inner,
+html.dark .el-select__wrapper {
+  --el-input-bg-color: var(--hud-panel2);
+  --el-input-border-color: var(--hud-border);
+  background-color: var(--hud-panel2);
+}
+
+html.dark .el-dialog,
+html.dark .el-drawer__body,
+html.dark .el-popover.el-popper,
+html.dark .el-dropdown__popper {
+  --el-bg-color: var(--hud-panel);
+  --el-bg-color-overlay: var(--hud-panel2);
+}

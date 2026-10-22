@@ -1,0 +1,68 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "data": {
+   "total": 2,
+   "rows": [
+    {
+     "coverageGeom": null,
+     "coverageRatio": "0.92",
+     "createdAt": "2026-09-10 21:55:23",
+     "driftParams": "{\"rate\": {\"bx\": 0.02, \"by\": -0.01, \"bz\": 0.01}, \"model\": \"linear\", \"offsets\": {\"bx\": 12.3, \"by\": -8.1, \"bz\": 5.6}, \"base_version\": \"v2.2\"}",
+     "driftUpdatedAt": null,
+     "fileSha256": null,
+     "fileSize": null,
+     "heightLayerId": null,
+     "id": 2001,
+     "mapCode": "MAG-EA-120",
+     "metaJson": null,
+     "name": "华东试验场 120m 层磁图",
+     "objectKey": null,
+     "projectId": 1,
+     "publishedAt": "2026-08-31 21:55:23",
+     "publishedBy": "admin",
+     "recheckFromId": null,
+     "resolutionM": "5.00",
+     "sourceTaskId": null,
+     "status": "CURRENT",
+     "tenantId": 1,
+     "uncertaintyM": "3.50",
+     "updatedAt": "2026-09-10 21:55:23",
+     "validFrom": "2026-01-01 00:00:00",
+     "validTo": "2027-01-01 00:00:00",
+     "version": "v2.3"
+    },
+    {
+     "coverageGeom": null,
+     "coverageRatio": "0.78",
+     "createdAt": "2026-09-10 21:55:23",
+     "driftParams": "{\"rate\": {\"bx\": 0.01, \"by\": 0.01, \"bz\": 0.00}, \"model\": \"linear\", \"offsets\": {\"bx\": -2.1, \"by\": 4.4, \"bz\": 0.9}, \"base_version\": \"v1.4\"}",
+     "driftUpdatedAt": null,
+     "fileSha256": null,
+     "fileSize": null,
+     "heightLayerId": null,
+     "id": 2002,
+     "mapCode": "MAG-NW-080",
+     "metaJson": null,
+     "name": "西北管廊 80m 层磁图",
+     "objectKey": null,
+     "projectId": 2,
+     "publishedAt": "2026-09-09 21:55:23",
+     "publishedBy": "admin",
+     "recheckFromId": null,
+     "resolutionM": "10.00",
+     "sourceTaskId": null,
+     "status": "GRAY",
+     "tenantId": 1,
+     "uncertaintyM": "6.00",
+     "updatedAt": "2026-09-10 21:55:23",
+     "validFrom": "2026-06-01 00:00:00",
+     "validTo": "2026-12-01 00:00:00",
+     "version": "v1.5"
+    }
+   ]
+  },
+  "msg": "操作成功"
+ }
+}

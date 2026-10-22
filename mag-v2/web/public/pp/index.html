@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>地磁导航综合管理平台 · 交互原型</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@v7.5.2/ol.css">
+<link rel="stylesheet" href="./node_modules/cesium/Build/Cesium/Widgets/widgets.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<script src="protocol-guard.js"></script>
+
+<aside class="sidebar">
+  <div class="logo"><h1>地磁导航平台</h1><p>Magnetic Navigation Console</p></div>
+  <nav class="nav" id="nav"></nav>
+  <div class="user-bar" id="roleSwitcher" title="点击切换演示角色">
+    <div class="avatar" id="userAvatar">张</div>
+    <div class="user-info"><div id="userName">张规划</div><div class="role" id="userRole">任务规划员 · 点击切换</div></div>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="header">
+    <div class="breadcrumb" id="breadcrumb">工作台</div>
+    <div class="project-switcher">
+      <label for="projectSwitcher">项目</label>
+      <select id="projectSwitcher" class="btn btn-sm">
+        <option value="proj-east">华东试验场</option>
+        <option value="proj-nw">西北管廊区</option>
+        <option value="proj-demo">演示项目</option>
+      </select>
+    </div>
+    <div class="header-actions">
+      <span style="font-size:11px;color:var(--muted)" id="clock"></span>
+      <button class="btn btn-sm" id="btnRefresh">刷新</button>
+      <button class="btn btn-sm btn-primary" id="headerAction">+ 新建任务</button>
+    </div>
+  </header>
+  <div class="content">
+
+    <div class="view active" id="view-dashboard">
+      <div class="dash-shell">
+        <div class="kpi-row" id="dashKpi"></div>
+        <div class="dash-main">
+          <div class="panel dash-map-panel">
+            <div class="panel-header">
+              项目态势一图总览
+              <span id="dashMapSubtitle" class="dash-map-sub"></span>
+              <span class="gis-view-switch">
+                <button type="button" class="btn btn-sm active" id="dashMapView2d">2D</button>
+                <button type="button" class="btn btn-sm" id="dashMapView3d">3D</button>
+              </span>
+              <button type="button" class="btn btn-sm map-3d-extra" id="dashMapTerrainBtn" style="display:none" title="3D 地形高程">地形</button>
+              <button type="button" class="btn btn-sm map-3d-extra" id="dashMapBasemapBtn" style="display:none" title="3D 底图切换">底图</button>
+              <span class="dash-map-actions">
+                <button type="button" class="btn btn-sm" onclick="switchView('magmap')">磁图详情</button>
+                <button type="button" class="btn btn-sm" onclick="switchView('monitor')">实时监控</button>
+              </span>
+            </div>
+            <div class="map-box dash-main-map" id="dashMap"></div>
+            <div class="dash-map-legend cov-map-legend">
+              <span><i class="cov-dot cov-dot--ok"></i>已覆盖</span>
+              <span><i class="cov-dot cov-dot--gap"></i>空白格</span>
+              <span><i class="cov-dot cov-dot--route"></i>规划航线</span>
+              <span><i class="cov-dot cov-dot--traj"></i>执行轨迹</span>
+              <span><i class="cov-dot" style="background:#58a6ff"></i>在线终端</span>
+            </div>
+          </div>
+          <aside class="dash-side">
+            <div class="panel dash-side-panel">
+              <div class="panel-header">磁图覆盖摘要</div>
+              <div class="panel-body dash-cov-stats" id="dashCovStats"></div>
+            </div>
+            <div class="panel dash-side-panel">
+              <div class="panel-header">待办事项 <button type="button" class="btn btn-sm" id="clearTodos">全部完成</button></div>
+              <div class="panel-body no-pad" id="todoList"></div>
+            </div>
+            <div class="panel dash-side-panel">
+              <div class="panel-header">最近告警 <button type="button" class="btn btn-sm" onclick="switchView('alerts')">全部</button></div>
+              <div class="panel-body no-pad" id="dashAlerts"></div>
+            </div>
+            <div class="panel dash-side-panel">
+              <div class="panel-header">快捷入口</div>
+              <div class="panel-body dash-quick-links" id="dashQuickLinks"></div>
+            </div>
+          </aside>
+        </div>
+        <div class="panel dash-trend-panel">
+          <div class="panel-header">24h 数据回传量 (GB) · 网关入库趋势</div>
+          <div class="chart-area dash-trend-chart"><canvas id="dashChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view" id="view-gis">
+      <div class="gis-shell">
+        <aside class="gis-left">
+          <div class="gis-left-head">
+            <div class="gis-left-title-row">
+              <span class="gis-left-title">空间资源</span>
+              <button class="btn btn-sm btn-primary" id="gisNewBtn" title="绘制新对象">+ 新建</button>
+            </div>
+            <div class="gis-search-wrap">
+              <input type="search" id="gisSearch" placeholder="过滤图层 / 区域…" class="gis-search-input">
+            </div>
+            <div id="gisAreaBreadcrumb" class="gis-area-crumb" title="省 / 市 / 区 / 实验区域"></div>
+            <div class="gis-left-tabs">
+              <button type="button" class="gis-left-tab active" data-gis-left-tab="geo">区划</button>
+              <button type="button" class="gis-left-tab" data-gis-left-tab="catalog">类型字典</button>
+            </div>
+          </div>
+          <div class="gis-left-section" id="gisGeoSection">
+            <div class="gis-section-label"><span class="gis-section-icon">▦</span>行政区划</div>
+            <div class="gis-tree-scroll" id="gisTree"></div>
+          </div>
+          <div class="gis-left-section" id="gisCatalogSection" style="display:none">
+            <div class="gis-section-label"><span class="gis-section-icon">▤</span>空间对象类型字典</div>
+            <div class="gis-tree-scroll" id="gisTypeCatalog"></div>
+          </div>
+          <div class="gis-left-section gis-left-layers" id="gisLayerRail">
+            <div class="gis-section-label">
+              <span class="gis-section-icon">◫</span>区域图层
+              <span id="gisLayerRailCrumb" class="gis-layer-rail-crumb"></span>
+            </div>
+            <div class="gis-tree-scroll" id="gisLayerRailBody"></div>
+          </div>
+        </aside>
+        <main class="gis-center panel gis-map-panel">
+          <div class="gis-toolbar">
+            <div class="gis-toolbar-main">
+              <span class="gis-toolbar-title">地图编辑</span>
+              <span id="gisToolLabel" class="gis-tool-hint">平移模式</span>
+              <span class="gis-view-switch">
+                <button type="button" class="btn btn-sm active" id="gisView2d">2D</button>
+                <button type="button" class="btn btn-sm" id="gisView3d">3D</button>
+              </span>
+              <span class="gis-toolbar-divider"></span>
+              <button class="btn btn-sm" id="gisConflictBtn">禁飞检测</button>
+              <button class="btn btn-sm btn-primary" id="gisPreviewBtn" title="沿规划航线模拟飞行">航线预览</button>
+              <span id="gisBboxStatus" class="gis-bbox-hint"></span>
+              <div class="gis-toolbar-actions">
+                <button class="btn btn-sm" id="gisImportBtn">导入</button>
+                <button class="btn btn-sm" id="gisExportBtn">导出</button>
+                <input type="file" id="gisImportFile" accept=".geojson,.json" style="display:none">
+              </div>
+            </div>
+            <div class="map-layer-bar" id="gisLayerBar">
+              <span class="map-layer-bar-label">叠加</span>
+              <label class="map-layer-opt"><input type="checkbox" id="gisWmsToggle" checked> WMS <span class="layer-hint">GeoServer</span></label>
+              <label class="map-layer-opt"><input type="checkbox" id="gisWmtsToggle"> WMTS <span class="layer-hint">900913</span></label>
+              <span class="gis-toolbar-divider"></span>
+              <button type="button" class="btn btn-sm active" id="gisTerrainBtn" title="3D 地形高程">地形</button>
+              <button type="button" class="btn btn-sm" id="gisBuildingWhiteBtn" title="Cesium 建筑白膜">白膜</button>
+              <label class="map-layer-opt" id="gisBuildingOpacityWrap" title="建筑白膜透明度" style="display:none">
+                透明
+                <input type="range" id="gisBuildingOpacity" min="10" max="100" value="75" class="gis-mini-range">
+                <span id="gisBuildingOpacityVal">75%</span>
+              </label>
+              <button type="button" class="btn btn-sm" id="gisBasemapBtn" title="3D 底图切换">底图</button>
+            </div>
+          </div>
+          <div class="gis-map-body">
+            <div class="map-box gis-map-canvas" id="gisMap">
+              <div class="route-preview-hud" id="routePreviewHud" hidden>
+                <button type="button" class="btn btn-sm" id="routePreviewPlayBtn" title="播放/暂停">&#9654;</button>
+                <select class="btn btn-sm" id="routePreviewSpeed">
+                  <option value="0.5">0.5x</option>
+                  <option value="1" selected>1x</option>
+                  <option value="2">2x</option>
+                  <option value="4">4x</option>
+                </select>
+                <span class="route-preview-info" id="routePreviewInfo">规划预览</span>
+                <span class="route-preview-warn" id="routePreviewWarn" hidden>⚠ 进入禁飞区</span>
+                <button type="button" class="btn btn-sm" id="routePreviewStopBtn">停止</button>
+              </div>
+            </div>
+          </div>
+        </main>
+        <aside class="gis-right panel">
+          <div class="panel-header gis-props-header">属性面板 <span class="tag tag-pending" id="gisAclBadge" style="font-size:10px"></span></div>
+          <div class="tabs gis-props-tabs" id="gisPropTabs">
+            <div class="tab active" data-gtab="props">属性</div>
+            <div class="tab" data-gtab="versions">版本</div>
+            <div class="tab" data-gtab="acl">权限</div>
+          </div>
+          <div class="panel-body gis-props-body" id="gisProps"><p class="gis-props-empty">← 选择图层查看属性</p></div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="view" id="view-gis-type-catalog">
+      <div class="gis-type-catalog-page">
+        <div class="panel-header gis-type-catalog-header">
+          <span class="gis-type-catalog-title">GIS 类型字典</span>
+          <span class="gis-type-catalog-sub">7 大类 · 50+ 空间对象类型 · ALG-V2 低空扩展</span>
+          <div class="gis-type-catalog-header-actions">
+            <input type="search" id="gisCatalogPageSearch" class="gis-search-input gis-catalog-page-search" placeholder="搜索类型 / objType…">
+            <button type="button" class="btn btn-sm" id="gisCatalogGoGis" title="在 GIS 资源管理中编辑实例">↗ GIS 资源管理</button>
+          </div>
+        </div>
+        <div class="gis-type-catalog-body">
+          <div id="gisTypeCatalogPageRoot" class="gis-type-catalog-scroll"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view" id="view-mission-plan">
+      <div id="missionPlanRoot"></div>
+    </div>
+
+    <div class="view" id="view-tasks">
+      <div class="tabs" id="taskTabs">
+        <div class="tab" data-type="plan" id="taskPlanTab" title="FE-V1 /mission/plan">航线规划</div>
+        <div class="tab active" data-type="all">全部 (6)</div>
+        <div class="tab" data-type="建图">建图任务</div>
+        <div class="tab" data-type="复测">复测任务</div>
+        <div class="tab" data-type="GNSS">GNSS 导航</div>
+        <div class="tab" data-type="标定">载体标定</div>
+      </div>
+      <div class="panel">
+        <div class="panel-header">
+          <span>任务列表</span>
+          <div style="display:flex;gap:8px;align-items:center">
+            <select class="btn btn-sm" id="taskStatusFilter"><option value="">全部状态</option><option>草稿</option><option>配置中</option><option>待审核</option><option>已通过</option><option>已发布</option><option>分发中</option><option>执行中</option><option>已暂停</option><option>回收中</option><option>已完成</option><option>已归档</option><option>失败</option></select>
+            <button class="btn btn-sm" id="exportTasksBtn" title="FR-10.9">导出报表</button>
+          </div>
+        </div>
+        <div class="panel-body no-pad"><table><thead><tr><th>任务编号</th><th>类型</th><th>名称</th><th>状态</th><th>终端</th><th>回传进度</th><th>创建时间</th><th>操作</th></tr></thead><tbody id="taskTable"></tbody></table></div>
+      </div>
+    </div>
+
+    <div class="view" id="view-devices">
+      <div class="tabs" id="devTabs">
+        <div class="tab active" data-dt="list">设备台账</div>
+        <div class="tab" data-dt="cert">证书管理</div>
+        <div class="tab" data-dt="group">设备分组</div>
+        <div class="tab" data-dt="transfer">回传/续传</div>
+        <div class="tab" data-dt="calib">标定系数</div>
+      </div>
+      <div class="kpi-row" style="grid-template-columns:repeat(5,1fr)" id="devKpi"></div>
+      <div class="grid-2" id="devMainPanel">
+        <div class="panel">
+          <div class="panel-header">设备台账 <span style="font-weight:400;font-size:10px;color:var(--muted)">SM-2 八态</span> <button class="btn btn-sm" id="regDevBtn">+ 注册</button></div>
+          <div class="panel-body no-pad"><table><thead><tr><th>序列号</th><th>型号</th><th>状态</th><th>电量</th><th>绑定任务</th><th>地图版本</th><th>软件版本</th></tr></thead><tbody id="devTable"></tbody></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">设备详情 · <span id="devDetailName">UAV-001</span></div>
+          <div class="panel-body" id="devDetail"></div>
+        </div>
+      </div>
+      <div id="devAltPanel" style="display:none"></div>
+    </div>
+
+    <div class="view" id="view-data">
+      <div class="panel" style="margin-bottom:12px">
+        <div class="panel-header">统一检索</div>
+        <div class="panel-body">
+          <div class="form-row" style="margin-bottom:10px">
+            <div class="form-group" style="margin:0"><label>任务 ID</label><input id="srchTask" placeholder="MAP-2026-xxxx"></div>
+            <div class="form-group" style="margin:0"><label>设备 ID</label><input id="srchDev" placeholder="UAV-xxx"></div>
+          </div>
+          <div class="form-row" style="margin-bottom:10px">
+            <div class="form-group" style="margin:0"><label>数据类型</label><select id="srchType"><option value="">全部</option><option>地磁原始</option><option>IMU</option><option>GNSS</option><option>视觉图像</option><option>导航结果</option><option>标定采样</option><option>导航遥测</option></select></div>
+            <div class="form-group" style="margin:0"><label>关键词</label><input id="srchKw" placeholder="输入 ID 或任务名"></div>
+          </div>
+          <button class="btn btn-primary" id="srchBtn">检索</button>
+          <button class="btn" id="srchReset">重置</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-header">检索结果 · <span id="dataCount">0</span> 条</div>
+        <div class="panel-body no-pad"><table><thead><tr><th>数据 ID</th><th>类型</th><th>任务</th><th>设备</th><th>时间</th><th>大小</th><th>完整性</th><th>操作</th></tr></thead><tbody id="dataTable"></tbody></table></div>
+      </div>
+    </div>
+
+    <div class="view" id="view-production">
+      <div class="panel" style="margin-bottom:12px">
+        <div class="panel-header">处理流水线 · <span id="activeProdId">PROD-0045</span> <span style="font-weight:400;font-size:10px;color:var(--muted)">SM-4 八态</span> <button class="btn btn-sm" id="simProdBtn">模拟推进</button></div>
+        <div class="pipeline" id="pipeline"></div>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-header">处理队列 <button class="btn btn-sm" id="exportProdBtn" title="FR-10.9">导出报表</button></div>
+          <div class="panel-body no-pad"><table><thead><tr><th>任务 ID</th><th>来源</th><th>优先级</th><th>算力节点</th><th>进度</th><th>状态</th><th>操作</th></tr></thead><tbody id="prodTable"></tbody></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">算力节点</div>
+          <div class="panel-body" id="gpuNodes"></div>
+          <div class="panel-header" style="border-top:1px solid var(--border)">处理日志</div>
+          <div class="panel-body" style="font-family:Consolas,monospace;font-size:11px;color:var(--muted);max-height:200px;overflow-y:auto" id="prodLog"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view" id="view-curves">
+      <div class="panel" style="margin-bottom:12px">
+        <div class="panel-header">数据曲线分析 · 多曲线对比</div>
+        <div class="panel-body">
+          <div class="form-row">
+            <div class="form-group" style="margin:0"><label>任务</label><select id="curveTask"><option>MAP-2026-0312</option><option>GNSS-2026-0015</option></select></div>
+            <div class="form-group" style="margin:0"><label>设备</label><select id="curveDev"><option>UAV-001</option><option>UAV-003</option></select></div>
+            <div class="form-group" style="margin:0"><label>时间范围</label><input type="datetime-local" value="2026-09-08T08:00"></div>
+          </div>
+          <button class="btn btn-primary btn-sm" id="curveLoadBtn">加载曲线</button>
+          <button class="btn btn-sm" id="curveCompareBtn">对比模式</button>
+        </div>
+      </div>
+      <div class="panel"><div class="chart-label">地磁 Bx/By/Bz (nT)</div><div class="chart-area" style="height:160px"><canvas id="curveMag"></canvas></div></div>
+      <div class="panel" style="margin-top:12px"><div class="chart-label">IMU 加速度 / 角速度</div><div class="chart-area" style="height:140px"><canvas id="curveImu"></canvas></div></div>
+      <div class="panel" style="margin-top:12px"><div class="chart-label">GNSS 定位精度 / 卫星数</div><div class="chart-area" style="height:140px"><canvas id="curveGnss"></canvas></div></div>
+    </div>
+
+    <div class="view" id="view-gateway">
+      <div class="kpi-row" id="gwKpi"></div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-header">连接管理 · device-gateway</div>
+          <div class="panel-body no-pad"><table><thead><tr><th>设备 SN</th><th>状态</th><th>协议</th><th>会话</th><th>上行速率</th><th>缓存</th></tr></thead><tbody id="gwConnTable"></tbody></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">断点续传 / 离线补传 <button class="btn btn-sm" id="simResumeBtn">模拟恢复</button></div>
+          <div class="panel-body" id="gwTransfer"></div>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:12px">
+        <div class="panel-header">MQTT 消息流（实时）</div>
+        <div class="panel-body" style="font-family:Consolas,monospace;font-size:11px;max-height:200px;overflow-y:auto" id="gwMsgStream"></div>
+      </div>
+    </div>
+
+    <div class="view" id="view-api">
+      <div class="tabs" id="apiTabs">
+        <div class="tab active" data-at="rest">REST API</div>
+        <div class="tab" data-at="mqtt">MQTT 主题</div>
+        <div class="tab" data-at="mqtt-endpoint">MQTT 端点</div>
+        <div class="tab" data-at="grpc">gRPC</div>
+        <div class="tab" data-at="events">系统事件</div>
+      </div>
+      <div class="panel" id="apiContent"></div>
+    </div>
+
+    <div class="view" id="view-audit">
+      <div class="panel" style="margin-bottom:12px">
+        <div class="panel-header">异常操作实时告警流</div>
+        <div class="panel-body" id="abnormalAlertStream" style="font-size:11px;max-height:100px;overflow:auto"></div>
+      </div>
+      <div class="panel" style="margin-bottom:12px">
+        <div class="panel-header">操作审计查询
+          <span style="font-weight:400;font-size:10px;color:var(--yellow);margin-left:8px">↓ 下方表格顶栏有「模拟篡改」</span>
+          <button class="btn btn-sm btn-danger" id="auditTamperDemoTop" style="margin-left:auto">模拟篡改</button>
+          <button class="btn btn-sm" id="auditVerifyBtnTop">重新验链</button>
+        </div>
+        <div class="panel-body">
+          <div class="form-row">
+            <div class="form-group" style="margin:0"><label>操作人</label><input id="auditUser" placeholder="用户名"></div>
+            <div class="form-group" style="margin:0"><label>操作类型</label><select id="auditAction"><option value="">全部</option><option>创建任务</option><option>审核通过</option><option>任务发布</option><option>终端分发</option><option>OTA升级</option><option>修改权限</option></select></div>
+          </div>
+          <button class="btn btn-primary btn-sm" id="auditSearchBtn">查询</button>
+          <button class="btn btn-sm" id="auditExportBtn">导出 CSV</button>
+        </div>
+      </div>
+      <div class="panel"><div class="panel-body no-pad" id="auditTable"></div></div>
+    </div>
+
+    <div class="view" id="view-magmap">
+      <div class="tabs" id="magTabs">
+        <div class="tab active" data-mt="list">产品列表</div>
+        <div class="tab" data-mt="history">版本历史</div>
+        <div class="tab" data-mt="trace">关联追溯</div>
+        <div class="tab" data-mt="vitality">版本活力</div>
+      </div>
+      <div class="grid-2" id="magMainPanel">
+        <div class="panel">
+          <div class="panel-header">磁图产品列表</div>
+          <div class="panel-body no-pad"><table><thead><tr><th>产品 ID</th><th>名称</th><th>版本</th><th>高度层</th><th>分辨率</th><th>有效期</th><th>状态</th></tr></thead><tbody id="magTable"></tbody></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">产品元数据 · <span id="magSelName">MAG-v2.3</span></div>
+          <div class="panel-body" id="magMeta"></div>
+          <div class="panel-header" style="border-top:1px solid var(--border)">覆盖率（点击色块查看）</div>
+          <div class="map-box" style="height:200px" id="coverageMap"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view" id="view-monitor">
+      <div class="grid-3" style="height:calc(100vh - 120px)">
+        <div class="panel">
+          <div class="panel-header"><span class="pulse-dot"></span>在线终端 <span id="monOnlineCnt" style="color:var(--green);font-weight:400">0</span></div>
+          <div class="panel-body no-pad" id="monitorDevList"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            实时态势 · 设备位置每 2s 更新
+            <span class="gis-view-switch">
+              <button type="button" class="btn btn-sm active" id="monitorMapView2d">2D</button>
+              <button type="button" class="btn btn-sm" id="monitorMapView3d">3D</button>
+            </span>
+            <button type="button" class="btn btn-sm map-3d-extra" id="monitorMapTerrainBtn" style="display:none" title="3D 地形高程">地形</button>
+            <button type="button" class="btn btn-sm map-3d-extra" id="monitorMapBasemapBtn" style="display:none" title="3D 底图切换">底图</button>
+          </div>
+          <div class="map-box" style="height:100%" id="monitorMap"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">遥测流 · <span id="monDevId">UAV-001</span>
+            <div style="display:flex;gap:4px" id="telemFilters">
+              <button class="btn btn-sm active" data-f="all">全部</button>
+              <button class="btn btn-sm" data-f="magnetic">地磁</button>
+              <button class="btn btn-sm" data-f="imu">IMU</button>
+              <button class="btn btn-sm" data-f="nav">导航</button>
+              <button class="btn btn-sm" data-f="gnss">GNSS</button>
+              <button class="btn btn-sm" data-f="heartbeat">心跳</button>
+            </div>
+          </div>
+          <div class="panel-body" style="font-family:Consolas,monospace;font-size:11px;max-height:calc(100vh - 200px);overflow-y:auto" id="telemStream"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view" id="view-replay">
+      <div class="replay-shell">
+        <div class="replay-main">
+          <div class="panel replay-map-panel">
+            <div class="panel-header">回放任务
+              <select class="btn btn-sm" id="replayTaskSel"></select>
+              <span class="gis-view-switch">
+                <button type="button" class="btn btn-sm active" id="replayView2d">2D</button>
+                <button type="button" class="btn btn-sm" id="replayView3d">3D</button>
+              </span>
+              <span id="replayWebglHint" style="font-weight:400;font-size:10px;color:var(--muted)"></span>
+              <button type="button" class="btn btn-sm active" id="replayTerrainBtn" title="3D 地形高程">地形</button>
+              <span id="replayMissionTag" style="font-weight:400;font-size:10px;color:var(--accent)"></span>
+            </div>
+            <div class="replay-map-stack">
+              <div class="map-box replay-map-wrap" id="replayMap"></div>
+              <div class="vision-replay-panel" id="visionReplayPanel"></div>
+            </div>
+          </div>
+        </div>
+        <aside class="replay-side">
+          <div class="replay-side-scroll">
+            <div class="chart-label">地磁 Bx / By / Bz (nT)</div>
+            <div class="chart-area"><canvas id="magChart"></canvas><div class="playhead" id="magPlayhead"></div></div>
+            <div class="chart-label">IMU 加速度 ax (m/s²)</div>
+            <div class="chart-area"><canvas id="imuChart"></canvas><div class="playhead" id="imuPlayhead"></div></div>
+            <div class="chart-label">导航 PL / 匹配得分 / 置信度</div>
+            <div class="chart-area"><canvas id="gnssChart"></canvas><div class="playhead" id="gnssPlayhead"></div></div>
+            <div class="replay-tracks" id="replayTracks"></div>
+            <div class="global-playlist-bar" id="globalPlaylistBar" title="SI-V1 统一播放列表"></div>
+          </div>
+          <div class="replay-controls">
+            <button id="playBtn" title="播放/暂停">&#9654;</button>
+            <button id="stepBack" title="后退 5%">&#9664;&#9664;</button>
+            <button id="stepFwd" title="前进 5%">&#9654;&#9654;</button>
+            <div class="timeline" id="timeline">
+              <div class="timeline-fill" id="tlFill"></div>
+              <div class="timeline-thumb" id="tlThumb"></div>
+            </div>
+            <select class="btn btn-sm" id="speedSel"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select>
+            <span style="font-size:11px;color:var(--muted);min-width:110px" id="replayTime">08:21:35 / 12:00:00</span>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="view" id="view-alerts">
+      <div class="tabs" id="alertTabs">
+        <div class="tab active" data-level="all">全部</div>
+        <div class="tab" data-level="严重">严重</div>
+        <div class="tab" data-level="警告">警告</div>
+        <div class="tab" data-level="resolved">已处理</div>
+      </div>
+      <div class="panel"><div class="panel-header">告警列表 <button class="btn btn-sm" id="exportAlarmsBtn" title="FR-10.9">导出报表</button></div><div class="panel-body no-pad" id="alertList"></div></div>
+    </div>
+
+    <div class="view" id="view-system">
+      <div class="tabs" id="sysTabs">
+        <div class="tab active" data-st="users">用户管理</div>
+        <div class="tab" data-st="roles">角色权限</div>
+        <div class="tab" data-st="security">安全基线</div>
+        <div class="tab" data-st="audit">操作审计</div>
+      </div>
+      <div class="panel" id="sysContent"></div>
+    </div>
+
+    <div class="view" id="view-ops">
+      <div class="tabs" id="opsTabs">
+        <div class="tab active" data-ot="svc">服务状态</div>
+        <div class="tab" data-ot="monitor">监控仪表盘</div>
+        <div class="tab" data-ot="logs">日志 Trace</div>
+        <div class="tab" data-ot="containers">容器指标</div>
+        <div class="tab" data-ot="mapping">映射库</div>
+        <div class="tab" data-ot="icons">图标系统</div>
+        <div class="tab" data-ot="postui">POST UI</div>
+        <div class="tab" data-ot="backup">备份恢复</div>
+      </div>
+      <div class="kpi-row" id="opsKpi"></div>
+      <div id="opsContent"></div>
+      <div id="postUiPanel"></div>
+    </div>
+
+    <div class="view" id="view-algo">
+      <div id="algoCenterRoot"></div>
+    </div>
+
+    <div class="view" id="view-python">
+      <div class="panel" style="margin-bottom:12px">
+        <div class="panel-header">Python 算法任务调度 · PY-V1 <span style="font-weight:400;font-size:10px;color:var(--muted)">#/python</span>
+          <button class="btn btn-sm" id="pyGoAlgo" style="margin-left:auto">← 分析算法</button>
+        </div>
+      </div>
+      <div id="pythonContent"></div>
+    </div>
+
+    <div class="view" id="view-datasource">
+      <div id="datasourceContent"></div>
+    </div>
+
+    <div class="view" id="view-gaps">
+      <div id="gapChainDemo"></div>
+      <div class="panel" style="margin-bottom:12px">
+        <div class="panel-header">需求差距对照 · 逐条排查
+          <span id="gapStats" style="font-weight:400;font-size:10px;color:var(--green)"></span>
+          <select class="btn btn-sm" id="gapModFilter">
+            <option value="all">全部模块</option>
+            <option value="TM-V1">TM-V1 飞行任务</option>
+            <option value="SI-V1">SI-V1 辅助信息</option>
+            <option value="SEC-V1">SEC-V1 安全</option>
+            <option value="OPS-V1">OPS-V1 运维</option>
+            <option value="GIS-V2">GIS-V2 类型字典</option>
+            <option value="ALG-V2">ALG-V2 分析算法</option>
+            <option value="PY-V1">PY-V1 算法调度</option>
+            <option value="RF-V1">RF-V1 路由</option>
+          </select>
+        </div>
+      </div>
+      <div class="panel"><div class="panel-body no-pad" id="gapChecklistBody"></div></div>
+      <div class="panel" style="margin-top:12px"><div class="panel-header">RF-V1 路由索引</div><div id="routeIndexContent"></div></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Drawer -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-header"><h3 id="drawerTitle">新建任务</h3><button class="btn btn-sm" id="closeDrawer">✕</button></div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-footer" id="drawerFooter">
+    <button class="btn" id="prevStep" style="display:none">上一步</button>
+    <button class="btn btn-primary" id="nextStep">下一步</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalOverlay"><div class="modal" id="modalContent"></div></div>
+<div class="toast" id="toast"></div>
+<div class="guide-overlay" id="guideOverlay" style="display:none">
+  <div class="guide-box">
+    <h2>地磁导航平台 · 交互原型</h2>
+    <p>本页面为可交互演示，所有操作均有即时反馈。建议按以下步骤体验：</p>
+    <ol class="guide-list">
+      <li><b>登录</b> — 选择角色登录，权限菜单自动变化</li>
+      <li><b>飞行任务</b> — 14 态状态机：审核→发布→分发→执行→暂停/回收→归档</li>
+      <li><b>GIS 资源管理</b> — 7 类空间对象、WMS/WMTS 叠加、Cesium 3D、版本历史、项目级空间 ACL</li>
+      <li><b>磁图产品库</b> — SM-3 七态状态机、覆盖栅格与 σ 不确定度</li>
+      <li><b>发布阻断</b> — 航线与禁飞区相交时无法发布（MAP-0310 可演示）</li>
+      <li><b>GNSS 任务</b> — 创建时须绑定有效磁图版本</li>
+      <li><b>通信网关</b> — 连接管理、断点续传/离线补传、MQTT 消息流</li>
+      <li><b>数据回放</b> — 保护等级 PL、事件时间轴、多源联动</li>
+      <li><b>审计中心</b> — 操作留痕查询导出</li>
+      <li><b>接口管理</b> — REST API / MQTT 主题 / 系统事件</li>
+      <li><b>终端管控</b> — SM-2 八态状态机、证书管理、设备分组</li>
+      <li><b>磁图生产</b> — SM-4 八态生产队列、报表导出</li>
+      <li><b>项目切换</b> — 顶部项目选择器，空间/任务/磁图数据隔离</li>
+      <li>双击左下角头像 → 用户中心 / 退出登录</li>
+    </ol>
+    <button class="btn btn-primary" id="startGuide" style="width:100%">开始体验</button>
+  </div>
+</div>
+
+<!-- 登录页 -->
+<div class="login-overlay" id="loginOverlay">
+  <div class="login-box">
+    <h2>地磁导航综合管理平台</h2>
+    <p class="login-sub">Magnetic Navigation Console · 私有化部署</p>
+    <div class="form-group"><label>用户名</label><input id="loginUser" value="zhanggui"></div>
+    <div class="form-group"><label>密码</label><input id="loginPwd" type="password" value="******"></div>
+    <div class="form-group"><label>演示角色</label><select id="loginRole"><option value="4">系统管理员（推荐 · 可看全部菜单）</option><option value="0">任务规划员</option><option value="1">任务审核员</option><option value="2">飞行操作员</option><option value="3">数据分析工程师</option></select></div>
+    <button class="btn btn-primary" id="loginBtn" style="width:100%;margin-top:8px">登 录</button>
+    <p style="font-size:10px;color:var(--muted);margin-top:12px;text-align:center">TLS 1.3 · 设备证书双向认证 · RBAC 权限</p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/ol@v7.5.2/dist/ol.js"></script>
+<script>
+  /* 本地同源加载 Cesium，避免 CDN Worker 跨域重定向被浏览器拦截 */
+  window.CESIUM_BASE_URL = './node_modules/cesium/Build/Cesium/';
+</script>
+<script src="./node_modules/cesium/Build/Cesium/Cesium.js"></script>
+<script src="cesium-config.js"></script>
+<script src="fe-runtime.js"></script>
+<script src="biz-spatial.js"></script>
+<script src="gis-utils.js"></script>
+<script src="gis-type-catalog.js"></script>
+<script src="gis-advanced.js"></script>
+<script src="gis-hierarchy.js"></script>
+<script src="map-ol.js"></script>
+<script src="map-cesium.js"></script>
+<script src="map-dual-view.js"></script>
+<script src="map-replay-cesium.js"></script>
+<script src="gis-flight-preview.js"></script>
+<script src="pages-v2.js"></script>
+<script src="fe-gaps-v1.js"></script>
+<script src="fe-chain-v1.js"></script>
+<script src="fe-alg-v1.js"></script>
+<script src="fe-algo-mgmt-v1.js"></script>
+<script src="fe-mag-api.js"></script>
+<script src="fe-mag-live.js"></script>
+<script src="app.js"></script>
+<script>
+  /* 嵌入模式（?embed=1）：复用 RuoYi 登录态，跳过原型登录大厅 */
+  (function () {
+    if (new URLSearchParams(location.search).get('embed') !== '1') return;
+    window.__MAG_EMBED__ = true;
+    document.body.classList.add('mag-embed');
+    var nav = {
+      timer: null,
+      tryAuto: function () {
+        var overlay = document.getElementById('loginOverlay');
+        if (!overlay) return;
+        clearInterval(this.timer);
+        if (window.MagApi && MagApi.hasToken()) {
+          overlay.style.display = 'none';
+          if (typeof setRoleByIndex === 'function') setRoleByIndex(4);
+        } else {
+          var btn = document.getElementById('loginBtn');
+          var role = document.getElementById('loginRole');
+          if (!btn || !role) return;
+          role.value = '4';
+          btn.click();
+        }
+        setTimeout(function () {
+          var guide = document.getElementById('guideOverlay');
+          if (guide) guide.style.display = 'none';
+          var drawer = document.getElementById('drawerOverlay');
+          if (drawer) drawer.style.display = 'none';
+        }, 80);
+      }
+    };
+    nav.timer = setInterval(function () { nav.tryAuto(); }, 120);
+    setTimeout(function () { clearInterval(nav.timer); }, 5000);
+  })();
+</script>
+</body>
+</html>

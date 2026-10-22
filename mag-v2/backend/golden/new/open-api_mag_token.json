@@ -1,0 +1,8 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 405,
+  "msg": "Request method 'GET' is not supported",
+  "data": null
+ }
+}

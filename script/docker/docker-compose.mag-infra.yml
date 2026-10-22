@@ -1,0 +1,63 @@
+# 地磁生产级中间件（Kafka + TDengine + PostGIS + EMQX）
+# 用法: docker compose -f docker-compose.mag-infra.yml up -d
+#
+# 注意：本文件为非默认启用件。当前运行态（mag-stack）不使用 Kafka/TDengine/EMQX，
+# 仅保留 PostGIS（见 docker-compose.mag-stack.yml）。所有宿主端口一律绑定
+# 127.0.0.1，避免误启后把队列/时序/消息中间件暴露到 LAN。
+services:
+  emqx:
+    image: emqx/emqx:5.8.3
+    container_name: mag-emqx
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:1883:1883"
+      - "127.0.0.1:8883:8883"
+      - "127.0.0.1:18083:18083"
+    volumes:
+      - mag-emqx-data:/opt/emqx/data
+
+  kafka:
+    image: bitnami/kafka:3.7
+    container_name: mag-kafka
+    environment:
+      TZ: Asia/Shanghai
+      KAFKA_CFG_NODE_ID: 0
+      KAFKA_CFG_PROCESS_ROLES: controller,broker
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@kafka:9093
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://127.0.0.1:9092
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    ports:
+      - "127.0.0.1:9092:9092"
+
+  tdengine:
+    image: tdengine/tdengine:3.3.2.0
+    container_name: mag-tdengine
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:6030:6030"
+      - "127.0.0.1:6041:6041"
+    volumes:
+      - mag-tdengine-data:/var/lib/taos
+
+  postgis:
+    image: postgis/postgis:16-3.4
+    container_name: mag-postgis
+    environment:
+      POSTGRES_USER: mag
+      POSTGRES_PASSWORD: mag123456
+      POSTGRES_DB: mag_gis
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - mag-postgis-data:/var/lib/postgresql/data
+      - ./mag-postgis-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+
+volumes:
+  mag-emqx-data:
+  mag-tdengine-data:
+  mag-postgis-data:

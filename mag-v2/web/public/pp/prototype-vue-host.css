@@ -1,0 +1,256 @@
+/**
+ * Vue 宿主模式：抵消 styles.css 对 RuoYi 全局 body/#app 的污染，
+ * 并将原型布局/背景限定在 .mag-vue-host 容器内。
+ */
+body {
+  display: block !important;
+  overflow: auto !important;
+  height: 100% !important;
+  width: 100% !important;
+  background: var(--app-shell-bg, #050a10) !important;
+  background-image: none !important;
+}
+
+body::before,
+body::after {
+  display: none !important;
+  content: none !important;
+}
+
+html,
+body,
+#app {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 100%;
+  height: 100%;
+}
+
+#app {
+  display: block !important;
+  flex: none !important;
+}
+
+.mag-vue-host {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  position: relative !important;
+  background-color: var(--bg, #060a0f) !important;
+  background-image:
+    linear-gradient(var(--grid-line, rgba(0, 212, 255, 0.035)) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line, rgba(0, 212, 255, 0.035)) 1px, transparent 1px) !important;
+  background-size: 32px 32px !important;
+}
+
+.mag-vue-host::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 212, 255, 0.04) 0%,
+    transparent 22%,
+    transparent 78%,
+    rgba(0, 230, 118, 0.025) 100%
+  );
+}
+
+.mag-vue-host .sidebar {
+  display: none !important;
+  width: 0 !important;
+  flex: 0 0 0 !important;
+  overflow: hidden !important;
+}
+
+.mag-vue-host .main {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  margin-left: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  position: relative !important;
+  z-index: 1 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+}
+
+.mag-vue-host .header {
+  display: none !important;
+}
+
+.mag-vue-host .content {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.mag-vue-host .view.active {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+}
+
+/* GIS：Vue 宿主内 flex 高度链，避免 #gisMap 高度为 0 导致 2D/3D 黑屏 */
+.mag-vue-host #view-gis.active .gis-shell {
+  flex: 1 1 auto !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+.mag-vue-host .gis-center.gis-map-panel {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+}
+
+.mag-vue-host .gis-map-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.mag-vue-host #gisMap.gis-map-canvas,
+.mag-vue-host #gisMap.map-box {
+  flex: 1 1 auto !important;
+  min-height: 280px !important;
+  height: 100% !important;
+  width: 100% !important;
+}
+
+.mag-vue-host #gisMap .ol-map-inner,
+.mag-vue-host #gisMap .cesium-map-inner {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 280px !important;
+}
+
+.mag-vue-host .dash-shell,
+.mag-vue-host .gis-shell,
+.mag-vue-host .replay-shell,
+.mag-vue-host .mission-plan-shell,
+.mag-vue-host .algo-shell {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+}
+
+.mag-vue-host #view-mission-plan.active,
+.mag-vue-host #missionPlanRoot {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.mag-vue-host .mission-plan-shell {
+  height: 100% !important;
+  max-height: 100% !important;
+}
+
+.mag-vue-host .mission-plan-map-wrap,
+.mag-vue-host .mission-plan-side {
+  min-height: 0 !important;
+  height: 100% !important;
+}
+
+.mag-vue-host .mission-plan-list-panel {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.mag-vue-host .mission-plan-list-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+}
+
+.mag-vue-host #view-gis-type-catalog.active,
+.mag-vue-host .gis-type-catalog-page {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.mag-vue-host .gis-type-catalog-body,
+.mag-vue-host .gis-type-catalog-scroll {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+}
+
+.mag-vue-host .mission-plan-map {
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+/* Vue 宿主内：侧栏 Drawer / 遮罩 / 模态框限制在 mag-vue-host 高度内（不用 fixed + 100vh） */
+.mag-vue-host .drawer-overlay,
+.mag-vue-host .modal-overlay,
+.mag-vue-host .guide-overlay,
+.mag-vue-host .login-overlay {
+  position: absolute !important;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+}
+
+.mag-vue-host .drawer {
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  right: -660px !important;
+  width: 660px !important;
+  max-width: min(660px, 100%) !important;
+  height: auto !important;
+  max-height: 100% !important;
+}
+
+.mag-vue-host .drawer.open {
+  right: 0 !important;
+}
+
+.mag-vue-host .toast {
+  position: absolute !important;
+  z-index: 400 !important;
+}
+
+.mag-vue-host .highlight-ring {
+  position: absolute !important;
+}

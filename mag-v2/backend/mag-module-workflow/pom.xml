@@ -1,0 +1,97 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>org.mag</groupId>
+        <artifactId>mag-v2</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>mag-module-workflow</artifactId>
+    <name>mag-module-workflow</name>
+    <description>workflow module (migrated from ruoyi-workflow)</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.mag</groupId>
+            <artifactId>mag-infra</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.mag</groupId>
+            <artifactId>mag-security</artifactId>
+        </dependency>
+        <!-- 系统 API（旧栈 ruoyi-api：org.mag.system.api.* 的接口与 DTO，由 mag-module-system 提供） -->
+        <!-- 跨模块仅依赖 system 的对外契约（org.mag.system.api.*），不再编译依赖 mag-module-system 实现 -->
+        <dependency>
+            <groupId>org.mag</groupId>
+            <artifactId>mag-module-system-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- Warm-Flow 工作流引擎（org.dromara.warm.flow.* 的运行时；旧栈 sb4-starter → 这里 sb-starter 适配 SB3） -->
+        <dependency>
+            <groupId>org.dromara.warm</groupId>
+            <artifactId>warm-flow-mybatis-plus-sb-starter</artifactId>
+        </dependency>
+        <!-- Warm-Flow 设计器 UI 插件（/warm-flow-ui/*、/warm-flow/save-json） -->
+        <dependency>
+            <groupId>org.dromara.warm</groupId>
+            <artifactId>warm-flow-plugin-ui-sb-web</artifactId>
+        </dependency>
+        <!-- LiteFlow 任务办理链编排（resources/liteflow/*.el.xml 规则） -->
+        <dependency>
+            <groupId>com.yomahub</groupId>
+            <artifactId>liteflow-spring-boot-starter</artifactId>
+        </dependency>
+        <!-- MapStruct Plus（@AutoMapper 注解处理器 + 运行时 ConvertUtils） -->
+        <dependency>
+            <groupId>io.github.linpeilie</groupId>
+            <artifactId>mapstruct-plus-spring-boot-starter</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!--
+              显式声明注解处理器路径：lombok 必须排在 mapstruct 之前，
+              否则 lombok 生成的 getter/setter 不会被 mapstruct 识别，且 lombok 本身可能不生效。
+              旧栈根 pom 采用同样做法。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok-mapstruct-binding</artifactId>
+                            <version>0.2.0</version>
+                        </path>
+                        <path>
+                            <groupId>io.github.linpeilie</groupId>
+                            <artifactId>mapstruct-plus-processor</artifactId>
+                            <version>${mapstruct-plus.version}</version>
+                        </path>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>1.6.3</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

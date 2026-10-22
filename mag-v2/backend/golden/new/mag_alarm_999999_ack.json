@@ -1,0 +1,8 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 500,
+  "msg": "告警不存在: 999999",
+  "data": null
+ }
+}
