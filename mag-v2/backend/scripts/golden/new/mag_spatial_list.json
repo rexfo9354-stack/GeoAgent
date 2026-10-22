@@ -4,8 +4,29 @@
   "code": 200,
   "msg": "操作成功",
   "data": {
-   "total": 15,
+   "total": 16,
    "rows": [
+    {
+     "id": 130,
+     "tenantId": 1,
+     "objType": "airport_point",
+     "projectId": 1,
+     "name": "验证起降点",
+     "code": "DR-1792471062291",
+     "description": "验证起降点",
+     "geometry": "{\"type\": \"Point\", \"coordinates\": [121.205641, 31.353513]}",
+     "altitudeMin": "0.00",
+     "altitudeMax": "200.00",
+     "attrs": "{}",
+     "status": "deleted",
+     "version": 1,
+     "validFrom": null,
+     "validTo": null,
+     "createdBy": "admin",
+     "updatedBy": "verify",
+     "createdAt": "2026-10-20 12:37:42",
+     "updatedAt": "2026-10-20 12:37:56"
+    },
     {
      "id": 102,
      "tenantId": 1,

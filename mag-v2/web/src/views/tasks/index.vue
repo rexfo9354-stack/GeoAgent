@@ -249,8 +249,20 @@ async function openValidate(row: MagMission) {
   validateLoading.value = true;
   validateResult.value = null;
   try {
-    const res = await validateRoute({ id: row.id, route: row.route });
-    validateResult.value = (res.data as Record<string, unknown>) ?? {};
+    // 契约 route 为 GeoJSON Map：库里存的是 JSON 字符串，需先解析（此前直传字符串会让后端 Map 绑定失败）
+    let routeBody: Record<string, unknown> | undefined;
+    if (typeof row.route === 'string' && row.route.trim()) {
+      routeBody = JSON.parse(row.route) as Record<string, unknown>;
+    } else if (row.route && typeof row.route === 'object') {
+      routeBody = row.route as unknown as Record<string, unknown>;
+    }
+    const res = await validateRoute({
+      projectId: row.projectId ?? undefined,
+      missionId: row.id,
+      route: routeBody,
+      heightLayer: row.heightLayer ?? undefined
+    });
+    validateResult.value = (res.data as unknown as Record<string, unknown>) ?? {};
   } catch (e) {
     validateResult.value = { error: e instanceof Error ? e.message : '校验失败' };
   } finally {

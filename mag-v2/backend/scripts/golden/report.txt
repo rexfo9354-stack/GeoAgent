@@ -1,12 +1,12 @@
 [PASS] (DUAL) mag_dashboard_kpi.json
 [PASS*] (DUAL) mag_dashboard_todos.json
-[PASS] (DUAL) mag_dashboard_map-overlay.json
+[PASS*] (DUAL) mag_dashboard_map-overlay.json
 [PASS] (DUAL) mag_infra_status.json
 [PASS*] (DUAL) mag_infra_geoserver_sync.json
 [PASS] (DUAL) mag_gis_tree.json
 [PASS] (DUAL) mag_gis_types.json
 [PASS] (DUAL) mag_gis_bootstrap.json
-[PASS] (DUAL) mag_spatial_list.json
+[PASS*] (DUAL) mag_spatial_list.json
 [PASS] (DUAL) mag_spatial_104.json
 [PASS] (DUAL) mag_spatial_104_audits.json
 [PASS] (DUAL) mag_spatial_export.json
@@ -27,8 +27,8 @@
 [PASS] (DUAL) open-api_mag_token.json
 [PASS] (DUAL) open-api_mag_bootstrap_nosig.json
 [PASS*] (DUAL) open-api_mag_bootstrap_signed.json
-[PASS] (DUAL) mag_mission_list.json
-[PASS] (DUAL) mag_device_list.json
+[PASS*] (DUAL) mag_mission_list.json
+[PASS*] (DUAL) mag_device_list.json
 [PASS] (DUAL) mag_mapprod_list.json
 [PASS] (DUAL) mag_nav_list.json
 [PASS] (DUAL) mag_coverage_list.json

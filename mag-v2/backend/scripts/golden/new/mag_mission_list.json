@@ -9,6 +9,7 @@
     {
      "id": 1009,
      "tenantId": 1,
+     "deptId": "1761000000000000103",
      "missionType": "mapping",
      "name": "新航线规划-2026911",
      "code": "MAP-2026-4755",
@@ -28,11 +29,12 @@
      "backfillRatio": null,
      "createdBy": "admin",
      "createdAt": "2026-10-08 19:11:02",
-     "updatedAt": "2026-10-08 19:11:02"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 1001,
      "tenantId": 1,
+     "deptId": null,
      "missionType": "mapping",
      "name": "华东机场区域建图任务",
      "code": "MAP-2026-0312",
@@ -57,6 +59,7 @@
     {
      "id": 1002,
      "tenantId": 1,
+     "deptId": null,
      "missionType": "mapping",
      "name": "河西走廊建图任务",
      "code": "MAP-2026-0313",
@@ -81,6 +84,7 @@
     {
      "id": 1003,
      "tenantId": 1,
+     "deptId": null,
      "missionType": "recheck",
      "name": "华东区域复测任务",
      "code": "CHK-2026-0042",
@@ -105,6 +109,7 @@
     {
      "id": 1004,
      "tenantId": 1,
+     "deptId": null,
      "missionType": "gnss_denied_nav",
      "name": "管廊 GNSS 拒止导航验证",
      "code": "GNSS-2026-0015",
@@ -129,6 +134,7 @@
     {
      "id": 1005,
      "tenantId": 1,
+     "deptId": null,
      "missionType": "calibration",
      "name": "UAV-001 载体磁标定",
      "code": "CAL-2026-0007",
@@ -153,6 +159,7 @@
     {
      "id": 1006,
      "tenantId": 1,
+     "deptId": null,
      "missionType": "mapping",
      "name": "演示项目建图任务",
      "code": "MAP-2026-0401",

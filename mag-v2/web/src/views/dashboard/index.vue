@@ -5,14 +5,10 @@ import request from '@/utils/request';
 import type { ApiResult } from '@/types/api';
 import { useUserStore } from '@/store/user';
 import { Monitor, Promotion, DocumentChecked, Warning, ArrowRight } from '@element-plus/icons-vue';
+import type { MagDashboardKpiVo } from '@/api/mag/types.generated';
 
-interface Kpi {
-  onlineDevices?: number;
-  executingMissions?: number;
-  pendingReview?: number;
-  openAlarms?: number;
-  projectId?: number | null;
-}
+/* 契约类型：MagDashboardKpiVo（generated）；运行态字段按可空使用 Partial */
+type Kpi = Partial<MagDashboardKpiVo>;
 
 const router = useRouter();
 const userStore = useUserStore();

@@ -1,6 +1,7 @@
 import request from '@/utils/request';
 import type { ApiResult } from '@/types/api';
 import type { MagPlan, PageResult } from './types';
+import type { MagPlanValidateVo } from './types.generated';
 
 const BASE = '/mag/plan';
 
@@ -33,9 +34,9 @@ export function generateRoute(id: number, data?: Record<string, unknown>) {
   return request.post<any, ApiResult<MagPlan>>(`${BASE}/${id}/generate-route`, data ?? {});
 }
 
-/** 校验航线 */
+/** 校验航线（契约响应：MagPlanValidateVo 三重校验结果） */
 export function validatePlan(id: number) {
-  return request.post<any, ApiResult<MagPlan>>(`${BASE}/${id}/validate`);
+  return request.post<any, ApiResult<MagPlanValidateVo>>(`${BASE}/${id}/validate`);
 }
 
 /** 提交（转任务） */

@@ -1,13 +1,15 @@
 import request from '@/utils/request';
 import type { ApiResult } from '@/types/api';
 import type { GisTreeNode } from './types';
+import type { Category } from './types.generated';
 
 export function fetchGisTree() {
   return request.get<any, ApiResult<GisTreeNode[]>>('/mag/gis/tree');
 }
 
+/** GIS 大类目录（契约：generated Category/TypeItem） */
 export function fetchGisTypes() {
-  return request.get<any, ApiResult<unknown[]>>('/mag/gis/types');
+  return request.get<any, ApiResult<Category[]>>('/mag/gis/types');
 }
 
 export function fetchSpatialList(params: Record<string, string | number>) {

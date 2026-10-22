@@ -58,7 +58,7 @@
 > - **清单刷新**：`api_inventory_scan.py` 落地（静态扫描 → **372 端点 / 68 Controller**；较手工记账 363 多出的 9 个 = R4/R6/R2b' 期间真实新增的租户 CRUD/目录切换/sync-status 共 8 个 + 本轮 gap 状态端点 1 个，另修正多值映射截短问题）；`--check` 供 CI。
 > - **gap 双向同步**：新增 `POST /mag/gaps/checklist/{id}/status`（页面「标记完成/退回」落库，DB 为唯一事实源）+ `gap_sync.py` 导出幂等 SQL 补丁 `sql/patch-gap-checklist.generated.sql`。
 > - **TODO 清零**：5 处残留 TODO 全部落地或转化显式决策（详见 ARCHITECTURE.md §8 P3 附注）。
-> - **golden 豁免外置**：`KNOWN_DRIFT.json` + `golden_drift_sync.py` 三方一致闸门（7 项 MATCH）。
+> - **golden 豁免外置**：`KNOWN_DRIFT.json` + `golden_drift_sync.py` 三方一致闸门（2026-10-22 起为 11 项 MATCH）。
 
 ## 3. R4 数据权限实机核验证据（2026-10-13）
 
@@ -102,7 +102,7 @@
 | `verify_gateway_cutover.py` | 11/11 PASS（含 ingest 合法/非法密钥、轮询落库） |
 | `e2e_single_stack.py` | 13/13 PASS（含 5 项权限用例） |
 | `stack_health.ps1` | 27 PASS / 0 FAIL |
-| `golden_diff` | 35/35 PASS（7 项 `[PASS*]` 已知漂移豁免，见 §5/`golden/BASELINE.md`） |
+| `golden_diff` | 35/35 PASS（11 项 `[PASS*]` 已知漂移豁免，见 §5/`golden/BASELINE.md`） |
 
 - **背压语义**：正常负载全部入队即返回；极端注入时队满按行丢弃并计 `ingestDropped`（网关 `PublishAsync` 原为非阻塞语义，"丢弃+快速失败"不改变网关心跳路径）。
 - **契约不变**：ingest 成功信封与旧栈同形；`metrics` 仅新增字段。
@@ -112,10 +112,11 @@
 旧栈（:8080）已退役，`golden/old` 为**不可再录的冻结契约快照**。原「双轨同库、数组长度参与形状判定」的做法对**可变共享库读面**（alarm/audit/datasource/todos/bootstrap）与**运行配置面**（geoserver sync）持续误报。已改为：
 
 - **结构闸门**：`http_status` / `code` / `msg` / 递归键结构 强校验；**深层值不判 FAIL**（仅报明细）。
-- **已知漂移豁免（`KNOWN_DRIFT`）**：7 个端点在保留键结构校验的前提下，忽略**数组长度**与 **null↔非空标量翻转**（另显式允许 `geoserver/sync` 的 `code 500→200` 配置性迁移）；报告标 `[PASS*]` 并打印原因。
-- 明细与操作见 `mag-v2/backend/scripts/golden/BASELINE.md`。
+- **已知漂移豁免（`KNOWN_DRIFT`，外置 `golden/KNOWN_DRIFT.json`）**：11 个端点在保留键结构校验的前提下忽略数组长度与 null↔非空标量翻转；其中豁免行采用**只增键语义**（旧键必须全存于新侧，删除/改名仍判 FAIL——新侧如 `createdBy/deptId` 增列视为增量契约演进）；显式允许 `geoserver/sync` 的 `code 500→200` 配置性迁移；报告标 `[PASS*]` 并打印原因。
+- 豁免三向一致由 `golden_drift_sync.py --check` 仲裁（JSON ↔ 内置默认 ↔ `BASELINE.md` §3）。
+- **全量 diff 已复活**：`golden_diff.py --frozen-old`（或 `MAG_GOLDEN_FROZEN=1`）跳过旧栈登录/录制，直接以 `golden/old` 冻结快照 × 新栈实录对比（冻结快照缺失即显式失败，防假绿）；不带旗标仍在拉起旧栈时全量录制。
 
-现态：`golden_diff` **35/35 PASS（known_drift_waived=7）**，exit 0。
+现态：`golden_diff --frozen-old` **35/35 PASS（known_drift_waived=11）**、`golden_drift_sync --check` **MATCH（11 豁免）**，exit 0。
 
 ## 6. R2b' / R6 / R7 实机核验证据（2026-10-14）
 
@@ -147,7 +148,7 @@
 | `e2e_single_stack.py` | 13/13 |
 | `verify_gateway_cutover.py` | 11/11 |
 | `e2e_ingest_backpressure.py` | 7/7（CRUD p99 33ms → 加压 18.4ms，dropped=0） |
-| `golden_diff` | 35/35（known_drift_waived=7），exit 0 |
+| `golden_diff` | 35/35（known_drift_waived=11），exit 0 |
 
 ## 7. 生产化清单与未完成项
 
@@ -160,6 +161,14 @@
 | PostGIS 同步韧性 | 单元级退避重试 + 断点续跑 + 逐单元状态 | §6 R2b' |
 | ingest 背压可观测 | 丢弃/高水位**节流告警**（10s/次），`dropped` 暴露到 `metrics` | §4 |
 | DB 连接池 | Hikari `maximum-pool-size=20`/`minimum-idle=5`（可经 `MAG_DB_POOL_*` 覆盖） | `application.yml` |
+| 后端测试起步 | `spring-boot-starter-test`(test scope) + `MagTenantLineHandlerTest` **8/8**：租户取值优先级（TenantContext→登录态→默认）、忽略表策略、extra-ignore、**故障安全全忽略**——锁定行级隔离语义，防"装配静默失效"类回归（对应 2026-10-22 排障案例） | `mvnw -pl mag-infra test` |
+| 指标端点 | `micrometer-registry-prometheus` + `/actuator/prometheus` 暴露（实测 24KB 指标，`application=mag-server` 标签） | actuator 实测 |
+| 文件日志 | `logback-spring.xml`：控制台 + 滚动文件（50MB/份、14 天、1GB 上限，`-DLOG_PATH` 可覆盖），容器内落卷 | `mag-boot/resources` |
+| mag-server 镜像固化 | `mag-boot/Dockerfile`（JRE21 非 root + `MaxRAMPercentage`）；compose 由宿主 jar bind-mount 改为 `build:`；日志卷 `mag-server-logs` 重建后 stack_health **27/27**、e2e **13/13** | `docker compose build/up` |
+| golden 全量 diff 复活 | 旧栈退役后无法录制 → `golden_diff.py --frozen-old` 复用 `golden/old` 冻结快照（缺失显式失败防空目录假绿）；修复外置豁免 `allow_code` list-of-list 永不命中元组的**静默失效**；`shape_eq_relaxed` 改**只增键**语义（删除/改名仍拦截）；豁免登记 4 行（device/mission/dashboard-map-overlay 增键、spatial_list 行数）→ **35/35 PASS、11 项豁免三向一致** | scripts 目录实测 |
+| 契约接入请求层 | types.generated.ts 不再零消费：`validate-route`/`validate-plan`（MagPlanValidateVo）、`gis/types`（Category）、dashboard Kpi 视图；vue-tsc 0 错；顺带修复任务页 ① `id≠missionId` ② route 直传 JSON 字符串导致后端 Map 绑定失败的**真实接线 bug**，实机三重校验复验通过 | `npx vue-tsc` + 实机 POST |
+| CI 接线 | `.github/workflows/ci.yml`：backend(mvnw test + api_inventory/golden_drift `--check`) + frontend(vue-tsc + build)；DB 依赖闸门留在实机运行手册 | workflow 文件 |
+| 备份定时接线 | `scripts/install_backup_task.ps1`：一键注册每日 03:00 `mag-data-backup` 任务（需管理员提权运行一次；会话内 schtasks 直创被拒） | 脚本交付 |
 
 ### 7.2 上线前必须完成（非本轮代码范围，需基础设施/产品决策）
 
@@ -167,10 +176,10 @@
 |---|---|---|---|
 | **P0** | 运行平台 | Windows + Docker Desktop 单机 | Linux 服务器 / K8s，多副本 |
 | **P0** | 数据库 HA | MySQL/Redis **单实例**，无主从 | 主从或托管实例 + 故障切换 |
-| **P0** | 备份与恢复 | 有 `backup_data.ps1` 本机快照，**未验证异机恢复** | 异地备份 + 定期恢复演练 + PITR |
+| **P0** | 备份与恢复 | 有 `backup_data.ps1` 本机快照 + `install_backup_task.ps1` 一键注册每日 03:00 任务（待管理员提权执行接线）；**未验证异机恢复** | 异地备份 + 定期恢复演练 + PITR |
 | **P0** | 密钥管理 | 网关密钥/DB/PostGIS 口令写在 `application.yml` 默认值 | Secret 管理（Vault/K8s Secret），杜绝默认弱值 |
-| **P0** | 发布流水线 | 手工 `BUILD.cmd` + `docker restart` | CI/CD + 环境隔离（dev/stage/prod）+ 回滚 |
-| **P1** | 可观测 | 仅 `/actuator/health` + 日志 | 指标/告警（Prometheus+Grafana）、日志聚合、链路追踪 |
+| **P0** | 发布流水线 | ✅ CI 文件已接入（`.github/workflows/ci.yml`：mvnw test + inventory/golden --check + 前端 vue-tsc/build）；CD 与环境隔离/回滚仍缺 | CI 已接线，CD 下一步 |
+| **P1** | 可观测 | ✅ 已增 `/actuator/prometheus` 暴露（24KB 指标实测）+ logback 滚动文件日志（50MB/14 天/1GB）；Grafana 面板/告警/日志聚合/链路追踪仍缺 | 指标端点已就绪，接入监控栈即可 |
 | **P1** | 遥测不丢 | 进程内队列，队满**丢弃**（有告警） | 按 SLA 决定：MQ 缓冲或落盘；否则需书面接受丢弃 |
 | **P1** | 传输安全 | 后端 HTTP、前端 8092 HTTP | TLS 终结 + 全链路 HTTPS |
 | **P1** | 安全加固 | 验证码默认关、默认口令 | 密码策略、登录锁定、等保/审计留存 |
@@ -190,3 +199,4 @@
 | 2026-10-13 | golden 基线策略（旧栈退役后）：「结构闸门 + 7 项已知漂移豁免」35/35，新增 `golden/BASELINE.md`；见 §5 |
 | 2026-10-14 | R6 多租户行级隔离 + R7 异步执行器 + R2b' PostGIS 重试/断点 + ingest 丢弃节流告警 + Hikari 池；新增 §6 实机证据与 §7 生产化清单；全量回归 27/27、13/13、11/11、7/7、golden 35/35 |
 | 2026-10-22 | P2/P3 专项批量落地：多租户试点收口（pilot-b seed + verify_multi_tenant.py）；API_INVENTORY 转脚本生成（372 端点/68 Controller）；monitor 视图原生 2D + WS composable 抽象（网关页接入）；BFF 瘦身核查结论=不可瘦（/pp 双 UI 契约面）+ 死封装清理；gen_ts_types.py 类型契约生成链；golden 豁免外置 KNOWN_DRIFT.json；gap 状态落库端点 + gap_sync.py 导出；TODO 清零（5 处）。改动明细见 §2 P2/P3 处置记录与 ARCHITECTURE.md §8 |
+| 2026-10-22 | 加固批次：后端测试起步（starter-test + MagTenantLineHandlerTest 8 用例，锁租户优先级/忽略表/故障安全语义）；`/actuator/prometheus` 暴露 + logback 滚动文件日志；mag-server 镜像固化（`mag-boot/Dockerfile` 非 root + compose build + mag-server-logs 卷）；CI 接线（`.github/workflows/ci.yml`）；golden 全量 diff 复活（`golden_diff.py --frozen-old` 冰冻回放 + 外置 allow_code 元组归一化修复 + 只增键语义 + 4 行豁免登记 → 11 项三向一致，35/35）；契约接线（validate-route/validate-plan/gis-types/dashboard-kpi 接入 types.generated，并修复任务页 `id≠missionId` + route 直传字符串两处真实接线 bug，实机三重校验复验通过）；备份定时一键安装脚本。见 §5/§6/§7 |
