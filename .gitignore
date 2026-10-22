@@ -1,0 +1,26 @@
+# ---------- 运行时产物 ----------
+logs/
+*.log
+*.pid
+mag-v2/backend/mag-server.pid
+mag-v2/backend/build.log
+
+# ---------- 构建产物 ----------
+mag-v2/backend/**/target/
+mag-v2/web/dist/
+mag-v2/web/node_modules/
+mag-v2/web/.vite/
+device-gateway/main.exe
+*.exe
+
+# ---------- 大文件二进制 ----------
+tools/temurin21.zip
+
+# ---------- 本地编辑器 ----------
+.vscode/
+.idea/
+
+# ---------- GeoServer 运行缓存 ----------
+geoserver_data/gwc/
+geoserver_data/logs/
+geoserver_data/workspaces/**/data/
