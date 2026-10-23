@@ -154,6 +154,7 @@ nginx 反代要点(生产容错):上游一律 **变量转发 + docker resolver 1
 | stack_health.ps1 | 27/27 |
 | e2e_single_stack.py | 13/13(含 5 项数据权限用例) |
 | verify_multi_tenant.py | 11/11 |
+| verify_gis_reconcile.py | 5/5(双库对账:imu_gnss ↔ mag_track 分天/分设备;Prom gauge 文本;演练位负例 600↔0 检出→sync 重灌复绿,2026-10-23) |
 | 后端单测 MagTenantLineHandlerTest | 8/8 |
 | 前端 vitest authz | authz 8/8 |
 | golden 冰冻回放 `golden_diff.py --frozen-old` | 35/35(11 豁免三向一致,外置 KNOWN_DRIFT.json) |

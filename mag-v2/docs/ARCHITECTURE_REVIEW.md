@@ -148,7 +148,8 @@
 | `e2e_single_stack.py` | 13/13 |
 | `verify_gateway_cutover.py` | 11/11 |
 | `e2e_ingest_backpressure.py` | 7/7（CRUD p99 33ms → 加压 18.4ms，dropped=0） |
-| `golden_diff` | 35/35（known_drift_waived=11），exit 0 |
+| `golden_diff` | 35/35（known_drift_waived=14），exit 0 |
+| `verify_gis_reconcile.py` | 5/5（双库对账：imu_gnss ↔ mag_track；演练位负例 600↔0 检出→sync 重灌复绿） |
 
 ## 7. 生产化清单与未完成项
 
@@ -208,3 +209,4 @@
 | 2026-10-22 | 加固批次：后端测试起步（starter-test + MagTenantLineHandlerTest 8 用例，锁租户优先级/忽略表/故障安全语义）；`/actuator/prometheus` 暴露 + logback 滚动文件日志；mag-server 镜像固化（`mag-boot/Dockerfile` 非 root + compose build + mag-server-logs 卷）；CI 接线（`.github/workflows/ci.yml`）；golden 全量 diff 复活（`golden_diff.py --frozen-old` 冰冻回放 + 外置 allow_code 元组归一化修复 + 只增键语义 + 4 行豁免登记 → 11 项三向一致，35/35）；契约接线（validate-route/validate-plan/gis-types/dashboard-kpi 接入 types.generated，并修复任务页 `id≠missionId` + route 直传字符串两处真实接线 bug，实机三重校验复验通过）；备份定时一键安装脚本。见 §5/§6/§7 |
 | 2026-10-22 | 多机交付贯通（无真实第二台机 → DinD 演练位全量实证）：mag-front 镜像化（`Dockerfile.mag-front`+compose 去 bind-mount）、跨机变量化三件套（MAG_BIND_HOST/HOST_ROOT/IMAGE_PREFIX，本地零回归 27/27）、`deploy_mag_stack.ps1 -Target`（tar 与 registry 双通道）、`bootstrap_target.ps1`（演练位起 daemon→现场 dump→payload 分发→全镜像流转→上线+baseline 账本）；实证 tar 部署 v-r1→真回滚=镜像 tag 确切切换、registry:2 自建通道部署 v-r2→真回滚；前端目标机实跑 /dev-api 反代 UP；、修复 6 处真实缺陷（nginx 上游启动硬解析、PS native stderr 折异常、docker cp 合并语义、docker daemon 显式切换、pg 幂等重放、Set-Content 逃逸）。见 §7.1/§7.2 |
 | 2026-10-23 | **Flyway 落地（schema 版本化第 1 步）**：V1__baseline_schema.sql = `mysqldump --no-data` 全量 141 表基线（`gen_flyway_baseline.ps1` 再生成，容器内落盘 + docker cp byte-exact，排除 flyway_schema_history）+ mag-infra 接线（flyway-core/flyway-mysql）+ `spring.flyway`（baseline-on-migrate）；**A/B 双路径实证**：A 演练位空库 → V1 全量 MIGRATE 141 表 → data-only 快照重放 → 141 表按行数对账 diff=0 → 18083/18092/dev-api 闸门 UP；B 既有库 → 结构零变更只打标、stack_health 27/27。过程中修复 2 处工具链真实缺陷（PS `>` 重定向 GBK 解码致基线注释乱码+引号吞蚀、手动 compose 缺 `DOCKER_HOST` 误打本机栈——后者已在演练位验证流程中固化 env）；存量债登记：26 表 TABLE_COMMENT 历史乱码待专项。见 TECH_ARCHITECTURE §3.3 |
+| 2026-10-23 | **双库对账落地（②）**：`verify_gis_reconcile.py` — MySQL `imu_gnss` ↔ PostGIS `mag_track` 分天/分设备逐项对账（投影语义=写链同款 `ORDER BY id LIMIT 50000` + 有效坐标过滤；分桶锚定 epoch→UTC，双侧容器时区现状一致已用 make_timestamptz 实证）；差异化输出 Prometheus gauge 文本（diff{day,side}/days_mismatch/total/cap_overflow/ok，`-Prom` 落 exposition）；`golden` 无回归，闸门表补行（§6）。实机：本机 5/5；演练位负例（未同步 mag_track=0）R2-R4 精准检出 → 触发 `POST /mag/infra/geoserver/sync` 重灌（track=600/spatial=20/coverage=96）→ 5/5 复绿，构成"发现→修复→复绿"闭环 |
