@@ -4,7 +4,7 @@
   "code": 200,
   "msg": "操作成功",
   "data": {
-   "spatial": 15,
+   "spatial": 20,
    "coverage": 96,
    "track": 600,
    "geoserverReload": true

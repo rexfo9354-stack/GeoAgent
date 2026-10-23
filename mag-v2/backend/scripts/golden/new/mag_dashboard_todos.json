@@ -19,14 +19,6 @@
     "actionView": "tasks",
     "actionFilter": "待审核",
     "done": false
-   },
-   {
-    "id": "alarm-1",
-    "text": "处理告警 · UAV-003 离线超时（3 小时未心跳）",
-    "color": "var(--red)",
-    "actionView": "alerts",
-    "actionFilter": null,
-    "done": false
    }
   ]
  }

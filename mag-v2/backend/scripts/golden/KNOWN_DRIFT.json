@@ -3,6 +3,15 @@
   "mag_alarm_list.json": {
     "why": "告警状态 open→acknowledged、handler/handledAt 由 null 变有值（共享库数据）。"
   },
+  "mag_alarm_1.json": {
+    "why": "同上：单条告警共享库状态漂移（与 mag_alarm_list 同源）。"
+  },
+  "mag_gis_bootstrap.json": {
+    "why": "spatials 行数漂移（旧录制 15 → 现 20+，共享库空间要素持续追加；与 mag_spatial_list 同源）。"
+  },
+  "mag_spatial_export.json": {
+    "why": "同上：导出行数随共享库空间要素漂移（与 mag_spatial_list 同源）。"
+  },
   "mag_bootstrap.json": {
     "why": "同上：告警状态漂移。"
   },
@@ -36,3 +45,4 @@
     "why": "运行态行数漂移（旧录制 15 行 → 现 16，共享库空间要素持续追加）。"
   }
 }
+

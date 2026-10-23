@@ -143,6 +143,15 @@ DEFAULT_KNOWN_DRIFT = {
     "mag_mission_list.json": {
         "why": "只增型契约演进：同上，任务行补 createdBy/deptId",
     },
+    "mag_alarm_1.json": {
+        "why": "同上：单条告警共享库状态漂移（与 mag_alarm_list 同源）",
+    },
+    "mag_gis_bootstrap.json": {
+        "why": "spatials 行数漂移（旧录制 15 → 现 20+，共享库空间要素持续追加；与 mag_spatial_list 同源）",
+    },
+    "mag_spatial_export.json": {
+        "why": "同上：导出行数随共享库空间要素漂移（与 mag_spatial_list 同源）",
+    },
     "mag_dashboard_map-overlay.json": {
         "why": "只增型契约演进：dashboard 汇聚的 onlineDevices 复用设备 VO，同随 createdBy/deptId 增键",
     },

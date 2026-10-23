@@ -33,6 +33,9 @@
 | 端点 | 类别 | 根因 | 豁免规则 |
 |---|---|---|---|
 | `mag_alarm_list.json` | 数据 | 告警状态 `open→acknowledged`（`handler`/`handledAt` 由 null 变有值） | 宽松形状 |
+| `mag_alarm_1.json` | 数据 | 同上（单条告警共享库状态漂移，与 alarm_list 同源；2026-10-23 登记） | 宽松形状 |
+| `mag_gis_bootstrap.json` | 数据 | `data.spatials` 行数漂移（旧录制 15 → 现 20+，共享库空间要素持续追加；2026-10-23 登记） | 宽松形状 |
+| `mag_spatial_export.json` | 数据 | 同上：导出行数随共享库空间要素漂移（2026-10-23 登记） | 宽松形状 |
 | `mag_bootstrap.json` | 数据 | 同上（bootstrap 聚合告警） | 宽松形状 |
 | `open-api_mag_bootstrap_signed.json` | 数据 | 同上（同一 `alarm` 数据面） | 宽松形状 |
 | `mag_audit_list.json` | 数据 | 审计行数持续追加（旧录制 27 → 现 28） | 宽松形状 |
