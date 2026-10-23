@@ -131,6 +131,7 @@ nginx 反代要点(生产容错):上游一律 **变量转发 + docker resolver 1
 - Go 1.25 + GoFrame v2.10 + paho.mqtt
 - 职责:MQTT 订阅→鉴权(platform.gatewayKey 强密钥)+ IP 白名单(MAG_STREAM_INGEST_ALLOWED_IPS)→ 有界队列→批量转发 mag-server;8000 WS/console、9090 gRPC(供 Java 平台)、9100 promhttp /metrics
 - 韧性:队满快速丢弃 + 10s 节流告警 + dropped 指标暴露;P2b 重试/断点由 mag-server 承接
+- 会话保真(2026-10-23):MQTT 客户端 **CleanSession=false** + 订阅 QoS1(7 主题);broker 侧 persistence(`mqtt-data` 卷 + `max_queued_messages 1000`)——**网关停机或 broker 重启期间的 QoS1 上行不丢**;故障注入实测:停机窗口 10 条排队→回连补投 10/10,再叠 broker 重启(持久化落盘)→ 5/5 零丢失
 - 可观测(2026-10-23)::9100 promhttp 标准口(client_golang);`gw_*` 指标=MQTT 收包(按类型)/连接态、gRPC 服务位、平台 ingest 转发 sent/failed、最新值缓存写入、在线设备、WS 订阅者(+Go runtime 过程族);mag-prometheus 抓取 up 且查询命中,Grafana「device-gateway 运行总览」6 块面板自动装配
 
 ---
@@ -194,6 +195,6 @@ nginx 反代要点(生产容错):上游一律 **变量转发 + docker resolver 1
 ## 9. 已知边界与必须向上讲清的点
 1. 单点主机(Windows + Docker Desktop 单机),多副本/HA 超范围——多机是"部署通道已接通",不是"生产集群"
 2. TLS 仅留口令,未上 HTTPS 终结;secrets 未上 Vault
-3. 遥测队满丢弃策略(有告警),低 SLA 设备可接受,正式产线需书面接受或改 MQ 缓冲
+3. 遥测队满丢弃策略(有告警),低 SLA 设备可接受,正式产线需书面接受或改 MQ 缓冲;离线/重启窗口已由 broker 持久会话排队兜底(QoS1,max_queued_messages 1000)
 4. schema 演进已归 Flyway(V1 基线 2026-10-23);`sql/` 累积链仅作旧 Env 回放存档,V2 起走迁移脚本
 5. 三维页 Cesium 外挂(P3)

@@ -69,7 +69,9 @@ func Start(ctx context.Context) error {
 	opts.SetUsername(username)
 	opts.SetPassword(password)
 	applyMqttTLS(ctx, opts)
-	opts.SetCleanSession(true)
+	// 持久会话(CleanSession=false):网关离线期间 broker 为其排队 QoS1 上行,
+	// 会话与消息队列由 broker persistence(mosquitto.conf + mqtt-data 卷)跨重启保真。
+	opts.SetCleanSession(false)
 	opts.SetAutoReconnect(true)
 	opts.SetConnectRetry(true)
 	opts.SetConnectRetryInterval(5 * time.Second)
