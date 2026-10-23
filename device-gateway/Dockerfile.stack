@@ -17,5 +17,5 @@ COPY manifest/config/config.docker.yaml ./manifest/config/config.yaml
 COPY manifest/config/points.yml ./manifest/config/points.yml
 # cmd.go AddStaticPath("/demo","demo") 要求工作目录下存在 demo/，否则进程 fatal 退出
 COPY demo ./demo
-EXPOSE 8000 9090
+EXPOSE 8000 9090 9100
 CMD ["./main"]

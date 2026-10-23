@@ -17,7 +17,7 @@
      "type": "spatial",
      "host": "jdbc:postgresql://mag-postgis:5432/mag_gis",
      "status": "online",
-     "records": "1+ features · PostGIS · 最近同步 2026-10-23T03:07:55.141971449Z"
+     "records": "1+ features · PostGIS · 最近同步 2026-10-23T03:08:41.447010372Z"
     },
     {
      "name": "GeoServer OGC",

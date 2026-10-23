@@ -191,7 +191,10 @@ services:
       - mag-server
     ports:
       - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_GW_PORT:-8000}:8000"
+      # :9090 = gRPC(供 Java 平台调用;保留既有映射变量名)
       - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_GW_METRICS_PORT:-9090}:9090"
+      # :9100 = promhttp /metrics 标准抓取口
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_GW_PROM_PORT:-9100}:9100"
     networks:
       - mag-net
 

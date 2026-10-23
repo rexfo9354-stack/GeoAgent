@@ -19,6 +19,7 @@ import (
 	"device-gateway/internal/service/forward"
 	"device-gateway/internal/service/grpcserver"
 	"device-gateway/internal/service/kafka"
+	"device-gateway/internal/service/metrics"
 	"device-gateway/internal/service/mqtt"
 	"device-gateway/internal/service/registry"
 )
@@ -53,6 +54,9 @@ var (
 			}
 			if err = grpcserver.Start(ctx); err != nil {
 				g.Log().Errorf(ctx, "grpc start error: %+v", err)
+			}
+			if err = metrics.Start(ctx); err != nil {
+				g.Log().Errorf(ctx, "promhttp start error: %+v", err)
 			}
 
 			// HTTP 服务（含 WebSocket 遥测推送）

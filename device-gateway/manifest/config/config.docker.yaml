@@ -38,6 +38,9 @@ grpc:
   serviceName: "device-gateway"
   discovery: ""
 
+metrics:
+  address: ":9100"
+
 logger:
   level: "all"
   stdout: true

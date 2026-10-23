@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"device-gateway/internal/consts"
+	svcmetrics "device-gateway/internal/service/metrics"
 	"device-gateway/internal/service/mqtt"
 	v1 "device-gateway/manifest/protobuf/v1"
 )
@@ -54,8 +55,10 @@ func Start(ctx context.Context) error {
 	go func() {
 		g.Log().Infof(ctx, "grpc server listening on %s", addr)
 		serving.Store(true)
+		svcmetrics.SetGRPCServing(true)
 		if err := s.Serve(lis); err != nil {
 			serving.Store(false)
+			svcmetrics.SetGRPCServing(false)
 			g.Log().Errorf(ctx, "grpc serve error: %+v", err)
 		}
 	}()

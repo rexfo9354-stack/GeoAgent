@@ -19,7 +19,7 @@
                                                     │ 遥测(强密钥 gatewayKey + 白名单 IP + 背压)
                      ┌──────────────────────────────▼──────────────────────────────────────────┐
    Windows/Docker    │  device-gateway (Go 1.25 + GoFrame v2.10 + paho.mqtt)                    │
-   单机交付态         │  8000 WS/API、9090 状态口(非标 metrics,留 P3)                            │
+   单机交付态         │  8000 WS/API、9090 gRPC、9100 promhttp /metrics                        │
                      │  进程内有界队列(背压/丢弃节流) → 批量遥测转发 mag-server                     │
                      └──────────────┬───────────────────────────────────────────────────────────┘
                                     │ HTTP+/admin-api 代理
@@ -75,7 +75,7 @@
 | geoserver | kartoza/geoserver:2.25.0 | 8081 | 空间服务发布,geoserver_data bind |
 | mag-server | mag-stack/mag-server(local/tag) | 8083 | Spring Boot 3.3.5 主服务 |
 | mag-front | mag-stack/mag-front(nginx:1.27-alpine+dist) | 8092 | 静态面+反代,**反射为镜像(版次固化)** |
-| device-gateway | mag-stack/device-gateway:local(Go) | 8000/9090 | 设备接入网关 |
+| device-gateway | mag-stack/device-gateway:local(Go) | 8000/9090/9100 | 设备接入网关(9100=Prom metrics) |
 | mag-prometheus *(profile)* | prom/prometheus:v2.53.0 | 9091 | 抓 /actuator/prometheus,15s/15d |
 | mag-grafana *(profile)* | grafana/grafana:11.1.0 | 3000 | uid=prometheus 数据源+8 面板 |
 
@@ -129,9 +129,9 @@ nginx 反代要点(生产容错):上游一律 **变量转发 + docker resolver 1
 ## 5. device-gateway(Go 接入网关)
 
 - Go 1.25 + GoFrame v2.10 + paho.mqtt
-- 职责:MQTT 订阅→鉴权(platform.gatewayKey 强密钥)+ IP 白名单(MAG_STREAM_INGEST_ALLOWED_IPS)→ 有界队列→批量转发 mag-server;8000 WS/console、9090 状态口
+- 职责:MQTT 订阅→鉴权(platform.gatewayKey 强密钥)+ IP 白名单(MAG_STREAM_INGEST_ALLOWED_IPS)→ 有界队列→批量转发 mag-server;8000 WS/console、9090 gRPC(供 Java 平台)、9100 promhttp /metrics
 - 韧性:队满快速丢弃 + 10s 节流告警 + dropped 指标暴露;P2b 重试/断点由 mag-server 承接
-- 遗留:9090 /metrics 非标准(promhttp 接入列 P3)
+- 可观测(2026-10-23)::9100 promhttp 标准口(client_golang);`gw_*` 指标=MQTT 收包(按类型)/连接态、gRPC 服务位、平台 ingest 转发 sent/failed、最新值缓存写入、在线设备、WS 订阅者(+Go runtime 过程族);mag-prometheus 抓取 up 且查询命中,Grafana「device-gateway 运行总览」6 块面板自动装配
 
 ---
 
@@ -196,4 +196,4 @@ nginx 反代要点(生产容错):上游一律 **变量转发 + docker resolver 1
 2. TLS 仅留口令,未上 HTTPS 终结;secrets 未上 Vault
 3. 遥测队满丢弃策略(有告警),低 SLA 设备可接受,正式产线需书面接受或改 MQ 缓冲
 4. schema 演进已归 Flyway(V1 基线 2026-10-23);`sql/` 累积链仅作旧 Env 回放存档,V2 起走迁移脚本
-5. device-gateway 9090 非标 /metrics(P3);三维页 Cesium 外挂(P3)
+5. 三维页 Cesium 外挂(P3)

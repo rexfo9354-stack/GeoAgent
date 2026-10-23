@@ -16,6 +16,7 @@ import (
 
 	"device-gateway/internal/consts"
 	"device-gateway/internal/model"
+	svcmetrics "device-gateway/internal/service/metrics"
 	"device-gateway/internal/service/cache"
 	"device-gateway/internal/service/forward"
 	"device-gateway/internal/service/normalize"
@@ -127,10 +128,12 @@ func (s *Service) onConnect(client mqtt.Client) {
 		return
 	}
 	g.Log().Infof(ctx, "mqtt connected, subscribed %d topics", len(topics))
+	svcmetrics.SetMQTTConnected(true)
 }
 
 func (s *Service) onLost(client mqtt.Client, err error) {
 	g.Log().Warningf(gctx.GetInitCtx(), "mqtt connection lost: %+v", err)
+	svcmetrics.SetMQTTConnected(false)
 }
 
 // onMessage 解析上行消息并分发
@@ -143,6 +146,7 @@ func (s *Service) onMessage(client mqtt.Client, msg mqtt.Message) {
 	}
 	deviceID := parts[2]
 	msgType := strings.Join(parts[3:], "/")
+	svcmetrics.IncMQTTReceived(msgType)
 
 	switch msgType {
 	case consts.MQTTTopicHeartbeat:

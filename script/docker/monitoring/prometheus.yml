@@ -12,9 +12,8 @@ scrape_configs:
     static_configs:
       - targets: ["mag-server:8083"]
 
-  # device-gateway 的 :9090 当前非标准 /metrics HTTP（裸连被重置，2026-10-22 实测）。
-  # Go 侧指标接入为 P3 项：待 mag-stream 拆进程/网关补 promhttp handler 后恢复抓取。
-  # - job_name: device-gateway
-  #   metrics_path: /metrics
-  #   static_configs:
-  #     - targets: ["device-gateway:9090"]
+  # device-gateway :9100 = promhttp /metrics（client_golang 标准口，2026-10-23 接通）。
+  # 注：:9090 是 gRPC（供 Java 平台），与 :9100 指标分口。
+  - job_name: device-gateway
+    static_configs:
+      - targets: ["device-gateway:9100"]
