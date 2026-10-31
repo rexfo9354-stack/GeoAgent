@@ -73,6 +73,19 @@ docker:
     - mag-server
     - mag-front
 
+# CI/CD 流水线监控（读取 deploy_history.jsonl + 可选 Gitea Actions 拉取）
+cicd:
+  # deploy_mag_stack.ps1 产出的部署账本（相对路径会自动向上搜索 repo root）
+  history: "script/docker/deploy_history.jsonl"
+  # 可选：Gitea API（留空 / token 不填时跳过 Actions 拉取，页面仍展示部署历史）
+  gitea:
+    baseUrl: "http://127.0.0.1:3300"
+    # token 不入库。真实值放在 script/docker/.env 的 MAG_GITEA_TOKEN（该文件已 gitignore），
+    # start_all.ps1 启动面板时自动注入到进程环境；手工启动请先设置同名环境变量。
+    token: ""
+    owner: "mag"
+    repo: "mag-stack"
+
 # 面板服务清单。端口是容器内监听端口。group=app 进微服务页，group=infra 进基础设施页。
 services:
   - { name: mag-front, title: 入口, container: mag-front, port: 80, role: 浏览器入口, group: app }

@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mag-Stack · CI/CD 监控面板</title>
+<style>
+:root {
+  --bg: #f4f6fb;
+  --bg2: rgba(255,255,255,0.72);
+  --ink: #1d2433;
+  --muted: #6b778c;
+  --rule: rgba(29,36,51,0.08);
+  --accent: #3a6bff;
+  --accent2: #00c9a7;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --fail: #ef4444;
+  --radius: 12px;
+  --shadow: 0 2px 12px rgba(29,36,51,0.06);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.55; }
+a { color: var(--accent); text-decoration: none; }
+
+/* 背景氛围 */
+body::before {
+  content: "";
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 50% at 15% 0%, rgba(58,107,255,0.09), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 90% 10%, rgba(0,201,167,0.07), transparent 60%),
+    radial-gradient(ellipse 70% 50% at 50% 100%, rgba(58,107,255,0.05), transparent 70%);
+}
+
+.container { max-width: 1400px; margin: 0 auto; padding: 32px 28px 48px; }
+
+/* ============ Header ============ */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 0 20px; border-bottom: 1px solid var(--rule); margin-bottom: 24px;
+}
+.topbar .brand { display: flex; align-items: center; gap: 12px; }
+.topbar .logo {
+  width: 36px; height: 36px; border-radius: 9px;
+  background: linear-gradient(135deg, var(--accent), #6a8fff);
+  display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 15px;
+  box-shadow: 0 4px 12px rgba(58,107,255,0.3);
+}
+.topbar h1 { font-size: 20px; margin: 0; font-weight: 700; }
+.topbar .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.topbar .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.badge {
+  padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  background: rgba(58,107,255,0.1); color: var(--accent);
+}
+.badge.ok { background: rgba(34,197,94,0.12); color: var(--ok); }
+.badge.warn { background: rgba(245,158,11,0.12); color: var(--warn); }
+.badge.fail { background: rgba(239,68,68,0.12); color: var(--fail); }
+.btn {
+  padding: 6px 14px; border-radius: 8px; font-size: 13px; border: 1px solid var(--rule);
+  background: var(--bg2); backdrop-filter: blur(10px); cursor: pointer; color: var(--ink);
+  transition: all .15s;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ============ KPI Cards ============ */
+.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+.card {
+  background: var(--bg2); backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.6);
+  border-radius: var(--radius); padding: 20px 22px;
+  box-shadow: var(--shadow);
+}
+.card.kpi .label { font-size: 12px; color: var(--muted); letter-spacing: 0.02em; }
+.card.kpi .value { font-size: 34px; font-weight: 700; margin-top: 6px; letter-spacing: -0.01em; }
+.card.kpi .delta { font-size: 12px; margin-top: 4px; display: flex; align-items: center; gap: 4px; }
+.card.kpi .delta.up { color: var(--ok); }
+.card.kpi .delta.down { color: var(--fail); }
+.card.kpi .delta.flat { color: var(--muted); }
+.card.kpi .spark { margin-top: 10px; height: 28px; }
+
+/* ============ Main Grid ============ */
+.main-grid { display: grid; grid-template-columns: 1fr 360px; gap: 20px; margin-bottom: 24px; }
+.section-title { display: flex; align-items: center; justify-content: space-between; margin: 0 0 14px; }
+.section-title h2 { font-size: 15px; font-weight: 700; margin: 0; letter-spacing: 0.01em; }
+.section-title .hint { font-size: 12px; color: var(--muted); }
+
+/* ============ Architecture Diagram ============ */
+.arch-card { margin-bottom: 24px; }
+.mermaid-wrapper {
+  background: linear-gradient(180deg, rgba(58,107,255,0.02), rgba(0,201,167,0.02));
+  border-radius: 10px; padding: 16px 12px; overflow-x: auto;
+}
+.mermaid-wrapper svg { max-width: 100%; height: auto; }
+
+/* ============ Pipeline Detail ============ */
+.pipeline-list { display: flex; flex-direction: column; gap: 12px; }
+.pipeline { border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; background: rgba(255,255,255,0.45); }
+.pipeline.superseded { opacity: 0.62; }
+.pipeline.superseded .job .step-bar { filter: grayscale(0.75); }
+.badge.superseded { background: rgba(139,147,168,0.15); color: var(--muted); }
+.filter-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.filter-bar label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+.filter-bar input { accent-color: var(--accent); cursor: pointer; }
+.pipeline-head {
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 10px;
+}
+.pipeline-head .meta { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; flex-wrap: wrap; }
+.pipeline-head .title { font-weight: 600; }
+.pipeline-head .sha { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); }
+.pipeline-head .branch { font-size: 12px; color: var(--accent); background: rgba(58,107,255,0.1); padding: 2px 8px; border-radius: 4px; }
+.pipeline-head .time { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.commit-title {
+  font-size: 12px; color: var(--muted); margin: -4px 0 10px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.jobs-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.job { border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; background: rgba(255,255,255,0.5); }
+.job-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.job-name { font-size: 13px; font-weight: 600; }
+.job-time { font-size: 11px; color: var(--muted); }
+.job.steps { display: flex; flex-direction: column; gap: 5px; }
+.step-bar {
+  display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px;
+  font-size: 12px; font-family: "SF Mono", Menlo, Consolas, monospace;
+}
+.step-bar .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.step-bar.ok { background: rgba(34,197,94,0.08); color: #166534; }
+.step-bar.ok .dot { background: var(--ok); }
+.step-bar.running { background: rgba(58,107,255,0.08); color: #1e40af; }
+.step-bar.running .dot { background: var(--accent); animation: pulse 1.4s infinite; }
+.step-bar.fail { background: rgba(239,68,68,0.08); color: #991b1b; }
+.step-bar.fail .dot { background: var(--fail); }
+.step-bar.skipped { background: rgba(107,119,140,0.08); color: var(--muted); }
+.step-bar.skipped .dot { background: var(--muted); opacity: 0.5; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+.empty-state { padding: 32px 16px; text-align: center; color: var(--muted); font-size: 13px; border: 1px dashed var(--rule); border-radius: 10px; }
+
+/* ============ Runner Matrix ============ */
+.runner-card { border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; }
+.runner-card .runner-left { display: flex; align-items: center; gap: 12px; }
+.runner-icon {
+  width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 18px;
+  background: rgba(58,107,255,0.1); color: var(--accent);
+}
+.runner-icon.deploy { background: rgba(0,201,167,0.12); color: var(--accent2); }
+.runner-icon.frontend { background: rgba(245,158,11,0.12); color: var(--warn); }
+.runner-meta .name { font-weight: 600; font-size: 13px; }
+.runner-meta .tag { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.runner-right { text-align: right; }
+.runner-right .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.runner-right .status-dot.green { background: var(--ok); box-shadow: 0 0 6px rgba(34,197,94,0.5); }
+.runner-right .status-dot.red { background: var(--fail); }
+.runner-right .status-dot.gray { background: var(--muted); }
+.runner-right .status-text { font-size: 12px; font-weight: 500; }
+.runner-right .load { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+/* ============ Sidebar ============ */
+.sidebar .card + .card { margin-top: 16px; }
+.event-list { display: flex; flex-direction: column; gap: 10px; }
+.event { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--rule); }
+.event:last-child { border-bottom: none; }
+.event .ev-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 6px; flex-shrink: 0; }
+.event .ev-dot.green { background: var(--ok); }
+.event .ev-dot.red { background: var(--fail); }
+.event .ev-dot.orange { background: var(--warn); }
+.event .ev-dot.gray { background: var(--muted); opacity: 0.6; }
+.event .ev-body { flex: 1; min-width: 0; }
+.event .ev-text { font-size: 13px; }
+.event .ev-time { font-size: 11px; color: var(--muted); margin-top: 2px; font-family: "SF Mono", Menlo, Consolas, monospace; }
+
+/* ============ Charts Row ============ */
+.chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+.chart-figure { margin: 0; }
+.chart-figure figcaption { font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+.chart-figure figcaption .legend { font-size: 11px; color: var(--muted); font-weight: 400; }
+.chart-container { width: 100%; min-height: 280px; }
+
+/* ============ Deploy History ============ */
+.deploy-row { margin-bottom: 24px; }
+
+/* ============ Responsive ============ */
+@media (max-width: 1100px) {
+  .kpi-row { grid-template-columns: repeat(2, 1fr); }
+  .main-grid { grid-template-columns: 1fr; }
+  .jobs-grid { grid-template-columns: 1fr; }
+  .chart-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .kpi-row { grid-template-columns: 1fr; }
+  .container { padding: 20px 16px 32px; }
+}
+
+/* ============ Footer ============ */
+footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<!-- ============== TOPBAR ============== -->
+<div class="topbar">
+  <div class="brand">
+    <div class="logo">M</div>
+    <div>
+      <h1>Mag-Stack · CI/CD 监控面板</h1>
+      <div class="sub">地磁平台 · 自建 Gitea Actions · 单机部署栈</div>
+    </div>
+  </div>
+  <div class="actions">
+    <span class="badge" id="badge-runner">● Runner 状态加载中</span>
+    <span class="badge" id="badge-gitea">Gitea · 连接中</span>
+    <button class="btn" onclick="gotoPanel()">◧ 运维驾驶舱</button>
+    <button class="btn" onclick="refreshNow()">↻ 刷新</button>
+  </div>
+</div>
+
+<!-- ============== KPI ROW ============== -->
+<div class="kpi-row">
+  <div class="card kpi">
+    <div class="label">流水线成功率（24h job）</div>
+    <div class="value" id="kpi-success">—</div>
+    <div class="delta flat" id="kpi-success-delta">统计中…</div>
+    <div class="spark" id="spark-success"></div>
+  </div>
+  <div class="card kpi">
+    <div class="label">24h 流水线总数</div>
+    <div class="value" id="kpi-total">—</div>
+    <div class="delta flat" id="kpi-total-delta">统计中…</div>
+    <div class="spark" id="spark-total"></div>
+  </div>
+  <div class="card kpi">
+    <div class="label">平均流水线耗时</div>
+    <div class="value" id="kpi-time">—</div>
+    <div class="delta flat" id="kpi-time-delta">统计中…</div>
+    <div class="spark" id="spark-time"></div>
+  </div>
+  <div class="card kpi">
+    <div class="label">当前运行版本</div>
+    <div class="value" style="font-size:22px" id="kpi-version">—</div>
+    <div class="delta flat" id="kpi-version-meta">读取部署账本…</div>
+    <div class="spark" id="spark-deploy"></div>
+  </div>
+</div>
+
+<!-- ============== ARCHITECTURE ============== -->
+<div class="card arch-card">
+  <div class="section-title">
+    <h2>CI/CD 全链路架构</h2>
+    <span class="hint">Gitea Actions + 双 Runner（容器 / 宿主）+ 镜像 Registry + 自动健康闸门</span>
+  </div>
+  <div class="mermaid-wrapper">
+<pre class="mermaid">
+flowchart LR
+    %% ===== REPO =====
+    subgraph Repo["📦 mag-stack (127.0.0.1:3300)"]
+        direction LR
+        A[Gitea 仓库<br>actions/checkout]
+        A --- A1{{"触发条件<br>PR / push main / push v* tag"}}
+    end
+
+    %% ===== RUNNERS =====
+    subgraph Runners["🏃 Runner 集群"]
+        direction TB
+        subgraph CR["容器 Runner · mag-gitea-runner"]
+            J1[runs-on: java<br>maven:3.9-jdk21]
+            J2[runs-on: ubuntu-latest<br>node:20-bookworm]
+        end
+        subgraph HR["宿主 Runner · Windows 服务"]
+            J3[runs-on: deploy<br>PowerShell + docker CLI]
+        end
+    end
+
+    %% ===== STAGES =====
+    subgraph CI["🛠 CI 闸门 (main / PR)"]
+        direction LR
+        B1[backend job<br>mvn test + inventory + golden drift]
+        B2[frontend job<br>npm ci + vue-tsc + vitest + build]
+    end
+
+    subgraph CD["🚀 CD 流水线 (main / v* tag)"]
+        direction TB
+        D1[needs: backend, frontend ✓]
+        D2[deploy job<br>resolve version + build + push]
+        D3[registry push<br>127.0.0.1:5000/mag-stack]
+        D4[docker compose up -d<br>mag-server]
+        D5{"健康闸门<br>/actuator/health = UP"}
+        D6[✅ 成功<br>写 deploy_history.jsonl]
+        D7[❌ 失败<br>自动回滚上一稳定版]
+    end
+
+    %% ===== INFRA =====
+    subgraph Infra["🏗 基础设施"]
+        Reg["Registry UI<br>127.0.0.1:5001"]
+        DB["SQLite (Gitea)<br>+ Docker volumes"]
+        Monitor["Prometheus 9091<br>Grafana 3000"]
+    end
+
+    %% ===== EDGES =====
+    A1 -- "触发" --> Runners
+    J1 --> B1
+    J2 --> B2
+    B1 -- "全绿" --> J3
+    B2 -- "全绿" --> J3
+    J3 --> CD
+    D1 --> D2 --> D3 --> D4 --> D5
+    D5 -- "UP" --> D6
+    D5 -- "DOWN × N" --> D7
+    D3 --> Reg
+    J1 & J2 & J3 --> DB
+    Monitor -.-> D4
+</pre>
+  </div>
+</div>
+
+<!-- ============== MAIN GRID ============== -->
+<div class="main-grid">
+
+  <!-- LEFT: Pipeline Details -->
+  <div class="left-col">
+    <div class="section-title">
+      <h2>活跃流水线</h2>
+      <span class="hint" id="pipeline-hint">加载中…</span>
+    </div>
+    <div class="filter-bar">
+      <label><input type="checkbox" id="f-hide-superseded" checked onchange="rerenderPipelines()">隐藏已被后续成功 run 覆盖的历史失败</label>
+      <label><input type="checkbox" id="f-main-only" onchange="rerenderPipelines()">只看 main 分支</label>
+      <span id="filter-note"></span>
+    </div>
+
+    <div class="pipeline-list" id="pipeline-list">
+      <div class="empty-state">正在拉取 Gitea Actions 数据…</div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Sidebar -->
+  <div class="sidebar">
+    <!-- Runner Health -->
+    <div class="card">
+      <div class="section-title">
+        <h2>Runner 健康</h2>
+        <span class="hint" id="runner-hint">加载中…</span>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px;" id="runner-list">
+        <div class="empty-state">正在拉取 Runner 状态…</div>
+      </div>
+    </div>
+
+    <!-- Event Stream -->
+    <div class="card">
+      <div class="section-title">
+        <h2>最近事件</h2>
+        <span class="hint" id="event-hint">部署账本 + Actions</span>
+      </div>
+      <div class="event-list" id="event-list">
+        <div class="empty-state">正在聚合事件流…</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============== CHARTS ROW ============== -->
+<div class="chart-row">
+  <figure class="chart-figure card">
+    <figcaption>
+      流水线成功率趋势（最近 7 天）
+      <span class="legend">日聚合 · CI=Actions job · CD=部署账本</span>
+    </figcaption>
+    <div class="chart-container" id="chart-success-trend"></div>
+  </figure>
+
+  <figure class="chart-figure card">
+    <figcaption>
+      Job 平均耗时分布
+      <span class="legend">秒 · 日聚合 · Gitea Actions</span>
+    </figcaption>
+    <div class="chart-container" id="chart-job-duration"></div>
+  </figure>
+</div>
+
+<!-- ============== DEPLOY HISTORY ============== -->
+<div class="deploy-row">
+  <figure class="chart-figure card">
+    <figcaption>
+      部署历史 · 版本流转
+      <span class="legend">deploy_history.jsonl · 自动回滚 + Registry 标记</span>
+    </figcaption>
+    <div class="chart-container" id="chart-deploy-history" style="min-height: 360px;"></div>
+  </figure>
+</div>
+
+<!-- ============== FOOTER ============== -->
+<footer>
+  mag-stack CI/CD monitor · 数据源：Gitea Actions API + deploy_history.jsonl · 自动刷新 15s · 上次刷新 <span id="last-refresh">—</span>
+</footer>
+
+</div>
+
+<!-- ============ SCRIPTS ============ -->
+<script src="/static/mermaid.min.js"></script>
+<script src="/static/echarts.min.js"></script>
+<script>
+mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose', flowchart: { htmlLabels: true, curve: 'basis' } });
+
+/* ================= CI/CD 数据驱动面板 =================
+   单一数据源：GET /api/cicd/overview
+   - actions.runs  : Gitea Actions 任务级记录（按 run_number 聚合成流水线）
+   - history       : deploy_history.jsonl 部署账本
+   - runners.list  : repo 级 Runner 状态
+   全部渲染函数 fail-soft：单块数据缺失仅影响对应区块。 */
+(function () {
+  'use strict';
+
+  var REFRESH_MS = 15000;
+  var chartInstances = {};
+
+  /* ---------- 小工具 ---------- */
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function parseTime(s) { var t = s ? new Date(s).getTime() : NaN; return isNaN(t) ? null : t; }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmtClock(ts) { var d = new Date(ts); return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function fmtDur(sec) {
+    if (sec == null || !isFinite(sec) || sec < 0) return '—';
+    sec = Math.round(sec);
+    if (sec < 60) return sec + 's';
+    return Math.floor(sec / 60) + 'm ' + pad(sec % 60) + 's';
+  }
+  function dayKey(ts) { var d = new Date(ts); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function shortSha(sha) { return sha ? String(sha).slice(0, 7) : ''; }
+
+  /* ---------- 状态颜色映射 ---------- */
+  var STATUS_META = {
+    success:    { cls: 'ok',      label: '✓ 成功',   text: '成功' },
+    failure:    { cls: 'fail',    label: '✕ 失败',   text: '失败' },
+    cancelled:  { cls: 'fail',    label: '⊘ 取消',   text: '取消' },
+    in_progress:{ cls: 'running', label: '● 运行中', text: '运行中' },
+    queued:     { cls: 'running', label: '● 排队中', text: '排队中' },
+    waiting:    { cls: 'running', label: '● 排队中', text: '排队中' },
+    skipped:    { cls: 'skipped', label: '－ 跳过',  text: '跳过' }
+  };
+  function statusMeta(st) { return STATUS_META[st] || { cls: 'skipped', label: '· ' + (st || '未知'), text: st || '未知' }; }
+  function isActive(st) { return st === 'in_progress' || st === 'queued' || st === 'waiting'; }
+  function isBad(st) { return st === 'failure' || st === 'cancelled'; }
+  function isCounted(st) { return st === 'success' || isBad(st); }
+
+  /* ---------- 数据聚合 ---------- */
+  // 按 run_number 聚合 job 级记录 → 流水线列表
+  function groupPipelines(runs) {
+    var byRun = {};
+    (runs || []).forEach(function (j) {
+      var key = j.run_number != null ? j.run_number : ('id-' + j.id);
+      if (!byRun[key]) byRun[key] = { runNumber: key, jobs: [], url: j.url, branch: j.head_branch, sha: j.head_sha, title: j.display_title, event: j.event };
+      byRun[key].jobs.push(j);
+    });
+    var list = Object.keys(byRun).map(function (k) {
+      var p = byRun[k];
+      // 流水线开始/结束时间与耗时（跨 job 取 min start / max end）
+      var st = null, en = null;
+      p.jobs.forEach(function (j) {
+        var s = parseTime(j.run_started_at || j.created_at);
+        var e = parseTime(j.updated_at);
+        if (s != null && (st == null || s < st)) st = s;
+        if (e != null && (en == null || e > en)) en = e;
+      });
+      p.startTs = st; p.endTs = en;
+      p.duration = (st != null && en != null) ? Math.max(0, (en - st) / 1000) : null;
+      p.startTime = st;
+      // 整体状态：有活跃 job → running；否则有失败 → failed；全成功 → success
+      if (p.jobs.some(function (j) { return isActive(j.status); })) p.status = 'in_progress';
+      else if (p.jobs.some(function (j) { return isBad(j.status); })) p.status = 'failure';
+      else if (p.jobs.every(function (j) { return j.status === 'skipped'; })) p.status = 'skipped';
+      else p.status = 'success';
+      // 排序键：活跃优先，其次按开始时间倒序
+      p.sortTs = st || 0;
+      return p;
+    });
+    // 「已被覆盖」判定：同分支存在 run_number 更大且成功的流水线 → 这次失败属修复前的历史，
+    // 面板默认折叠，避免已修好的红灯一直挂在最上面。
+    var maxOkByBranch = {};
+    list.forEach(function (p) {
+      if (p.status !== 'success') return;
+      var n = Number(p.runNumber);
+      if (!isFinite(n)) return;
+      var key = p.branch || '';
+      if (!maxOkByBranch[key] || n > maxOkByBranch[key]) maxOkByBranch[key] = n;
+    });
+    list.forEach(function (p) {
+      var n = Number(p.runNumber);
+      var newer = maxOkByBranch[p.branch || ''];
+      if (isBad(p.status) && isFinite(n) && newer && newer > n) p.supersededBy = newer;
+    });
+    list.sort(function (a, b) {
+      var actA = a.status === 'in_progress' ? 1 : 0, actB = b.status === 'in_progress' ? 1 : 0;
+      if (actA !== actB) return actB - actA;
+      var supA = a.supersededBy ? 1 : 0, supB = b.supersededBy ? 1 : 0;
+      if (supA !== supB) return supA - supB;
+      return b.sortTs - a.sortTs;
+    });
+    return list;
+  }
+
+  // 最近 N 天日期键数组（含今天）
+  function lastNDays(n) {
+    var days = [];
+    for (var i = n - 1; i >= 0; i--) {
+      var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
+      days.push({ key: dayKey(d.getTime()), label: pad(d.getMonth() + 1) + '-' + pad(d.getDate()), ts0: d.getTime(), ts1: d.getTime() + 86400000 });
+    }
+    return days;
+  }
+
+  /* ---------- 渲染：Topbar badges ---------- */
+  function renderBadges(d) {
+    var rb = $('badge-runner'), gb = $('badge-gitea');
+    var runners = (d.runners && d.runners.available) ? (d.runners.list || []) : null;
+    if (runners) {
+      var online = runners.filter(function (r) { return r.status === 'online'; }).length;
+      rb.className = 'badge ' + (online > 0 ? 'ok' : 'fail');
+      rb.textContent = '● Runner ' + online + '/' + runners.length + ' 在线';
+    } else {
+      rb.className = 'badge warn';
+      rb.textContent = '● Runner 状态不可用';
+    }
+    var g = d.config && d.config.gitea;
+    if (d.actions && d.actions.available) {
+      gb.className = 'badge ok';
+      gb.textContent = 'Gitea Actions · 已连接';
+    } else if (g && g.configured) {
+      gb.className = 'badge fail';
+      gb.textContent = 'Gitea API · ' + ((d.actions && d.actions.reason) || '不可用');
+    } else {
+      gb.className = 'badge warn';
+      gb.textContent = 'Gitea · 未配置（仅部署账本）';
+    }
+  }
+
+  /* ---------- 渲染：KPI ---------- */
+  function renderKpis(d) {
+    var runs = (d.actions && d.actions.available) ? (d.actions.runs || []) : [];
+    var history = d.history || [];
+    var now = Date.now(), h24 = now - 86400000;
+    var days = lastNDays(7);
+
+    // 按天聚合 job 统计
+    var dayStat = {};
+    days.forEach(function (day) { dayStat[day.key] = { ok: 0, bad: 0, runs: {}, durs: [] }; });
+    runs.forEach(function (j) {
+      var s = parseTime(j.run_started_at || j.created_at);
+      if (s == null) return;
+      var day = dayStat[dayKey(s)];
+      if (!day) return;
+      if (isCounted(j.status)) { if (j.status === 'success') day.ok++; else day.bad++; }
+      if (isCounted(j.status) || isActive(j.status)) {
+        var e = parseTime(j.updated_at);
+        if (e != null && e > s) day.durs.push((e - s) / 1000);
+      }
+      day.runs[j.run_number] = true;
+    });
+
+    // KPI1: 24h 成功率
+    var ok24 = 0, bad24 = 0;
+    runs.forEach(function (j) {
+      var s = parseTime(j.run_started_at || j.created_at);
+      if (s != null && s >= h24 && isCounted(j.status)) { if (j.status === 'success') ok24++; else bad24++; }
+    });
+    var rate24 = (ok24 + bad24) > 0 ? (ok24 * 100 / (ok24 + bad24)) : null;
+    var today = dayStat[days[days.length - 1].key];
+    var todayRate = (today.ok + today.bad) > 0 ? (today.ok * 100 / (today.ok + today.bad)) : null;
+    $('kpi-success').textContent = rate24 == null ? '—' : rate24.toFixed(1) + '%';
+    var sd = $('kpi-success-delta');
+    if (rate24 == null) { sd.className = 'delta flat'; sd.textContent = '暂无 24h 内完成任务'; }
+    else {
+      sd.className = 'delta ' + (rate24 >= 80 ? 'up' : 'fail');
+      sd.textContent = (rate24 >= 80 ? '✓ ' : '✕ ') + '成功 ' + ok24 + ' · 失败 ' + bad24 + (todayRate == null ? '' : ' · 今日 ' + todayRate.toFixed(0) + '%');
+    }
+
+    // KPI2: 24h 流水线总数（按 run_number 去重）
+    var runNums = {};
+    var total24 = 0;
+    runs.forEach(function (j) {
+      var s = parseTime(j.run_started_at || j.created_at);
+      if (s != null && s >= h24 && j.run_number != null && !runNums[j.run_number]) { runNums[j.run_number] = true; total24++; }
+    });
+    $('kpi-total').textContent = total24;
+    var td = $('kpi-total-delta');
+    td.className = 'delta flat';
+    td.textContent = '近 7 日 ' + Object.keys(runNums).length + ' 个 run_number';
+
+    // KPI3: 平均流水线耗时（24h 内完成的 run）
+    var pipelines = groupPipelines(runs).filter(function (p) { return p.duration != null && p.endTs != null && p.endTs >= h24; });
+    var avg = pipelines.length ? pipelines.reduce(function (a, p) { return a + p.duration; }, 0) / pipelines.length : null;
+    $('kpi-time').textContent = avg == null ? '—' : fmtDur(avg);
+    var md = $('kpi-time-delta');
+    md.className = 'delta flat';
+    md.textContent = pipelines.length ? '基于 ' + pipelines.length + ' 条完成流水线' : '暂无完成流水线';
+
+    // KPI4: 当前版本（最近一次 ok 部署）
+    var lastOk = null;
+    for (var i = history.length - 1; i >= 0; i--) {
+      if (history[i].status === 'ok') { lastOk = history[i]; break; }
+    }
+    $('kpi-version').textContent = lastOk ? lastOk.version : '—';
+    var vd = $('kpi-version-meta');
+    if (lastOk) {
+      var t = parseTime(lastOk.time);
+      vd.textContent = (lastOk.target || 'local') + ' · ' + (t ? fmtClock(t) : (lastOk.note || ''));
+    } else if (history.length) {
+      vd.textContent = '账本存在，但无成功部署记录';
+    } else {
+      vd.textContent = '部署账本为空';
+    }
+
+    // sparklines（近 7 天）
+    var rateSeries = days.map(function (day) {
+      var st = dayStat[day.key];
+      return (st.ok + st.bad) > 0 ? +(st.ok * 100 / (st.ok + st.bad)).toFixed(1) : null;
+    });
+    var totalSeries = days.map(function (day) { return Object.keys(dayStat[day.key].runs).length; });
+    var timeSeries = days.map(function (day) {
+      var st = dayStat[day.key];
+      return st.durs.length ? +(st.durs.reduce(function (a, b) { return a + b; }, 0) / st.durs.length).toFixed(0) : null;
+    });
+    var verSeries = history.map(function (h, i) { return i + 1; });
+    makeSpark('spark-success', rateSeries.map(function (v) { return v == null ? 0 : v; }), ok);
+    makeSpark('spark-total', totalSeries, accent);
+    makeSpark('spark-time', timeSeries.map(function (v) { return v == null ? 0 : v; }), accent2);
+    makeSpark('spark-deploy', verSeries.length ? verSeries : [0], warn);
+  }
+
+  /* ---------- 渲染：活跃流水线 ---------- */
+  function renderPipelines(d) {
+    var wrap = $('pipeline-list'), hint = $('pipeline-hint');
+    if (!d.actions || !d.actions.available) {
+      var reason = (d.actions && d.actions.reason === 'not_configured') ? 'Gitea API 未配置' : ((d.actions && d.actions.reason) || '不可用');
+      hint.textContent = 'Actions 数据源不可用（' + reason + '）';
+      wrap.innerHTML = '<div class="empty-state">Gitea Actions 拉取失败：' + esc(reason) + '<br>仍可通过下方部署历史账本观察 CD 结果。</div>';
+      return;
+    }
+    var runs = d.actions.runs || [];
+    var all = groupPipelines(runs);
+    var hideSup = $('f-hide-superseded'), mainOnly = $('f-main-only');
+    var hiddenSup = 0, hiddenBranch = 0;
+    var view = all.filter(function (p) {
+      if (mainOnly && mainOnly.checked && p.branch !== 'main') { hiddenBranch++; return false; }
+      if (hideSup && hideSup.checked && p.supersededBy) { hiddenSup++; return false; }
+      return true;
+    });
+    var pipelines = view.slice(0, 8);
+    var running = view.filter(function (p) { return p.status === 'in_progress'; }).length;
+    var g = d.config && d.config.gitea;
+    var runUrlBase = g && g.baseUrl && g.owner && g.repo ? (g.baseUrl.replace(/\/$/, '') + '/' + g.owner + '/' + g.repo + '/actions/runs/') : null;
+
+    var note = $('filter-note');
+    if (note) {
+      var parts = [];
+      if (hiddenSup) parts.push('已折叠 ' + hiddenSup + ' 条已被后续成功 run 覆盖的历史失败');
+      if (hiddenBranch) parts.push('隐藏 ' + hiddenBranch + ' 条非 main 分支');
+      note.textContent = parts.join(' · ');
+    }
+
+    hint.textContent = runs.length + ' 个 job · ' + running + ' 条流水线运行中 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + ' 刷新';
+
+    if (!pipelines.length) {
+      wrap.innerHTML = '<div class="empty-state">' + (all.length
+        ? '当前筛选条件下没有流水线（共 ' + all.length + ' 条，已折叠 ' + (hiddenSup + hiddenBranch) + ' 条）。取消上方勾选即可查看。'
+        : 'Gitea 仓库暂无 Actions 运行记录。推送代码或手动 dispatch 触发流水线。') + '</div>';
+      return;
+    }
+
+    wrap.innerHTML = pipelines.map(function (p) {
+      var meta = p.supersededBy
+        ? { cls: 'superseded', label: '✓ 已被 #' + esc(p.supersededBy) + ' 取代', text: '已被取代' }
+        : statusMeta(p.status);
+      var head = '<div class="pipeline' + (p.supersededBy ? ' superseded' : '') + '">'
+        + '<div class="pipeline-head"><div class="meta">'
+        + '<span class="badge ' + meta.cls + '">' + meta.label + '</span>'
+        + '<span class="title">mag-stack CI #' + esc(p.runNumber) + '</span>'
+        + '<span class="branch">' + esc(p.branch || '—') + '</span>'
+        + '<span class="sha">' + esc(shortSha(p.sha)) + '</span>'
+        + (runUrlBase && /^[0-9]+$/.test(String(p.runNumber)) ? '<a href="' + esc(runUrlBase + p.runNumber) + '" target="_blank" rel="noopener">↗ Gitea</a>' : '')
+        + '</div><div class="time">'
+        + (p.status === 'in_progress' ? '已运行 ' + fmtDur(p.duration) : fmtDur(p.duration) + (p.startTime ? ' · ' + fmtClock(p.startTime) : ''))
+        + '</div></div>';
+      if (p.title) head += '<div class="commit-title" title="' + esc(p.title) + '">' + esc(p.title) + '</div>';
+
+      var jobOrder = { backend: 0, frontend: 1, deploy: 2 };
+      var jobs = p.jobs.slice().sort(function (a, b) { return (jobOrder[a.name] || 9) - (jobOrder[b.name] || 9); });
+      head += '<div class="jobs-grid">' + jobs.map(function (j) {
+        var jm = statusMeta(j.status);
+        var s = parseTime(j.run_started_at || j.created_at);
+        var e = parseTime(j.updated_at);
+        var dur = (s != null && e != null && e > s) ? fmtDur((e - s) / 1000) : (isActive(j.status) ? '运行中' : jm.text);
+        return '<div class="job"><div class="job-head"><span class="job-name">' + esc(j.name) + '</span><span class="job-time">' + esc(dur) + '</span></div>'
+          + '<div class="steps">'
+          + '<div class="step-bar ' + jm.cls + '"><span class="dot"></span>' + esc(jm.text) + ' · ' + esc(j.event || 'push') + '</div>'
+          + '</div></div>';
+      }).join('') + '</div></div>';
+      return head;
+    }).join('');
+  }
+
+  /* ---------- 渲染：Runner 健康 ---------- */
+  function renderRunners(d) {
+    var wrap = $('runner-list'), hint = $('runner-hint');
+    if (!d.runners || !d.runners.available) {
+      var reason = (d.runners && d.runners.reason === 'not_configured') ? '未配置' : ((d.runners && d.runners.reason) || '不可用');
+      hint.textContent = '状态不可用';
+      wrap.innerHTML = '<div class="empty-state">Runner 状态拉取失败：' + esc(reason) + '</div>';
+      return;
+    }
+    var runners = d.runners.list || [];
+    var online = runners.filter(function (r) { return r.status === 'online'; }).length;
+    hint.textContent = online + '/' + runners.length + ' 在线';
+    if (!runners.length) {
+      wrap.innerHTML = '<div class="empty-state">该仓库未注册任何 Runner。</div>';
+      return;
+    }
+    wrap.innerHTML = runners.map(function (r) {
+      var labels = (r.labels || []).map(function (l) { return (typeof l === 'string' ? l : l.name); }).filter(Boolean);
+      var isDeploy = labels.indexOf('deploy') >= 0;
+      var isJava = labels.indexOf('java') >= 0 && !isDeploy;
+      var icon = isDeploy ? '🖥️' : (isJava ? '☕' : '🟢');
+      var iconCls = isDeploy ? ' class="runner-icon deploy"' : (isJava ? '' : ' class="runner-icon frontend"');
+      var on = r.status === 'online';
+      var busy = !!r.busy;
+      return '<div class="runner-card"><div class="runner-left">'
+        + '<div' + iconCls + '>' + icon + '</div>'
+        + '<div class="runner-meta"><div class="name">' + esc(r.name || ('runner-' + r.id)) + (r.ephemeral ? ' · 临时' : '') + '</div>'
+        + '<div class="tag">runs-on: ' + esc(labels.join(' · ') || '—') + '</div></div></div>'
+        + '<div class="runner-right"><div><span class="status-dot ' + (on ? 'green' : 'red') + '"></span>'
+        + '<span class="status-text">' + (on ? (busy ? '执行中' : '空闲') : '离线') + '</span></div>'
+        + '<div class="load">' + (on ? '状态 online' : '状态 offline') + '</div></div></div>';
+    }).join('');
+  }
+
+  /* ---------- 渲染：最近事件 ---------- */
+  function renderEvents(d) {
+    var wrap = $('event-list');
+    var events = [];
+    // 部署账本事件
+    (d.history || []).forEach(function (h) {
+      var t = parseTime(h.time);
+      if (t == null) return;
+      var isRollback = h.action === 'rollback' || /回滚/.test(h.note || '');
+      events.push({
+        ts: t,
+        dot: h.status === 'ok' ? (isRollback ? 'orange' : 'green') : 'red',
+        text: (h.action || 'deploy') + ' · ' + h.version + ' @ ' + (h.target || 'local') + (h.note ? ' · ' + h.note : '')
+      });
+    });
+    // Actions job 完成事件（近 24h）
+    if (d.actions && d.actions.available) {
+      (d.actions.runs || []).forEach(function (j) {
+        var e = parseTime(j.updated_at);
+        if (e == null || !isCounted(j.status)) return;
+        events.push({
+          ts: e,
+          dot: j.status === 'success' ? 'green' : 'red',
+          text: '#' + j.run_number + ' ' + j.name + ' ' + statusMeta(j.status).text + ' · ' + shortSha(j.head_sha) + ' (' + (j.head_branch || '') + ')'
+        });
+      });
+    }
+    events.sort(function (a, b) { return b.ts - a.ts; });
+    var top = events.slice(0, 12);
+    if (!top.length) {
+      wrap.innerHTML = '<div class="empty-state">暂无事件记录。</div>';
+      return;
+    }
+    wrap.innerHTML = top.map(function (ev) {
+      return '<div class="event"><div class="ev-dot ' + ev.dot + '"></div>'
+        + '<div class="ev-body"><div class="ev-text">' + esc(ev.text) + '</div>'
+        + '<div class="ev-time">' + fmtClock(ev.ts) + '</div></div></div>';
+    }).join('');
+  }
+
+  /* ---------- ECharts ---------- */
+  var style = getComputedStyle(document.documentElement);
+  var accent = style.getPropertyValue('--accent').trim();
+  var accent2 = style.getPropertyValue('--accent2').trim();
+  var ink = style.getPropertyValue('--ink').trim();
+  var muted = style.getPropertyValue('--muted').trim();
+  var rule = style.getPropertyValue('--rule').trim();
+  var ok = style.getPropertyValue('--ok').trim();
+  var warn = style.getPropertyValue('--warn').trim();
+  var fail = style.getPropertyValue('--fail').trim();
+
+  function makeSpark(id, data, color) {
+    var el = $(id);
+    if (!el) return;
+    var chart = chartInstances[id];
+    if (!chart) { chart = echarts.init(el, null, { renderer: 'svg' }); chartInstances[id] = chart; window.addEventListener('resize', function () { chart.resize(); }); }
+    chart.setOption({
+      grid: { top: 2, bottom: 2, left: 0, right: 0 },
+      xAxis: { type: 'category', show: false, data: data.map(function (_, i) { return i; }) },
+      yAxis: { type: 'value', show: false, min: 'dataMin', max: 'dataMax' },
+      tooltip: { show: false },
+      series: [{
+        type: 'line', data: data, smooth: true, showSymbol: false,
+        lineStyle: { color: color, width: 2 },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: color + '55' }, { offset: 1, color: color + '05' }
+        ]) }
+      }],
+      animation: false
+    });
+  }
+
+  function getChart(id) {
+    var el = $(id);
+    if (!el) return null;
+    if (!chartInstances[id]) {
+      chartInstances[id] = echarts.init(el, null, { renderer: 'svg' });
+      window.addEventListener('resize', function () { chartInstances[id].resize(); });
+    }
+    return chartInstances[id];
+  }
+
+  function renderCharts(d) {
+    var days = lastNDays(7);
+    var runs = (d.actions && d.actions.available) ? (d.actions.runs || []) : [];
+    var history = d.history || [];
+
+    /* 图1：成功率趋势（CI=Actions job 日聚合 / CD=部署账本日聚合） */
+    var ciRate = [], cdRate = [];
+    days.forEach(function (day) {
+      var cok = 0, cbad = 0, dok = 0, dbad = 0;
+      runs.forEach(function (j) {
+        var s = parseTime(j.run_started_at || j.created_at);
+        if (s == null || s < day.ts0 || s >= day.ts1 || !isCounted(j.status)) return;
+        if (j.status === 'success') cok++; else cbad++;
+      });
+      history.forEach(function (h) {
+        var t = parseTime(h.time);
+        if (t == null || t < day.ts0 || t >= day.ts1) return;
+        if (h.status === 'ok') dok++; else dbad++;
+      });
+      ciRate.push((cok + cbad) > 0 ? +(cok * 100 / (cok + cbad)).toFixed(1) : null);
+      cdRate.push((dok + dbad) > 0 ? +(dok * 100 / (dok + dbad)).toFixed(1) : null);
+    });
+    var c1 = getChart('chart-success-trend');
+    if (c1) c1.setOption({
+      tooltip: { trigger: 'axis', appendToBody: true },
+      legend: { data: ['CI 成功率 (Actions)', 'CD 成功率 (部署)'], right: 0, top: 0, textStyle: { color: muted, fontSize: 12 } },
+      grid: { top: 40, bottom: 30, left: 40, right: 20 },
+      xAxis: { type: 'category', boundaryGap: false, data: days.map(function (x) { return x.label; }), axisLine: { lineStyle: { color: rule } }, axisLabel: { color: muted } },
+      yAxis: { type: 'value', min: 0, max: 100, axisLine: { show: false }, splitLine: { lineStyle: { color: rule, type: 'dashed' } }, axisLabel: { color: muted, formatter: '{value}%' } },
+      color: [accent, accent2],
+      series: [
+        { name: 'CI 成功率 (Actions)', type: 'line', smooth: true, connectNulls: true, symbol: 'circle', symbolSize: 7, lineStyle: { width: 2.5 },
+          areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: accent + '44' }, { offset: 1, color: accent + '05' }]) }, data: ciRate },
+        { name: 'CD 成功率 (部署)', type: 'line', smooth: true, connectNulls: true, symbol: 'circle', symbolSize: 7, lineStyle: { width: 2.5 },
+          areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: accent2 + '44' }, { offset: 1, color: accent2 + '05' }]) }, data: cdRate }
+      ],
+      animation: false
+    }, true);
+
+    /* 图2：Job 平均耗时（日聚合堆叠柱） */
+    var jobNames = ['backend', 'frontend', 'deploy'];
+    var durData = {};
+    jobNames.forEach(function (n) { durData[n] = []; });
+    days.forEach(function (day) {
+      var sum = {}, cnt = {};
+      jobNames.forEach(function (n) { sum[n] = 0; cnt[n] = 0; });
+      runs.forEach(function (j) {
+        var s = parseTime(j.run_started_at || j.created_at);
+        var e = parseTime(j.updated_at);
+        if (s == null || e == null || e <= s || !isCounted(j.status)) return;
+        if (s < day.ts0 || s >= day.ts1) return;
+        if (sum[j.name] === undefined) { sum[j.name] = 0; cnt[j.name] = 0; jobNames.indexOf(j.name) < 0 && jobNames.push(j.name); durData[j.name] = durData[j.name] || []; }
+        sum[j.name] += (e - s) / 1000; cnt[j.name]++;
+      });
+      jobNames.forEach(function (n) { durData[n].push(cnt[n] ? +(sum[n] / cnt[n]).toFixed(0) : 0); });
+    });
+    var c2 = getChart('chart-job-duration');
+    if (c2) c2.setOption({
+      tooltip: { trigger: 'axis', appendToBody: true, axisPointer: { type: 'shadow' }, valueFormatter: function (v) { return v + ' s'; } },
+      legend: { data: jobNames, right: 0, top: 0, textStyle: { color: muted, fontSize: 12 } },
+      grid: { top: 40, bottom: 30, left: 50, right: 20 },
+      xAxis: { type: 'category', data: days.map(function (x) { return x.label; }), axisLine: { lineStyle: { color: rule } }, axisLabel: { color: muted } },
+      yAxis: { type: 'value', name: '秒', nameTextStyle: { color: muted }, axisLine: { show: false }, splitLine: { lineStyle: { color: rule, type: 'dashed' } }, axisLabel: { color: muted } },
+      color: [accent, warn + 'cc', accent2],
+      series: jobNames.map(function (n) { return { name: n, type: 'bar', stack: 't', data: durData[n] }; }),
+      animation: false
+    }, true);
+
+    /* 图3：部署历史时间线（账本倒序，最新在上） */
+    var hist = history.slice().reverse();
+    var c3 = getChart('chart-deploy-history');
+    if (c3) {
+      if (!hist.length) {
+        c3.clear();
+        c3.setOption({
+          title: { text: 'deploy_history.jsonl 为空或不可读', left: 'center', top: 'middle', textStyle: { color: muted, fontSize: 13, fontWeight: 'normal' } },
+          xAxis: { type: 'value', show: false }, yAxis: { type: 'category', show: false }
+        });
+      } else {
+        c3.setOption({
+          tooltip: {
+            trigger: 'axis', appendToBody: true, axisPointer: { type: 'shadow' },
+            formatter: function (params) {
+              var h = hist[params[0].dataIndex];
+              var t = parseTime(h.time);
+              var stLabel = h.status === 'ok' ? (h.action === 'rollback' ? '回滚成功' : '部署成功') : '部署失败';
+              return '<b>' + esc(h.version) + '</b><br/>'
+                + '时间: ' + (t ? new Date(t).toLocaleString('zh-CN', { hour12: false }) : esc(h.time)) + '<br/>'
+                + '状态: ' + stLabel + '<br/>'
+                + '目标: ' + esc(h.target || 'local') + '<br/>'
+                + '备注: ' + esc(h.note || '—');
+            }
+          },
+          grid: { top: 30, bottom: 30, left: 180, right: 120 },
+          xAxis: { type: 'value', show: false, min: 0, max: 1 },
+          yAxis: {
+            type: 'category', inverse: true, data: hist.map(function (h) { return h.version; }),
+            axisLine: { show: false }, axisTick: { show: false },
+            axisLabel: { color: ink, fontSize: 12, fontFamily: '"SF Mono", Menlo, Consolas, monospace' }
+          },
+          series: [{
+            type: 'bar', barWidth: 10,
+            data: hist.map(function (h) {
+              var color = h.status === 'ok' ? (h.action === 'rollback' ? warn : ok) : fail;
+              var t = parseTime(h.time);
+              return {
+                value: 1,
+                itemStyle: { color: color, borderRadius: [4, 4, 4, 4] },
+                label: {
+                  show: true, position: 'right', fontSize: 11,
+                  fontFamily: '"SF Mono", Menlo, Consolas, monospace', color: color,
+                  formatter: (t ? fmtClock(t) : h.time) + '  ·  ' + (h.status === 'ok' ? (h.action === 'rollback' ? 'rollback' : 'ok') : 'fail') + '  ·  ' + (h.target || 'local')
+                }
+              };
+            })
+          }],
+          animation: false
+        }, true);
+      }
+    }
+  }
+
+  /* ---------- 主流程 ---------- */
+  function gotoPanel() { location.href = '/'; }
+  window.gotoPanel = gotoPanel;
+  function refreshNow() { loadData(); }
+  window.refreshNow = refreshNow;
+
+  var LAST_DATA = null;
+  function rerenderPipelines() { if (LAST_DATA) renderPipelines(LAST_DATA); }
+  window.rerenderPipelines = rerenderPipelines;
+
+  function loadData() {
+    fetch('/api/cicd/overview', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) {
+        if (!d || d.ok === false) throw new Error((d && d.error) || '响应异常');
+        LAST_DATA = d;
+        renderBadges(d);
+        renderKpis(d);
+        renderPipelines(d);
+        renderRunners(d);
+        renderEvents(d);
+        renderCharts(d);
+        $('last-refresh').textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      })
+      .catch(function (err) {
+        var hint = $('pipeline-hint');
+        if (hint) hint.textContent = '数据加载失败：' + err.message;
+        var wrap = $('pipeline-list');
+        if (wrap) wrap.innerHTML = '<div class="empty-state">无法连接 /api/cicd/overview：' + esc(err.message) + '<br>请确认 GoManege 后端已启动并完成编译。</div>';
+      });
+  }
+
+  loadData();
+  setInterval(loadData, REFRESH_MS);
+})();
+</script>
+</body>
+</html>

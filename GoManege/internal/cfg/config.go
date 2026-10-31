@@ -86,10 +86,28 @@ type Cicd struct {
 	History string `yaml:"history"` // deploy_history.jsonl 路径（相对或绝对）
 	Gitea   struct {
 		BaseURL string `yaml:"baseUrl"` // Gitea API 基址（可选，留空时跳过 Actions 拉取）
-		Token   string `yaml:"token"`   // Gitea 个人 Access Token（只读）
+		Token   string `yaml:"token"`   // Gitea 个人 Access Token（只读）；建议留空，改用 MAG_GITEA_TOKEN
 		Owner   string `yaml:"owner"`
 		Repo    string `yaml:"repo"`
+
+		// TokenFromEnv 记录 token 是否来自环境变量（仅用于启动日志判断，不落 yaml）。
+		TokenFromEnv bool `yaml:"-"`
 	} `yaml:"gitea"`
+}
+
+// EnvGiteaToken 承载 Gitea Access Token 的环境变量名。
+const EnvGiteaToken = "MAG_GITEA_TOKEN"
+
+// TokenSource 返回 token 的来源，用于启动日志（永不返回 token 本身）。
+func (c *Config) TokenSource() string {
+	switch {
+	case c.Cicd.Gitea.TokenFromEnv:
+		return "env:" + EnvGiteaToken
+	case c.Cicd.Gitea.Token != "":
+		return "file（明文，建议迁移到 " + EnvGiteaToken + "）"
+	default:
+		return "missing"
+	}
 }
 
 // Config 面板总配置。
@@ -146,6 +164,7 @@ func Load(path string) (*Config, error) {
 	c.Cicd.Gitea.BaseURL = "http://127.0.0.1:3300"
 
 	if path == "" {
+		c.applyEnvOverrides()
 		Global = c
 		return c, nil
 	}
@@ -156,8 +175,21 @@ func Load(path string) (*Config, error) {
 	if err := yaml.Unmarshal(data, c); err != nil {
 		return nil, err
 	}
+	c.applyEnvOverrides()
 	Global = c
 	return c, nil
+}
+
+// applyEnvOverrides 用环境变量覆盖敏感配置项。
+//
+// 凭据不应落在被 git 跟踪的 config.yaml 里：MAG_GITEA_TOKEN 非空时优先生效，
+// 配置文件中的 token 因此可以留空，仓库里就不含任何真实的 Gitea 密钥。
+// 保留「配置文件兜底」是为了兼容尚未注入环境变量的旧启动方式，不制造断链。
+func (c *Config) applyEnvOverrides() {
+	if v := strings.TrimSpace(os.Getenv(EnvGiteaToken)); v != "" {
+		c.Cicd.Gitea.Token = v
+		c.Cicd.Gitea.TokenFromEnv = true
+	}
 }
 
 // Masked 返回脱敏后的配置视图（用于 /api/config）。
@@ -203,6 +235,18 @@ func (c *Config) Masked() map[string]any {
 			"redis":            c.Probe.Redis,
 			"actuatorUser":     c.Probe.ActuatorUser,
 			"actuatorPassword": mask(c.Probe.ActuatorPassword),
+		},
+		// cicd 段只暴露 token 是否存在及其来源，不返回任何片段。
+		// 前端拿它判断「要不要提示去配 MAG_GITEA_TOKEN」，无需看到 token 本身。
+		"cicd": map[string]any{
+			"history": c.Cicd.History,
+			"gitea": map[string]any{
+				"baseUrl":         c.Cicd.Gitea.BaseURL,
+				"owner":           c.Cicd.Gitea.Owner,
+				"repo":            c.Cicd.Gitea.Repo,
+				"tokenConfigured": c.Cicd.Gitea.Token != "",
+				"tokenSource":     c.TokenSource(),
+			},
 		},
 		"source": c.Source,
 	}

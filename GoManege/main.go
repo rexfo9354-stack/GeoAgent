@@ -48,6 +48,8 @@ func main() {
 	if *addr != "" {
 		c.Server.Address = *addr
 	}
+	// 只打印来源，不打印 token 本身。
+	fmt.Printf("  Gitea token 来源: %s\n", c.TokenSource())
 
 	// 启动 MQTT 旁路观察者（非阻塞）
 	if err := mqttwatch.Default.Start(); err != nil {

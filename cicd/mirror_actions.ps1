@@ -44,15 +44,24 @@ try {
   Write-Host "已创建组织 actions"
 } catch { Write-Warning "组织 actions 已存在或创建失败，继续。" }
 
-# --- 逐个镜像：github 全量 mirror → 清理 refs/pull → push 到本地 Gitea ---
+# --- 逐个镜像：gitea.com（Gitea 官方 action 镜像，内网可达）全量 mirror →
+#     清理 refs/pull → push 到本地 Gitea ---
+# 注：github.com 在内网通常不可达（2026-10-31 实测 443 被拒），gitea.com 维护了
+# 同名官方镜像（https://gitea.com/actions/...），作为拉取源。
 # （refs/pull/* 为 GitHub PR 只读引用，Gitea 拒收，push --mirror 前必须删除）
 $encoded = [uri]::EscapeDataString($AdminPassword)
 foreach ($name in $Actions) {
   Write-Host "镜像 actions/$name ..." -ForegroundColor Cyan
+  # 先建空仓库：Gitea 组织默认禁止 push-to-create（403），必须先建再推
+  try {
+    $null = Invoke-RestMethod -Method Post -Uri "$GiteaUrl/api/v1/orgs/actions/repos" -Headers $headers `
+      -ContentType "application/json" -Body (@{ name = $name; private = $true; auto_init = $false } | ConvertTo-Json)
+    Write-Host "  已创建空仓库 actions/$name"
+  } catch { Write-Warning "仓库 actions/$name 已存在或创建失败，继续。" }
   $tmp = Join-Path $env:TEMP "mag-mirror-$name"
   if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
-  git clone --quiet --mirror "https://github.com/actions/$name.git" $tmp
-  if ($LASTEXITCODE -ne 0) { throw "clone actions/$name 失败（检查 github.com 可达性）" }
+  git clone --quiet --mirror "https://gitea.com/actions/$name.git" $tmp
+  if ($LASTEXITCODE -ne 0) { throw "clone actions/$name 失败（检查 gitea.com 可达性）" }
   git -C $tmp for-each-ref --format="%(refname)" refs/pull |
     ForEach-Object { git -C $tmp update-ref -d $_ }
   git -C $tmp push --quiet --mirror "http://${AdminUser}:${encoded}@127.0.0.1:3300/actions/$name.git"
@@ -62,10 +71,16 @@ foreach ($name in $Actions) {
 }
 
 # --- 可选：切换 self 模式 ---
+# 无损回写：UTF-8 读写只替换/追加 URL 行（勿用 Set-Content -Encoding ASCII，
+# 会把 .env 中文注释打码并丢行，gitea_init.ps1 曾因此毁坏 .env）
 if ($SetSelf) {
-  $lines = @(Get-Content $EnvFile | Where-Object { $_ -notmatch '^MAG_GITEA_ACTIONS_URL=' })
-  $lines += "MAG_GITEA_ACTIONS_URL=self"
-  Set-Content -Path $EnvFile -Value $lines -Encoding ASCII
+  $content = [IO.File]::ReadAllText((Resolve-Path $EnvFile))
+  if ([regex]::IsMatch($content, '(?m)^MAG_GITEA_ACTIONS_URL=')) {
+    $content = [regex]::Replace($content, '(?m)^MAG_GITEA_ACTIONS_URL=.*$', 'MAG_GITEA_ACTIONS_URL=self', 'Multiline')
+  } else {
+    $content = $content.TrimEnd("`r", "`n") + "`n" + 'MAG_GITEA_ACTIONS_URL=self' + "`n"
+  }
+  [IO.File]::WriteAllText((Resolve-Path $EnvFile), $content, (New-Object System.Text.UTF8Encoding($false)))
   docker compose -f $ComposeFile --env-file $EnvFile --profile devops up -d mag-gitea
   if ($LASTEXITCODE -ne 0) { throw "mag-gitea 重建失败" }
   Write-Host "已切换 MAG_GITEA_ACTIONS_URL=self 并重建 mag-gitea。" -ForegroundColor Green

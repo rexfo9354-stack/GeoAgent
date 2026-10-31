@@ -13,6 +13,8 @@
 | 部署 / 回滚 / 部署历史 / 健康闸门 | `scripts/deploy_mag_stack.ps1`（CD 主体，勿在本目录重复实现） |
 | 镜像保留策略（tag 清理 + 离线 GC） | `scripts/registry_retention.ps1` |
 
+> 模块映射、提交到运行态的完整链路、风险对账（含证据行号）见 **`docs/CICD_MODULE_MAP_AND_RISKS.md`**。本 README 只讲"东西在哪、怎么用"，那份文档讲"现状是什么、缺口在哪"。
+
 ## 本目录内容
 
 | 文件 | 用途 |

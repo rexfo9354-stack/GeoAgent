@@ -4,10 +4,12 @@ package web
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -43,6 +45,9 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /{$}", s.serveIndex)
+	mux.HandleFunc("GET /cicd", s.serveCicdPage)
+	mux.HandleFunc("GET /cicd/{$}", s.serveCicdPage)
+	mux.HandleFunc("GET /static/", s.serveStatic)
 	mux.HandleFunc("GET /api/overview", s.apiOverview)
 	mux.HandleFunc("GET /api/config", s.apiConfig)
 	mux.HandleFunc("GET /api/system", s.apiSystem)
@@ -57,6 +62,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/java/status", s.apiJavaStatus)
 	mux.HandleFunc("GET /api/java/log", s.apiJavaLog)
 	mux.HandleFunc("GET /api/vue/log", s.apiVueLog)
+	mux.HandleFunc("GET /api/cicd", s.apiCICD)
+	mux.HandleFunc("GET /api/cicd/overview", s.apiCICDOverview)
+	mux.HandleFunc("GET /api/cicd/deploy-history", s.apiCICDDeployHistory)
 	mux.HandleFunc("GET /ws/stream", s.wsStream)
 
 	mux.HandleFunc("POST /api/mqtt/publish", s.postMQTTPublish)
@@ -93,6 +101,35 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 	_, _ = w.Write(b)
+}
+
+// serveCicdPage 提供 CI/CD 监控独立页（static/cicd.html）。
+func (s *Server) serveCicdPage(w http.ResponseWriter, _ *http.Request) {
+	b, err := fs.ReadFile(s.static, "static/cicd.html")
+	if err != nil {
+		http.Error(w, "cicd page not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	_, _ = w.Write(b)
+}
+
+// serveStatic 暴露 static/ 下的大体积三方库（echarts/mermaid），页面按 /static/<file> 引用。
+func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/static/")
+	// 仅允许单层文件名，禁止目录穿越与子目录
+	if name == "" || strings.ContainsAny(name, `/\`) || strings.Contains(name, "..") {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	sub, err := fs.Sub(s.static, "static")
+	if err != nil {
+		http.Error(w, "static fs error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	http.ServeFileFS(w, r, sub, name)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -562,6 +599,213 @@ func (s *Server) postPanelRestart(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "action": "panel-restart"})
+}
+
+// ------------------------------ CI/CD APIs ------------------------------
+
+// apiCICDOverview 聚合 CI/CD 全链路监控数据（部署账本 + 可选 Gitea Actions + Docker 容器 + 配置）。
+// 所有子源 fail-closed，任一项取不到数据都返回 available=false + reason，供前端优雅降级。
+func (s *Server) apiCICDOverview(w http.ResponseWriter, _ *http.Request) {
+	out := map[string]any{
+		"ok": true,
+		"config": map[string]any{
+			"history": cfg.Global.Cicd.History,
+			"gitea": map[string]any{
+				"baseUrl": cfg.Global.Cicd.Gitea.BaseURL,
+				"owner":   cfg.Global.Cicd.Gitea.Owner,
+				"repo":    cfg.Global.Cicd.Gitea.Repo,
+				"configured": cfg.Global.Cicd.Gitea.BaseURL != "" && cfg.Global.Cicd.Gitea.Token != "" && cfg.Global.Cicd.Gitea.Owner != "" && cfg.Global.Cicd.Gitea.Repo != "",
+			},
+		},
+	}
+
+	// 1. deploy_history.jsonl
+	history, histErr := readDeployHistory(cfg.Global.Cicd.History, 200)
+	if histErr != nil {
+		out["history"] = []any{}
+		out["historyError"] = histErr.Error()
+	} else {
+		out["history"] = history
+	}
+
+	// 2. Gitea Actions (fail-closed：没 token / repo 不存在 → available=false)
+	giteaCfg := out["config"].(map[string]any)["gitea"].(map[string]any)
+	if giteaCfg["configured"].(bool) {
+		runs, actionsErr := fetchGiteaActionsRuns(cfg.Global.Cicd.Gitea.BaseURL, cfg.Global.Cicd.Gitea.Token, cfg.Global.Cicd.Gitea.Owner, cfg.Global.Cicd.Gitea.Repo)
+		if actionsErr != nil {
+			out["actions"] = map[string]any{"available": false, "reason": actionsErr.Error()}
+		} else {
+			out["actions"] = map[string]any{"available": true, "runs": runs}
+		}
+		runners, runnersErr := fetchGiteaRunners(cfg.Global.Cicd.Gitea.BaseURL, cfg.Global.Cicd.Gitea.Token, cfg.Global.Cicd.Gitea.Owner, cfg.Global.Cicd.Gitea.Repo)
+		if runnersErr != nil {
+			out["runners"] = map[string]any{"available": false, "reason": runnersErr.Error()}
+		} else {
+			out["runners"] = map[string]any{"available": true, "list": runners}
+		}
+	} else {
+		out["actions"] = map[string]any{"available": false, "reason": "not_configured"}
+		out["runners"] = map[string]any{"available": false, "reason": "not_configured"}
+	}
+
+	writeJSON(w, http.StatusOK, out)
+}
+
+// fetchGiteaActionsRuns 调用 Gitea Actions API 取最近 workflow runs。
+func fetchGiteaActionsRuns(baseURL, token, owner, repo string) ([]map[string]any, error) {
+	url := strings.TrimRight(baseURL, "/") + "/api/v1/repos/" + owner + "/" + repo + "/actions/tasks?limit=15"
+	c := &http.Client{Timeout: 4 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "token "+token)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, err
+	}
+	var runs []map[string]any
+	if rs, ok := raw["workflow_runs"]; ok {
+		if arr, ok := rs.([]any); ok {
+			for _, e := range arr {
+				if m, ok := e.(map[string]any); ok {
+					runs = append(runs, m)
+				}
+			}
+		}
+	}
+	return runs, nil
+}
+
+// fetchGiteaRunners 调用 Gitea Actions API 取 repo 级 runners 状态。
+func fetchGiteaRunners(baseURL, token, owner, repo string) ([]map[string]any, error) {
+	url := strings.TrimRight(baseURL, "/") + "/api/v1/repos/" + owner + "/" + repo + "/actions/runners"
+	c := &http.Client{Timeout: 4 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "token "+token)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, err
+	}
+	var runners []map[string]any
+	if rs, ok := raw["runners"]; ok {
+		if arr, ok := rs.([]any); ok {
+			for _, e := range arr {
+				if m, ok := e.(map[string]any); ok {
+					runners = append(runners, m)
+				}
+			}
+		}
+	}
+	return runners, nil
+}
+
+// apiCICD 返回 CI/CD 监控聚合数据（部署历史 + Gitea Actions 最近运行）。
+// 保留旧路由别名；新前端改用 /api/cicd/overview。
+func (s *Server) apiCICD(w http.ResponseWriter, r *http.Request) {
+	s.apiCICDOverview(w, r)
+}
+
+// apiCICDDeployHistory 仅返回部署历史账本。
+func (s *Server) apiCICDDeployHistory(w http.ResponseWriter, r *http.Request) {
+	n, _ := strconv.Atoi(r.URL.Query().Get("n"))
+	if n <= 0 || n > 500 {
+		n = 50
+	}
+	history, err := readDeployHistory(cfg.Global.Cicd.History, n)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "history": []any{}, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "history": history})
+}
+
+// readDeployHistory 读取 deploy_history.jsonl（一行一条 JSON），返回最近 n 条。
+func readDeployHistory(path string, n int) ([]map[string]any, error) {
+	if path == "" {
+		return nil, nil
+	}
+	abs, err := resolvePath(path)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(abs)
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(string(raw), "\n")
+	// 反向取最近 n 条
+	start := len(lines) - n
+	if start < 0 {
+		start = 0
+	}
+	out := make([]map[string]any, 0, n)
+	for _, line := range lines[start:] {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var m map[string]any
+		if err := json.Unmarshal([]byte(line), &m); err == nil {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+// resolvePath 优先按绝对路径，否则相对 cwd 解析；并尝试向上搜索。
+func resolvePath(p string) (string, error) {
+	if filepath.IsAbs(p) {
+		return p, nil
+	}
+	if _, err := os.Stat(p); err == nil {
+		return p, nil
+	}
+	// 向上搜索最多 3 层（GoManege/bin/ → GoManege/ → repo root）
+	cur, _ := os.Getwd()
+	for i := 0; i < 4; i++ {
+		candidate := filepath.Join(cur, p)
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate, nil
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+	return "", os.ErrNotExist
 }
 
 // ------------------------------ helpers ------------------------------

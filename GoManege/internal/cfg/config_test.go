@@ -178,6 +178,120 @@ func TestLoadMissingFile(t *testing.T) {
 	}
 }
 
+// 环境变量必须压过配置文件里的明文 token——这是凭据外置的核心契约。
+// 若顺序写反，config.yaml 里的旧 token 会继续生效，清理动作就白做了。
+func TestEnvTokenOverridesFileToken(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte("cicd:\n  gitea:\n    token: token-from-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(EnvGiteaToken, "token-from-env")
+
+	c, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load 失败: %v", err)
+	}
+	if c.Cicd.Gitea.Token != "token-from-env" {
+		t.Errorf("环境变量应优先，实际 %q", c.Cicd.Gitea.Token)
+	}
+	if !c.Cicd.Gitea.TokenFromEnv {
+		t.Error("TokenFromEnv 应为 true，否则启动日志会误报来源")
+	}
+}
+
+// 环境变量缺失时回落到配置文件，避免未注入 env 的旧启动方式直接断链。
+func TestEnvEmptyFallsBackToFileToken(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte("cicd:\n  gitea:\n    token: token-from-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(EnvGiteaToken, "")
+
+	c, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load 失败: %v", err)
+	}
+	if c.Cicd.Gitea.Token != "token-from-file" {
+		t.Errorf("应回落到配置文件，实际 %q", c.Cicd.Gitea.Token)
+	}
+	if c.Cicd.Gitea.TokenFromEnv {
+		t.Error("TokenFromEnv 应为 false")
+	}
+}
+
+// 空白字符不算有效 token，否则注入空值时会被当成「已配置」而掩盖缺配。
+func TestEnvTokenWhitespaceTreatedAsEmpty(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte("cicd:\n  gitea:\n    token: token-from-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(EnvGiteaToken, "   ")
+
+	c, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load 失败: %v", err)
+	}
+	if c.Cicd.Gitea.Token != "token-from-file" {
+		t.Errorf("纯空白应视为未设置，实际 %q", c.Cicd.Gitea.Token)
+	}
+}
+
+// TokenSource 只描述来源，绝不能把 token 值带出来（它会被打印到日志）。
+func TestTokenSourceNeverLeaksToken(t *testing.T) {
+	const secret = "ghp_super_secret_token_value"
+	cases := []struct {
+		name string
+		cfg  *Config
+	}{
+		{"env", &Config{Cicd: func() Cicd {
+			var x Cicd
+			x.Gitea.Token = secret
+			x.Gitea.TokenFromEnv = true
+			return x
+		}()}},
+		{"file", &Config{Cicd: func() Cicd {
+			var x Cicd
+			x.Gitea.Token = secret
+			return x
+		}()}},
+		{"missing", &Config{}},
+	}
+	for _, tc := range cases {
+		if got := tc.cfg.TokenSource(); strings.Contains(got, secret) {
+			t.Errorf("%s 场景 TokenSource 泄露了 token: %q", tc.name, got)
+		}
+	}
+}
+
+// /api/config 的 cicd 段只允许出现「是否已配置」，不允许出现 token 片段。
+func TestMaskedCicdHidesToken(t *testing.T) {
+	c := &Config{Source: "manifest/config/config.yaml"}
+	c.Cicd.Gitea.Token = "abcdef1234567890abcdef"
+	c.Cicd.Gitea.BaseURL = "http://127.0.0.1:3300"
+	c.Cicd.Gitea.Owner = "mag"
+	c.Cicd.Gitea.Repo = "mag-stack"
+
+	raw, err := json.Marshal(c.Masked())
+	if err != nil {
+		t.Fatalf("Masked() 无法序列化: %v", err)
+	}
+	body := string(raw)
+
+	if strings.Contains(body, "abcdef1234567890abcdef") {
+		t.Error("Masked() 泄露了 Gitea token 明文")
+	}
+	// 连前两位都不给：mask() 会保留首尾字符，调用方一旦拿它做展示就留了线索。
+	if strings.Contains(body, `"abc`) {
+		t.Errorf("Masked() 不应返回 token 的任何前缀: %s", body)
+	}
+	if !strings.Contains(body, `"tokenConfigured":true`) {
+		t.Error("应暴露 tokenConfigured=true 供前端判断配置状态")
+	}
+}
+
 // 网关配置读取：面板只展示，但绝不能把密钥透给前端。
 func TestReadGatewayConfigMasksSecrets(t *testing.T) {
 	dir := t.TempDir()

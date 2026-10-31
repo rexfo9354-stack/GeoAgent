@@ -63,6 +63,21 @@ if (-not $ok) { Write-Output "  WARN: 8083 not up in 120s (may be slow cold star
 
 Write-Output ""
 Write-Output "=== [4/7] local services (GoManege 运维面板，可选宿主) ==="
+
+# 面板的 Gitea token 来自 script/docker/.env（该文件被 gitignore），
+# config.yaml 里保持留空。这里注入到当前进程环境，Start-Process 会继承。
+$envFile = Join-Path $ROOT 'script\docker\.env'
+if (Test-Path $envFile) {
+    Get-Content $envFile -Encoding UTF8 | ForEach-Object {
+        if ($_ -match '^\s*MAG_GITEA_TOKEN\s*=\s*(.+?)\s*$') { $env:MAG_GITEA_TOKEN = $Matches[1] }
+    }
+}
+if ($env:MAG_GITEA_TOKEN) {
+    Write-Output "  MAG_GITEA_TOKEN loaded from script/docker/.env"
+} else {
+    Write-Output "  WARN: MAG_GITEA_TOKEN 未设置。面板 /cicd 页将无法拉取 Actions（部署历史仍可用）。"
+}
+
 $svcs = @(
     @{ n = 'gomanege';  exe = Join-Path $ROOT 'GoManege\gomanege.exe';    wd = Join-Path $ROOT 'GoManege';       out = "$log\goman.out.log";       err = "$log\goman.err.log" }
 )
