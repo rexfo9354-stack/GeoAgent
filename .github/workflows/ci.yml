@@ -127,7 +127,8 @@ jobs:
         # 新增包会自动纳入（列表由 go list 生成），若将来又加 windows 专用包需在此追加排除。
         working-directory: GoManege
         run: |
-          ALL=$(go list ./... 2>/dev/null)
+          # go list 会因为 windows 专用包返回退出码 1（step 是 sh -e，必须 || true 兜住）
+          ALL=$(go list ./... 2>/dev/null || true)
           TESTABLE=$(echo "$ALL" | grep -v -E '/internal/(monitor|web)$|^gomanege$')
           echo "testable packages: $TESTABLE"
           go test -count=1 $TESTABLE
