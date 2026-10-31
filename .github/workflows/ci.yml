@@ -12,7 +12,10 @@ name: mag-v2 CI/CD
 #   - 宿主 runner（Windows 服务 mag-act-runner，cicd/install_host_runner.ps1 安装）：
 #       runs-on: deploy       → host 直跑（需要真 docker CLI / PowerShell）
 #
-# 离线环境：先跑 cicd/mirror_actions.ps1 -SetSelf，把 actions/checkout 等镜像到本地。
+# 离线环境：本 workflow 不引用任何外部 action（含 actions/checkout@v4），
+# 因为内网连 github.com:443 不通，JS action 无法拉取。代码由 act_runner 在启动
+# job 前预先 checkout 进 workspace（$GITHUB_WORKSPACE），steps 直接用相对
+# working-directory 访问即可，无需再 checkout。
 on:
   push:
     branches: [main]
@@ -32,7 +35,6 @@ jobs:
       # job 容器在 mag-net 内，经服务名访问 Gitea（ROOT_URL 的 127.0.0.1 容器内不可达）
       GITHUB_SERVER_URL: http://mag-gitea:3000
     steps:
-      - uses: actions/checkout@v4
       - name: Build & test backend（容器自带 JDK21/Maven，不依赖 setup-java 下载）
         working-directory: mag-v2/backend
         run: ./mvnw -B test
@@ -53,7 +55,6 @@ jobs:
       GITHUB_SERVER_URL: http://mag-gitea:3000
       npm_config_cache: /root/.npm
     steps:
-      - uses: actions/checkout@v4
       - name: Install deps
         working-directory: mag-v2/web
         run: npm ci
@@ -77,7 +78,6 @@ jobs:
       group: deploy-mag-stack
       cancel-in-progress: false   # 部署不被并发打断，排队执行
     steps:
-      - uses: actions/checkout@v4
       - name: Resolve version（tag push = vX.Y.Z；main push = sha-xxxxxxx）
         shell: cmd
         run: |
