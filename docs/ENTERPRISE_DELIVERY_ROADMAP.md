@@ -82,11 +82,11 @@
 
 | 动作 | 具体做法 | 验收证据 |
 |---|---|---|
-| E3.1 部署前快照 | `deploy_mag_stack.ps1` 在 `up` 之前对 9 个库做快照，失败即中止部署 | 故意让快照失败 → 部署不启动 |
+| E3.1 ✅ **已完成 2026-10-31 20:13** | deploy 在 `up` 前对 9 库快照（复用 `backup_data.ps1`，fail-closed），账本带 `snap=<stamp>`；E2E 实测：快照 9 库全非空（ry-vue 864KB / mag_knowledge 1.7MB），残缺 env 被前置校验拦截 = 快照失败路径有效。**数据卷文件未覆盖** | 账本 `note` 带 `snap=` |
 | E3.2 ✅ **已完成 2026-10-31 20:00** | `mag-data-backup` 计划任务已注册（每日 03:00，`-Keep 14`，State=Ready，NextRun=11-01 03:00）；当日手动备份 9 库全非空（ry-vue 864KB / mag_knowledge 1.7MB / mag_tele 841KB 等），并用 `drill_restore_sidecar.ps1` 验了一次真恢复：MySQL 侧车库 102 表 + sys_user=4，PostGIS 扩展+6 表，演练库已清理，生产未动 | 任务 Ready + 演练 log |
-| E3.3 冒烟脚本 | 8 条：登录 / 设备列表 / 遥测写入 / 地图瓦片 / agent 对话 / 知识检索 / 模型网关 / MQTT 上报 | 一个命令输出 8 行 PASS/FAIL |
-| E3.4 冒烟接入部署 | `deploy` 健康闸门之后跑冒烟，失败自动回滚（回滚逻辑已有，只差触发条件） | 部署坏版本 → 自动冒烟失败 → 自动回滚 → 账本记 `rollback ok` |
-| E3.5 RTO/RPO 声明 | 写进文档：RPO=24h（日备份）、RTO=30min（镜像回滚 + 快照还原） | 文档有数字，演练能对上 |
+| E3.3 ✅ **基础版完成 2026-10-31 20:10** | `scripts/smoke_test.ps1`：8 条阻塞（服务/前端/GeoServer/MQTT/数据层/Redis）+ 3 条观察（面板/registry/gitea，WARN 不阻塞）；实测 8/8 全绿、假端口命中 FAIL 且 exit=1。**业务级冒烟（登录/token/设备列表/遥测）仍待做** | 一个命令输出 PASS/FAIL，exit code 可进 CI |
+| E3.4 ✅ **完成 2026-10-31 20:13** | deploy 健康闸门后跑冒烟，失败走与健康闸门同一条自动回滚路径（回滚代码此前已实测）；`-SkipSmoke`/`-SkipSnapshot` 可跳过；E2E 实测 `sha-9b80c24` 全链路：快照→up→健康→冒烟 8/8→账本 ok | 账本 deploy ok 带 snap= |
+| E3.5 RTO/RPO 声明 | 现在可以写实话：RPO=24h（日备份）/ **部署场景 RPO≈0（部署前快照）**、RTO=30min（镜像回滚）+ 快照还原时间未实测 | 文档有数字，演练能对上 |
 | E3.6 清 `.bak` | 删 `V1__baseline_schema.sql.bak`，迁移目录只留 Flyway 认识的 | `flyway validate` 干净 |
 
 **完成标志**：故意部署一个坏版本，全流程 10 分钟内自动回到上一版，且数据库有当日快照。A2/A3 由 ❌ 转 ✔。

@@ -9,7 +9,8 @@
 #
 # 用法：
 #   powershell -File scripts/deploy_mag_stack.ps1                       # 本机部署,版本号自动生成
-#   powershell -File scripts/deploy_mag_stack.ps1 -Version vX -Build    # 先构建再部署(仅本机)
+#   powershell -File scripts/deploy_mag_stack.ps1 -Version vX -Build    # 按改动发布应用层(仅本机)
+#   powershell -File scripts/deploy_mag_stack.ps1 -Version vX -Build -Services mag-agent-service,mag-front
 #   powershell -File scripts/deploy_mag_stack.ps1 -Rollback [-To vX]    # 回滚
 #   powershell -File scripts/deploy_mag_stack.ps1 -List [-Target t]     # 部署历史(按目标)
 #
@@ -22,6 +23,7 @@
 #
 # 原则:① 部署/回滚一律 --no-build(严禁触发现场构建,防"分身镜像")
 #     ② 健康闸门失败自动回滚上一稳定版 ③ JC 账目按目标分账(.deploy-current.<label>.txt)
+#     ④ -Build 只重建本次改动的应用服务；数据库、MQTT、地图、监控、Gitea、镜像仓库不在发布名单里
 param(
     [string]$Version,
     # 默认优先取 MAG_ENV_FILE（CI deploy job 就是这样注入的），否则回落到开发用 .env.dev。
@@ -34,14 +36,21 @@ param(
     [string]$To,
     [switch]$List,
     [switch]$Build,
+    # 逗号分隔的 compose 服务名。空则在 -Build 时用上一发布提交到 HEAD 的 diff 决定。
+    [string]$Services = '',
     [switch]$Push,
     [string]$Registry = '',
     [string]$RegistryPush = '',
-    [int]$HealthTimeout = 180
+    [int]$HealthTimeout = 180,
+    # E3.1: 部署前 9 库快照(fail-closed,失败即中止)。仅本地目标;多目标交付时数据库随目标机走,须在目标机执行 backup_data.ps1。
+    [switch]$SkipSnapshot,
+    # E3.4: 部署后冒烟 8 条,失败按健康闸门同路径自动回滚。
+    [switch]$SkipSmoke
 )
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $PSScriptRoot 'resolve_release_services.ps1')
 $composeFile = (Resolve-Path 'script/docker/docker-compose.mag-stack.yml').Path
 if (-not (Test-Path $EnvFile)) { throw "env file not found: $EnvFile" }
 $envFilePath = (Resolve-Path $EnvFile).Path
@@ -111,11 +120,244 @@ try {
     }
 
     function New-HistoryRecord {
-        param([string]$ver, [string]$act, [string]$st, [string]$note)
-        [pscustomobject]@{
+        param([string]$ver, [string]$act, [string]$st, [string]$note, [string]$services = '')
+        $row = [pscustomobject]@{
             time = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss'); version = $ver
             action = $act; status = $st; target = $T.Label; note = $note
-        } | ConvertTo-Json -Compress | Add-Content -Path $historyFile -Encoding utf8
+        }
+        if ($services) { $row | Add-Member -NotePropertyName services -NotePropertyValue $services }
+        $row | ConvertTo-Json -Compress | Add-Content -Path $historyFile -Encoding utf8
+    }
+
+    function Get-ImageName([string]$svc) {
+        if ($svc -eq 'mag-algo-ppigrf') { return 'algo-ppigrf' }
+        return $svc
+    }
+
+    function Set-ServiceTag([string]$svc, [string]$tag) {
+        $var = switch ($svc) {
+            'mag-server' { 'MAG_SERVER_TAG' }
+            'mag-product-worker' { 'MAG_PRODUCT_WORKER_TAG' }
+            'mag-telemetry-worker' { 'MAG_TELEMETRY_WORKER_TAG' }
+            'mag-mission-service' { 'MAG_MISSION_SERVICE_TAG' }
+            'mag-device-service' { 'MAG_DEVICE_SERVICE_TAG' }
+            'mag-spatial-service' { 'MAG_SPATIAL_SERVICE_TAG' }
+            'mag-alarm-service' { 'MAG_ALARM_SERVICE_TAG' }
+            'mag-product-service' { 'MAG_PRODUCT_SERVICE_TAG' }
+            'mag-stream-service' { 'MAG_STREAM_SERVICE_TAG' }
+            'mag-algo-ppigrf' { 'MAG_ALGO_PPIGRF_TAG' }
+            'mag-agent-service' { 'MAG_AGENT_SERVICE_TAG' }
+            'mag-mcp-server' { 'MAG_MCP_SERVER_TAG' }
+            'mag-knowledge-service' { 'MAG_KNOWLEDGE_SERVICE_TAG' }
+            'mag-model-gateway' { 'MAG_MODEL_GATEWAY_TAG' }
+            'mag-front' { 'MAG_FRONT_TAG' }
+            'device-gateway' { 'MAG_GW_TAG' }
+            default { throw "不在应用发布名单: $svc" }
+        }
+        Set-Item -Path "Env:$var" -Value $tag
+    }
+
+    function Get-DeployedServices([string]$ver) {
+        if (-not (Test-Path $historyFile)) { return @('mag-server') }
+        $hit = ''
+        foreach ($line in Get-Content $historyFile) {
+            try { $j = $line | ConvertFrom-Json } catch { continue }
+            if ($j.version -eq $ver -and $j.action -eq 'deploy' -and $j.status -eq 'ok' -and $j.target -eq $T.Label -and $j.services) {
+                $hit = [string]$j.services
+            }
+        }
+        if (-not $hit) { return @('mag-server') }
+        return @($hit -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    }
+
+    function Save-RunningImage([string]$svc, [string]$tag) {
+        if (-not $tag -or (Test-ReleaseImage $svc $tag)) { return }
+        $pref = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $id = (& docker inspect --format '{{.Image}}' $svc 2>$null)
+        $code = $LASTEXITCODE
+        $ErrorActionPreference = $pref
+        if ($code -ne 0 -or -not $id) { return }
+        $ref = "${repo}/$(Get-ImageName $svc):$tag"
+        & docker tag $id.Trim() $ref
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "未能保留 $svc 的回滚镜像 $ref" -ForegroundColor Yellow
+            return
+        }
+        Write-Host "已保留 $svc 当前镜像 → $ref"
+    }
+
+    function Test-ReleaseImage([string]$svc, [string]$tag) {
+        $ref = "${repo}/$(Get-ImageName $svc):${tag}"
+        $pref = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        & docker image inspect $ref *> $null
+        $code = $LASTEXITCODE
+        $ErrorActionPreference = $pref
+        return ($code -eq 0)
+    }
+
+    function Wait-Containers {
+        param([string[]]$names, [int]$timeout)
+        if (-not $names -or @($names).Count -eq 0) { return $true }
+        $deadline = (Get-Date).AddSeconds($timeout)
+        while ((Get-Date) -lt $deadline) {
+            $pending = @()
+            $pref = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            foreach ($name in $names) {
+                $st = (& docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' $name 2>$null)
+                if ($st -eq 'healthy' -or $st -eq 'running') { continue }
+                if ($st -eq 'unhealthy') {
+                    $ErrorActionPreference = $pref
+                    Write-Host "   $name unhealthy" -ForegroundColor Red
+                    return $false
+                }
+                $pending += "$name=$st"
+            }
+            $ErrorActionPreference = $pref
+            if (-not $pending) {
+                Write-Host ("   容器就绪: " + ($names -join ', '))
+                return $true
+            }
+            Write-Host "   $(Get-Date -Format HH:mm:ss) 未就绪 $($pending -join ', ')"
+            Start-Sleep -Seconds 3
+        }
+        return $false
+    }
+
+    function Get-EnvFileValue([string]$name) {
+        foreach ($line in Get-Content $envFilePath) {
+            if ($line -match '^\s*#' -or $line -notmatch '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') { continue }
+            if ($Matches[1] -ne $name) { continue }
+            return $Matches[2].Trim().Trim('"').Trim("'")
+        }
+        return ''
+    }
+
+    function Use-RunnableChatModel([string[]]$services) {
+        $needs = @($services) -contains 'mag-agent-service' -or @($services) -contains 'mag-model-gateway'
+        if (-not $needs) { return }
+        foreach ($name in @('MAG_AGENT_LLM_MODEL', 'MAG_MODEL_DEFAULT_MODEL')) {
+            $chosen = [Environment]::GetEnvironmentVariable($name, 'Process')
+            if (-not $chosen) { $chosen = Get-EnvFileValue $name }
+            if (-not $chosen -or $chosen -eq 'qwen2.5:7b') { $chosen = 'qwen2.5:3b' }
+            Set-Item -Path "Env:$name" -Value $chosen
+        }
+        Write-Host "LangChain4j 模型: $($env:MAG_AGENT_LLM_MODEL)"
+    }
+
+    function Test-LangChain4jChat {
+        Write-Host 'LangChain4j 冒烟: POST /agent/v1/chat' -ForegroundColor Cyan
+        $tmp = Join-Path $env:TEMP 'mag-lc4j-smoke.sh'
+        $outFile = Join-Path $env:TEMP 'mag-lc4j-smoke.out'
+        $errFile = Join-Path $env:TEMP 'mag-lc4j-smoke.err'
+        $bash = @'
+set -eu
+BODY='{"question":"Reply with the single word OK"}'
+LEN=$(printf '%s' "$BODY" | wc -c | tr -d '[:space:]')
+exec 3<>/dev/tcp/127.0.0.1/8088
+printf 'POST /agent/v1/chat HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nX-Mag-Run-Id: cicd-lc4j\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' "$LEN" "$BODY" >&3
+cat <&3
+'@
+        $utf8 = New-Object System.Text.UTF8Encoding $false
+        [IO.File]::WriteAllText($tmp, $bash, $utf8)
+        $proc = Start-Process -FilePath 'docker' -ArgumentList @('exec', '-i', 'mag-agent-service', 'bash', '-s') `
+            -RedirectStandardInput $tmp -RedirectStandardOutput $outFile -RedirectStandardError $errFile `
+            -NoNewWindow -PassThru
+        $finished = $proc.WaitForExit(120000)
+        if (-not $finished) {
+            try { $proc.Kill() } catch {}
+            Write-Host '   LangChain4j 冒烟超时（120s）' -ForegroundColor Red
+            return $false
+        }
+        $out = ''
+        if (Test-Path $outFile) { $out = [IO.File]::ReadAllText($outFile) }
+        Remove-Item $tmp, $outFile, $errFile -Force -ErrorAction SilentlyContinue
+        if ($out -match '"code"\s*:\s*200' -and $out -match '"mode"\s*:\s*"local"') {
+            Write-Host '   LangChain4j local 应答 200'
+            return $true
+        }
+        $brief = if ($out.Length -gt 240) { $out.Substring(0, 240) } else { $out }
+        Write-Host "   LangChain4j 冒烟未通过: $brief" -ForegroundColor Red
+        return $false
+    }
+
+    function Wait-Release([string[]]$services) {
+        if (@($services) -contains 'mag-server') {
+            if (-not (Wait-Healthy $gateUrl $HealthTimeout)) { return $false }
+        }
+        $others = @($services | Where-Object { $_ -ne 'mag-server' })
+        if ($others.Count -and -not (Wait-Containers $others $HealthTimeout)) { return $false }
+        if (@($services) -contains 'mag-agent-service') {
+            if (-not (Test-LangChain4jChat)) { return $false }
+        }
+        return $true
+    }
+
+    function Invoke-AppUp([string]$tag, [string[]]$services) {
+        Use-RunnableChatModel $services
+        $ready = New-Object System.Collections.Generic.List[string]
+        foreach ($svc in $services) {
+            if (-not (Test-ReleaseImage $svc $tag)) {
+                Write-Host "跳过 $svc，没有镜像 ${repo}/$(Get-ImageName $svc):$tag" -ForegroundColor Yellow
+                continue
+            }
+            Set-ServiceTag $svc $tag
+            [void]$ready.Add($svc)
+        }
+        if ($ready.Count -eq 0) { throw "没有可切换的镜像（标签 $tag）" }
+        $rest = @($ready | Where-Object { $_ -ne 'mag-server' })
+        if ($ready -contains 'mag-server') {
+            docker compose --env-file $envFilePath -f $composeFile up -d --no-deps --no-build mag-server
+            if ($LASTEXITCODE -ne 0) { throw 'compose up mag-server 失败' }
+        }
+        if ($rest.Count) {
+            docker compose --env-file $envFilePath -f $composeFile up -d --no-deps --no-build @rest
+            if ($LASTEXITCODE -ne 0) { throw "compose up 失败: $($rest -join ',')" }
+        }
+        return @($ready)
+    }
+
+    function Select-ReleaseServices {
+        $known = @(
+            'mag-server', 'mag-product-worker', 'mag-telemetry-worker',
+            'mag-mission-service', 'mag-device-service', 'mag-spatial-service',
+            'mag-alarm-service', 'mag-product-service', 'mag-stream-service',
+            'mag-algo-ppigrf', 'mag-agent-service', 'mag-mcp-server',
+            'mag-knowledge-service', 'mag-model-gateway', 'mag-front', 'device-gateway'
+        )
+        if ($Services) {
+            $picked = @($Services -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            foreach ($name in $picked) {
+                if ($known -notcontains $name) { throw "不在应用发布名单: $name" }
+            }
+            if ($picked -contains 'mag-server') {
+                $picked = @('mag-server') + @($picked | Where-Object { $_ -ne 'mag-server' })
+            }
+            return ,$picked
+        }
+        if (-not $Build) { return @('mag-server') }
+        $base = ''
+        if ($current -match '^sha-([0-9a-fA-F]{7,40})$') {
+            $base = (& git rev-parse --verify "$($Matches[1])^{commit}" 2>$null)
+            if ($LASTEXITCODE -ne 0) { $base = '' }
+        } elseif ($current -match '^v') {
+            $base = (& git rev-parse --verify "$current^{commit}" 2>$null)
+            if ($LASTEXITCODE -ne 0) { $base = '' }
+        }
+        if (-not $base) {
+            Write-Host '无上一版本提交，本次只发布 mag-server' -ForegroundColor Yellow
+            return @('mag-server')
+        }
+        $head = [string](& git rev-parse HEAD)
+        if ($base.Trim() -eq $head.Trim()) {
+            Write-Host '与上一发布提交相同，本次只发布 mag-server' -ForegroundColor Yellow
+            return @('mag-server')
+        }
+        $files = @(& git diff --name-only $base.Trim() $head.Trim())
+        $picked = @(Resolve-ReleaseServices -Files $files)
+        return ,$picked
     }
 
     function Wait-Healthy {
@@ -148,13 +390,10 @@ try {
         return $false
     }
 
-    # 需要流转的镜像集合(核心三件;可 -InfraTar 打进 infra)
     function Get-ImageSet {
-        param([string]$ver)
-        $set = @("${repo}/mag-server:$ver")
-        docker images --format '{{.Repository}}:{{.Tag}}' | Out-Null; # 刷新
-        if (docker images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -eq "${repo}/mag-front:local" }) { $set += "${repo}/mag-front:local" }
-        if (docker images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -eq "${repo}/device-gateway:local" }) { $set += "${repo}/device-gateway:local" }
+        param([string]$ver, [string[]]$services)
+        $set = @()
+        foreach ($svc in $services) { $set += "${repo}/$(Get-ImageName $svc):$ver" }
         return ,$set
     }
 
@@ -181,17 +420,15 @@ try {
             if (-not $stable) { throw "无可用稳定版本可回滚(目标=$($T.Label))" }
             $stable[-1]
         }
-        Write-Host "⇚ 回滚[$($T.Label)]: $current → $target" -ForegroundColor Yellow
-        docker @($T.DockerArgs) images "${repo}/mag-server:$target" --format '{{.Repository}}:{{.Tag}}' | Out-Null
-        $exit = $LASTEXITCODE
-        $found = docker @($T.DockerArgs) images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -eq "${repo}/mag-server:$target" }
-        if (-not $found) { throw "回滚目标镜像不存在于目标机: ${repo}/mag-server:$target" }
-        $env:MAG_SERVER_TAG = $target
-        docker compose --env-file $envFilePath -f $composeFile up -d --no-build mag-server
-        if ($LASTEXITCODE -ne 0) { throw "compose up(回滚)失败: ${repo}/mag-server:$target" }
-        if (Wait-Healthy $gateUrl $HealthTimeout) {
+        $rollbackServices = @(Get-DeployedServices $target)
+        Write-Host "⇚ 回滚[$($T.Label)]: $current → $target ($($rollbackServices -join ','))" -ForegroundColor Yellow
+        if (-not (Test-ReleaseImage 'mag-server' $target) -and ($rollbackServices -contains 'mag-server')) {
+            throw "回滚目标镜像不存在于目标机: ${repo}/mag-server:$target"
+        }
+        $rolled = @(Invoke-AppUp $target $rollbackServices)
+        if (Wait-Release $rolled) {
             Set-Content -Path $currentFile -Value $target -NoNewline
-            New-HistoryRecord $target 'rollback' 'ok' "回滚目标=$target"
+            New-HistoryRecord $target 'rollback' 'ok' "回滚目标=$target" ($rolled -join ',')
             Write-Host "✔ 回滚完成,当前版本=$target" -ForegroundColor Green
         } else {
             New-HistoryRecord $target 'rollback' 'fail' '回滚后健康闸门仍不过'
@@ -203,13 +440,50 @@ try {
     # ---- 正常部署 ----
     $sha = [string](git rev-parse --short HEAD)
     if (-not $Version) { $Version = "v$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
+    $release = @(Select-ReleaseServices)
+    if ($release.Count -eq 0) {
+        New-HistoryRecord $Version 'deploy' 'skipped' "git=$sha 无应用层改动"
+        Write-Host "无应用层改动，跳过构建和重启。数据库、MQTT、地图、监控、Gitea 保持原样。版本指针仍是 $(if ($current) { $current } else { '无' })" -ForegroundColor Green
+        return
+    }
+    Write-Host "本次发布: $($release -join ', ')" -ForegroundColor Cyan
+    foreach ($svc in $release) { Save-RunningImage $svc $current }
 
     if ($Build) {
         if ($T.Host) { throw '-Build 仅支持本机(先本机构建,再经 -Target 分发)' }
-        Write-Host '构建 jar + 镜像(local tag)…' -ForegroundColor Cyan
-        & "$PSScriptRoot\build_mag_backend.ps1"
-        if ($LASTEXITCODE -ne 0) { throw '构建失败' }
-        docker compose --env-file $envFilePath -f $composeFile build mag-server
+        $packaged = @(
+            'mag-server', 'mag-product-worker', 'mag-telemetry-worker',
+            'mag-mission-service', 'mag-device-service', 'mag-spatial-service',
+            'mag-alarm-service', 'mag-product-service', 'mag-stream-service',
+            'mag-agent-service', 'mag-mcp-server'
+        )
+        if (@($release | Where-Object { $packaged -contains $_ }).Count) {
+            Write-Host '构建已改动服务的 jar…' -ForegroundColor Cyan
+            & "$PSScriptRoot\build_mag_backend.ps1"
+            if ($LASTEXITCODE -ne 0) { throw '构建失败' }
+        }
+        $extra = @($release | Where-Object { $_ -in @('mag-knowledge-service', 'mag-model-gateway') })
+        if ($extra.Count) {
+            Write-Host "构建 $($extra -join ',') …" -ForegroundColor Cyan
+            Push-Location 'mag-v2/backend'
+            try {
+                & .\mvnw.cmd -B -DskipTests -pl ($extra -join ',') -am package
+                if ($LASTEXITCODE -ne 0) { throw 'knowledge/gateway 构建失败' }
+            } finally { Pop-Location }
+        }
+        if ($release -contains 'mag-front') {
+            if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw '发布 mag-front 需要本机 npm' }
+            Write-Host '构建前端 dist…' -ForegroundColor Cyan
+            Push-Location 'mag-v2/web'
+            try {
+                & npm ci
+                if ($LASTEXITCODE -ne 0) { throw 'npm ci 失败' }
+                & npm run build
+                if ($LASTEXITCODE -ne 0) { throw '前端构建失败' }
+            } finally { Pop-Location }
+        }
+        Write-Host "构建镜像: $($release -join ', ')" -ForegroundColor Cyan
+        docker compose --env-file $envFilePath -f $composeFile build @release
         if ($LASTEXITCODE -ne 0) { throw '镜像构建失败' }
     }
 
@@ -218,9 +492,13 @@ try {
     # ---- 源机侧动作(打标/枚举镜像/save/registry push)必须面向本机 daemon ----
     # (脚本开头已把 DOCKER_HOST 切到目标;此处显式切回,动作序列与 bootstrap 同构)
     $env:DOCKER_HOST = if ($prevHost) { $prevHost } else { $null }
-    docker tag "${repo}/mag-server:local" "${repo}/mag-server:$Version"
-    if ($LASTEXITCODE -ne 0) { throw "版本打标失败(确认 ${repo}/mag-server:local 已构建)" }
-    $set = Get-ImageSet $Version
+    foreach ($svc in $release) {
+        $localRef = "${repo}/$(Get-ImageName $svc):local"
+        $verRef = "${repo}/$(Get-ImageName $svc):$Version"
+        docker tag $localRef $verRef
+        if ($LASTEXITCODE -ne 0) { throw "版本打标失败(确认 $localRef 已构建)" }
+    }
+    $set = Get-ImageSet $Version $release
 
     if ($T.Host) {
         if ($Push) {
@@ -268,23 +546,65 @@ try {
         # compose 在目标机跑会因 build: 段引用本地路径——up 一律 --no-build,这段仅被引用不执行 ✓
     }
 
-    $env:MAG_SERVER_TAG = $Version
-    docker compose --env-file $envFilePath -f $composeFile up -d --no-build mag-server
-    if ($LASTEXITCODE -ne 0) { throw 'compose up 失败(目标机镜像/网络自查?-Build 或 bootstrap 分发)' }
+    # ---- E3.1 部署前数据库快照(fail-closed) ----
+    # 放在切流量(Invoke-AppUp)前一步:新容器一起来就可能跑 Flyway,快照必须赶在那之前落盘。
+    $snapNote = ''
+    if (-not $SkipSnapshot) {
+        if ($T.Label -eq 'local') {
+            Write-Host '→ 部署前数据库快照(9 库,fail-closed)…' -ForegroundColor Cyan
+            $snapLog = Join-Path (Split-Path -Parent $PSScriptRoot) 'logs\predeploy_snapshot.log'
+            $pref = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'backup_data.ps1') -Keep 14 *> $snapLog
+            $snapRc = $LASTEXITCODE
+            $ErrorActionPreference = $pref
+            if ($snapRc -ne 0) {
+                New-HistoryRecord $Version 'deploy' 'fail' "git=$sha 快照失败,部署中止(栈未动)"
+                throw ("部署前快照失败(rc={0})——已中止,栈未被改动。日志: {1}" -f $snapRc, $snapLog)
+            }
+            $snapLine = @(Get-Content $snapLog | Where-Object { $_ -match 'backup dir:' })[-1]
+            $snapDir = if ($snapLine) { ($snapLine -replace '.*backup dir:\s*','').Trim() } else { '' }
+            $snapNote = if ($snapDir) { "snap=$(Split-Path -Leaf $snapDir)" } else { 'snap=ok' }
+            Write-Host "   快照完成: $snapDir" -ForegroundColor Green
+        } else {
+            Write-Host '⚠ 非本地目标,跳过部署前快照(须在目标机执行 backup_data.ps1,本机快照覆盖不到目标数据)' -ForegroundColor Yellow
+        }
+    }
 
-    if (Wait-Healthy $gateUrl $HealthTimeout) {
+    $upped = @(Invoke-AppUp $Version $release)
+    $svcNote = $upped -join ','
+
+    # ---- 健康闸门 + E3.4 冒烟,任一失败走同一条自动回滚路径 ----
+    $healthOk = Wait-Release $upped
+    $smokeOk = $true
+    if ($healthOk -and -not $SkipSmoke) {
+        if ($T.Label -eq 'local') {
+            Write-Host '☞ 部署后冒烟(8 条阻塞)…' -ForegroundColor Cyan
+            $pref = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'smoke_test.ps1')
+            $smokeRc = $LASTEXITCODE
+            $ErrorActionPreference = $pref
+            $smokeOk = ($smokeRc -eq 0)
+            if (-not $smokeOk) { Write-Host "✘ 冒烟未通过(rc=$smokeRc)——自动回滚" -ForegroundColor Red }
+        } else {
+            Write-Host '⚠ 非本地目标,冒烟须在目标机执行 smoke_test.ps1,本次跳过' -ForegroundColor Yellow
+        }
+    }
+
+    if ($healthOk -and $smokeOk) {
         Set-Content -Path $currentFile -Value $Version -NoNewline
-        New-HistoryRecord $Version 'deploy' 'ok' "git=$sha"
-        Write-Host "✔ 部署成功[$($T.Label)]: $Version(上一版=$(if ($current) { $current } else { '无' }))" -ForegroundColor Green
+        New-HistoryRecord $Version 'deploy' 'ok' "git=$sha $snapNote" $svcNote
+        Write-Host "✔ 部署成功[$($T.Label)]: $Version [$svcNote](上一版=$(if ($current) { $current } else { '无' })$(if ($snapNote) { ", $snapNote" }))" -ForegroundColor Green
     } else {
-        New-HistoryRecord $Version 'deploy' 'fail' "git=$sha"
-        Write-Host "✘ 健康闸门未通过($HealthTimeout s)——自动回滚" -ForegroundColor Red
+        $why = if (-not $healthOk) { "健康闸门未通过($HealthTimeout s)" } else { '冒烟未通过' }
+        New-HistoryRecord $Version 'deploy' 'fail' "git=$sha $snapNote $why" $svcNote
+        Write-Host "✘ $why——自动回滚" -ForegroundColor Red
         if ($current -and $current -ne $Version) {
-            $env:MAG_SERVER_TAG = $current
-            docker compose --env-file $envFilePath -f $composeFile up -d --no-build mag-server
-            if ($LASTEXITCODE -ne 0) { New-HistoryRecord $current 'rollback' 'fail' '自动回滚 up 失败,请人工介入'; throw '自动回滚 up 失败——请人工介入' }
-            if (Wait-Healthy $gateUrl $HealthTimeout) {
-                New-HistoryRecord $current 'rollback' 'ok' "部署 $Version 失败后自动回滚"
+            $rolled = @(Invoke-AppUp $current $upped)
+            if (-not $rolled.Count) { New-HistoryRecord $current 'rollback' 'fail' '自动回滚 up 失败,请人工介入'; throw '自动回滚 up 失败——请人工介入' }
+            if (Wait-Release $rolled) {
+                New-HistoryRecord $current 'rollback' 'ok' "部署 $Version 失败后自动回滚" ($rolled -join ',')
                 Write-Host "✔ 已自动回滚到稳定版: $current" -ForegroundColor Yellow
             } else {
                 New-HistoryRecord $current 'rollback' 'fail' '自动回滚后仍未恢复,请人工介入'
