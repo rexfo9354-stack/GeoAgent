@@ -6,9 +6,9 @@
 # 本脚本在 Windows 宿主安装 act_runner.exe（标签 deploy，无 docker:// 前缀 =
 # host 直跑），专供 ci.yml 的 deploy job，并写入 Startup 文件夹实现登录自启。
 #
-# 自启方案说明：Windows 服务（New-Service）下 act_runner v5 以 LocalSystem 启动
-# 会静默退出；schtasks 被本机安全策略拦截。用户会话 Startup 自启 = 与手工运行
-# 完全一致的环境，单机部署机（登录即用）场景等效。
+# 自启方案说明：Windows 服务（New-Service）下 act_runner 以 LocalSystem 启动会
+# 静默退出；改为「登录触发计划任务 + cmd 包装脚本」，既保留用户会话环境，又能把
+# daemon 日志落盘（Startup 文件夹 vbs 无法重定向输出，排障时完全不可观测）。
 #
 # 前置：scripts/gitea_init.ps1 已跑过（.env 有 MAG_GITEA_RUNNER_TOKEN）；
 #       宿主已有 git（deploy job 的 checkout 需要）。
@@ -72,14 +72,35 @@ if (-not (Test-Path (Join-Path $InstallDir ".runner")) -or $Force) {
   if ($LASTEXITCODE -ne 0) { throw "runner 注册失败（检查 Gitea 可达性与 token 有效性）" }
 }
 
-# --- 登录自启（Startup 文件夹 vbs，无窗口）+ 立即启动 ---
-$startup = [Environment]::GetFolderPath("Startup")
-$vbs = Join-Path $startup "mag-act-runner.vbs"
-$line = 'CreateObject("Wscript.Shell").Run "' + '"""' + $exe + '"" daemon --config """' + $cfg + '"""' + '", 0, False'
-[IO.File]::WriteAllText($vbs, $line, (New-Object System.Text.ASCIIEncoding))
-Start-Process -FilePath $exe -ArgumentList 'daemon', '--config', $cfg -WindowStyle Hidden
-Start-Sleep -Seconds 5
-if (-not (Get-Process act_runner -ErrorAction SilentlyContinue)) { throw "act_runner 启动失败，请手工执行：$exe daemon --config $cfg" }
+# --- 落盘日志 + cmd 包装脚本（daemon 的 stdout 必须重定向，否则崩了无据可查） ---
+$log = Join-Path $InstallDir "runner.log"
+$runCmd = Join-Path $InstallDir "run-runner.cmd"
+@"
+@echo off
+cd /d $InstallDir
+"$exe" daemon --config "$cfg" >> "$log" 2>&1
+"@ | Set-Content -Path $runCmd -Encoding ASCII
+
+# --- 登录自启：计划任务（AtLogOn，无窗口，计划任务托管 = 进程不随父 shell 退出） ---
+$taskName = "mag-act-runner"
+if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
+  Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+}
+$action = New-ScheduledTaskAction -Execute $runCmd -WorkingDirectory $InstallDir
+$trigger = New-ScheduledTaskTrigger -AtLogOn
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+  -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Days 0) `
+  -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings `
+  -Description "mag-stack CD deploy runner (act_runner host mode, label=deploy)" -Force | Out-Null
+
+Get-Process act_runner -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Seconds 1
+Start-ScheduledTask -TaskName $taskName
+Start-Sleep -Seconds 8
+if (-not (Get-Process act_runner -ErrorAction SilentlyContinue)) {
+  throw "act_runner 启动失败，查看日志 $log；或手工执行：$runCmd"
+}
 
 Write-Host ""
 Write-Host "完成（登录自启已写入 $vbs）。" -ForegroundColor Green

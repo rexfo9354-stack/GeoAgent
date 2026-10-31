@@ -9,12 +9,13 @@ name: mag-v2 CI/CD
 #   - 容器 runner（mag-gitea-runner，compose devops profile）：
 #       runs-on: java         → maven:3.9-eclipse-temurin-21（自带 JDK21/Maven）
 #       runs-on: ubuntu-latest→ node:20-bookworm
-#   - 宿主 runner（Windows 服务 mag-act-runner，cicd/install_host_runner.ps1 安装）：
+#   - 宿主 runner（计划任务 mag-act-runner，cicd/install_host_runner.ps1 安装）：
 #       runs-on: deploy       → host 直跑（需要真 docker CLI / PowerShell）
 #
-# 离线环境：MAG_GITEA_ACTIONS_URL=self，actions/checkout@v4 从本地 Gitea 的
-# actions/checkout 仓库解析（cicd/mirror_actions.ps1 从 gitea.com 迁移而来），
-# 不依赖 github.com 可达。
+# 离线环境：Gitea 1.24.7 起 DEFAULT_ACTIONS_URL 只认 github/self（自定义 URL 已被
+# 移除，短写法会被静默 fallback 到 github.com）。因此 action 一律写成全限定 URL，
+# 直连本地 Gitea 的 actions 镜像（cicd/mirror_actions.ps1 从 gitea.com 迁移而来）：
+#   容器 job → http://mag-gitea:3000/actions/...   宿主 deploy → http://127.0.0.1:3300/actions/...
 on:
   push:
     branches: [main]
