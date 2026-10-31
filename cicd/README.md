@@ -38,15 +38,35 @@ git push -u origin <当前分支>
 powershell -File cicd\mirror_actions.ps1 -AdminPassword '<口令>' -SetSelf
 ```
 
-之后全自动：PR / push 触发 `.github/workflows/ci.yml` 的 CI 闸门（backend/frontend job，
+之后全自动：PR / push 触发 `.github/workflows/ci.yml` 的三个 CI 闸门（`backend`/`frontend`/`go`，
 跑在容器 runner 上）；main 或 `v*` tag push 且闸门全绿后，deploy job（宿主 runner）
-自动构建镜像推 registry 并调 `deploy_mag_stack.ps1` 部署 + 健康闸门。
+自动构建镜像并调 `deploy_mag_stack.ps1` 部署 + 健康闸门。
+
+三个 CI job 各自带 `timeout-minutes` 与按分支的 `concurrency(cancel-in-progress)`
+（单 runner `capacity=1`，连续 push 时旧运行直接取消，不排队堆叠）；deploy 用独立
+concurrency group 且不取消，部署串行排队、不会被新 push 打断。
+
+CI job 用的自建镜像（需本机先构建一次，镜像不入库）：
+
+| 标签 | 镜像 | 构建命令 |
+|---|---|---|
+| `java` | `mag-stack/runner-java:local` | `docker build -f script/docker/runner-java.Dockerfile -t mag-stack/runner-java:local .` |
+| `ubuntu-latest`（go job） | `mag-stack/runner-go:local` | `docker build -f script/docker/runner-go.Dockerfile -t mag-stack/runner-go:local .` |
+
+两个镜像都必须自带 node20——`actions/checkout` 是 JS action，容器内没有 node 会直接失败。
 
 ```powershell
 # 日常手动操作仍可用：
 powershell -File scripts\deploy_mag_stack.ps1 -Rollback [-To v0.0.9]   # 回滚
 powershell -File scripts\registry_retention.ps1 -InstallTask           # 镜像保留策略（一次性）
 ```
+
+CI 部署位的两条硬约定（run#17/run#18 踩过）：
+
+- `.env` 被 gitignore，CI 工作区里不存在 → deploy job 用 `MAG_ENV_FILE` 指向宿主固定副本
+  `C:\ProgramData\mag-act-runner\env\mag-stack.env`（改配置改这份，别改仓库里的 `.env` 期望它生效）。
+- 部署账本与当前版本指针都随 `MAG_DEPLOY_HISTORY` 落到仓库 `script/docker/` 下，
+  面板才看得见、`-Rollback` 才找得到上一稳定版（工作区是临时的，写里面等于丢）。
 
 ## 约定
 

@@ -2,15 +2,18 @@ name: mag-v2 CI/CD
 
 # 单机仓库的 CI/CD 接线：
 #   CI 闸门（PR + 所有 push）——编译/测试/类型检查 + 无 DB 依赖的对账闸门。
-#   CD（仅 main / v* tag push，且闸门全绿）——构建镜像推本地 registry，
+#   CD（仅 main / v* tag push，且闸门全绿）——构建镜像（本地 tag，回滚即取本地镜像），
 #     调 scripts/deploy_mag_stack.ps1 部署本机栈并做健康闸门（失败自动回滚上一稳定版）。
 #
 # Runner 拓扑（详见 cicd/README.md）：
 #   - 容器 runner（mag-gitea-runner，compose devops profile）：
-#       runs-on: java         → maven:3.9-eclipse-temurin-21（自带 JDK21/Maven）
-#       runs-on: ubuntu-latest→ node:20-bookworm
+#       runs-on: java          → mag-stack/runner-java:local（JDK21/Maven + node20 + python3）
+#       runs-on: ubuntu-latest → frontend: node:20-bookworm；go: mag-stack/runner-go:local
 #   - 宿主 runner（计划任务 mag-act-runner，cicd/install_host_runner.ps1 安装）：
-#       runs-on: deploy       → host 直跑（需要真 docker CLI / PowerShell）
+#       runs-on: deploy        → host 直跑（需要真 docker CLI / PowerShell）
+#
+# 并发/超时：单 runner capacity=1，CI 三个 job 各自按分支取消旧运行（同一 commit 连续 push
+# 不排队堆叠），deploy 独立 group 且 cancel-in-progress=false（不被打断，串行排队）。
 #
 # 离线环境：Gitea 1.24.7 起 DEFAULT_ACTIONS_URL 只认 github/self（自定义 URL 已被
 # 移除，短写法会被静默 fallback 到 github.com）。因此 action 一律写成全限定 URL，
@@ -25,6 +28,12 @@ on:
 jobs:
   backend:
     runs-on: java
+    # 单 runner capacity=1：不加超时的话一个卡死 job 会占满唯一执行位直到 runner.timeout(30m)
+    timeout-minutes: 20
+    # 连续 push 时取消同分支的旧 CI（deploy 用独立 group，不会被这里打断）
+    concurrency:
+      group: ci-backend-${{ github.ref }}
+      cancel-in-progress: true
     container:
       # 显式指定镜像（内含 node20+git）：act_runner v0.6.1 的标签→镜像映射
       # 与注册声明脱节，workflow 级指定最可靠；镜像构建见 script/docker/runner-java.Dockerfile
@@ -50,6 +59,10 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: ci-frontend-${{ github.ref }}
+      cancel-in-progress: true
     container:
       image: node:20-bookworm
       volumes:
@@ -72,11 +85,43 @@ jobs:
         working-directory: mag-v2/web
         run: npm run build
 
+  go:
+    # Go 侧闸门：device-gateway（Linux 部署）+ GoManege 面板（Windows 专用，交叉编译）
+    # 镜像见 script/docker/runner-go.Dockerfile（golang:1.25 + node20，checkout 需要 node）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: ci-go-${{ github.ref }}
+      cancel-in-progress: true
+    container:
+      image: mag-stack/runner-go:local
+      volumes:
+        - gomod-cache:/go/pkg/mod
+        - gocache:/root/.cache/go-build
+    env:
+      GITHUB_SERVER_URL: http://mag-gitea:3000
+    steps:
+      - uses: http://mag-gitea:3000/actions/checkout@v4
+      - name: device-gateway build + vet
+        working-directory: device-gateway
+        run: |
+          go build -trimpath -o /tmp/device-gateway .
+          go vet ./...
+      - name: GoManege 交叉编译 + vet（internal/monitor 直接依赖 golang.org/x/sys/windows，只能 GOOS=windows 验证）
+        working-directory: GoManege
+        env:
+          GOOS: windows
+          GOARCH: amd64
+        run: |
+          go build -trimpath -o /tmp/gomanege.exe .
+          go vet ./...
+
   deploy:
     # 宿主直跑：真 docker CLI + PowerShell；失败自动回滚由 deploy_mag_stack.ps1 兜底。
     # 若需收紧为人工确认，可在 Gitea 把 main 设为受保护分支或改用 environment review。
     runs-on: deploy
-    needs: [backend, frontend]
+    timeout-minutes: 20
+    needs: [backend, frontend, go]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
     concurrency:
       group: deploy-mag-stack
@@ -93,6 +138,8 @@ jobs:
         shell: cmd
         run: |
           powershell -NoProfile -Command "if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME } else { $v = 'sha-' + $env:GITHUB_SHA.Substring(0,7) }; Add-Content -Path $env:GITHUB_ENV -Value ('MAG_DEPLOY_VERSION=' + $v)"
-      - name: Build + push + deploy + health gate（调既有 CD 流水线，部署逻辑唯一收敛点）
+      - name: Build + deploy + health gate（调既有 CD 流水线，部署逻辑唯一收敛点）
+        # 不带 -Push/-Registry：本机目标下 push 分支只在 -Target(远程/演练位) 时执行，
+        # 传了等于空操作（registry _catalog 至今为空）。本机部署靠本地镜像 tag 供回滚。
         shell: cmd
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_mag_stack.ps1 -Version %MAG_DEPLOY_VERSION% -Build -Push -Registry 127.0.0.1:5000 -EnvFile %MAG_ENV_FILE%
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_mag_stack.ps1 -Version %MAG_DEPLOY_VERSION% -Build -EnvFile %MAG_ENV_FILE%

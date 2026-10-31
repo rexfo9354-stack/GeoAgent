@@ -68,8 +68,13 @@ try {
     # 账本默认落在 repo 内；CI 在 runner 工作区里执行时用 MAG_DEPLOY_HISTORY 指回仓库里的规范路径，
     # 否则部署记录会写进临时工作区，GoManege CI/CD 面板（读仓库内账本）看不到 CI 产生的部署。
     $historyFile = if ($env:MAG_DEPLOY_HISTORY) { $env:MAG_DEPLOY_HISTORY } else { 'script/docker/deploy_history.jsonl' }
-    if ($T.Label -eq 'local') { $currentFile = 'script/docker/.deploy-current.txt' }
-    else { $currentFile = "script/docker/.deploy-current.$($T.Label).txt" }
+    # 当前版本指针必须与账本同域：CI 每次都是干净 checkout 的临时工作区，指针若留在工作区里，
+    # 下一次运行就丢失 → -Rollback 找不到目标。默认跟随账本目录，可用 MAG_DEPLOY_CURRENT 覆盖。
+    $stateDir = if ($env:MAG_DEPLOY_CURRENT) { $env:MAG_DEPLOY_CURRENT }
+                elseif ($env:MAG_DEPLOY_HISTORY) { Split-Path -Parent $env:MAG_DEPLOY_HISTORY }
+                else { 'script/docker' }
+    if ($T.Label -eq 'local') { $currentFile = Join-Path $stateDir '.deploy-current.txt' }
+    else { $currentFile = Join-Path $stateDir ".deploy-current.$($T.Label).txt" }
 
     function Get-StableVersions {
         param([string[]]$Exclude)

@@ -22,9 +22,9 @@ container:
   # job 容器网络（compose 网络显式命名 mag-net）
   network: "mag-net"
   privileged: false
-  # 卷白名单：CI 闸门的依赖缓存（ci.yml backend/frontend job 的 container.volumes）。
+  # 卷白名单：CI 闸门的依赖缓存（ci.yml backend/frontend/go job 的 container.volumes）。
   # named volume 不存在时 docker 会自动创建；置 [] 将拒绝所有声明导致 CI 失败。
-  valid_volumes: ["maven-cache", "npm-cache"]
+  valid_volumes: ["maven-cache", "npm-cache", "gomod-cache", "gocache"]
 
 host:
   workdir_parent: /data/workspace
