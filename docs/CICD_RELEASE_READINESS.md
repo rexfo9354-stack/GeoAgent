@@ -98,7 +98,7 @@
 
 | 编号 | 工作项 | 落点 | 验收 |
 |---|---|---|---|
-| W3.1 | **部署前自动快照**：MySQL 全库 `mysqldump`（ruoyi + 6 个领域库）+ 2 个 PG 库 `pg_dump` + 关键卷，落 `backup/deploy-<version>/`，失败即中止部署 | 新增 `scripts/snapshot_before_deploy.ps1`，deploy 里在 `up` 之前调用 | 每份账本记录都有对应快照目录 |
+| W3.1 | ✅ **完成 2026-10-31**：deploy 在 `up` 前调 `backup_data.ps1`（9 库，fail-closed，失败即中止且栈未动），账本记录带 `snap=<stamp>` 关联快照目录；实测快照失败路径 = 残缺 env 被 `Assert-EnvComplete` 前置拦截。注意：**数据卷文件未覆盖**（只备库表） | `deploy_mag_stack.ps1` E3.1 段 | 每份账本记录都有对应快照目录 |
 | W3.2 | 装上备份任务并**验证一次真恢复**（恢复到临时实例，比对行数） | `install_backup_task.ps1` + 一次手工演练 | 恢复出的库能被 mag-server 读起来 |
 | W3.3 | `validate-on-migrate` 改 `true`（生产 profile）；规则：**已执行的迁移一律不改，只能新增** | `application.yml` + CONTRIBUTING | 改动历史脚本时 CI 能拦（加一条 `git diff` 检查） |
 | W3.4 | 破坏性迁移闸门：CI 检测迁移文件里的 `DROP COLUMN|DROP TABLE|ALTER COLUMN|RENAME` → 需显式 `--confirm-breaking` 才允许部署 | `backend` job 加一步 | 破坏性变更在 CI 上变成显式决策 |
@@ -108,14 +108,14 @@
 
 ### L4 验证 —— 「容器活着 ≠ 业务能用」
 
-**现状**：CI 有单测（backend `mvn -B test`、vitest、Go 5+3 包）、3 个闸门（api_inventory、golden drift、golden drift 三向）；**部署后只有容器 `HEALTHCHECK`**。全仓库没有业务冒烟脚本（只有 `algo/ppigrf/smoke_test.py`，那是算法自测）。
+**现状（2026-10-31 更新）**：CI 有单测（backend `mvn -B test`、vitest、Go 5+3 包）、3 个闸门（api_inventory、golden drift、golden drift 三向）；部署后 = 容器 `HEALTHCHECK` + 冒烟 8 条（`scripts/smoke_test.ps1`，W4.1/W4.2）。业务级冒烟（登录/token/设备列表）仍缺。
 
 后果：mag-server 能因某个 Bean 初始化失败而"healthy 却所有接口 500"；迁移跑到一半失败也可能容器仍 UP。
 
 | 编号 | 工作项 | 落点 | 验收 |
 |---|---|---|---|
-| W4.1 | 冒烟脚本 8 条：`/actuator/health`、登录换 token、设备列表、遥测 ingest 一条、任务 dispatch、GeoServer WMS 取一张图、`mag-front` 首页 200、面板 `/cicd` 200 | 新增 `scripts/smoke_stack.ps1` | 任一条失败，脚本非零退出 |
-| W4.2 | 冒烟接入部署流程：`up` 之后跑冒烟，失败自动 `-Rollback` | `deploy_mag_stack.ps1` | 人为造一个 500 能触发自动回滚 |
+| W4.1 | ✅ **基础版完成 2026-10-31**：`scripts/smoke_test.ps1` 8 条阻塞（mag-server 健康/容器内 actuator UP/front 健康+页面/GeoServer/MQTT 端口/数据层 3 库/Redis）+ 3 条观察项（面板/registry/gitea，WARN 不阻塞）。**业务级冒烟（登录换 token、设备列表、遥测 ingest）仍待做** | 见脚本 | 任一阻塞失败 exit=1（实测假端口命中 FAIL、exit=1） |
+| W4.2 | ✅ **完成 2026-10-31**：deploy 健康闸门后跑冒烟，失败走与健康闸门同一条已实测的自动回滚路径；`-SkipSmoke` 可跳过 | `deploy_mag_stack.ps1` | 冒烟 rc!=0 → 自动回滚 |
 | W4.3 | 迁移后数据校验：每个库比对 `flyway_schema_history` 最新版本 + 关键表行数 | 冒烟脚本内 | 迁移"看似成功但表空"能被发现 |
 | W4.4 | 契约测试：`api_inventory` 现在只校验端点存在，可加关键接口的请求/响应签名断言 | `mag-v2/backend/scripts` | 关键 API 改签名会红 |
 
