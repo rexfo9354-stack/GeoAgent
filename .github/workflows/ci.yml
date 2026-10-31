@@ -47,6 +47,10 @@ jobs:
       # 全限定 URL：Gitea 1.24.7 起 DEFAULT_ACTIONS_URL 不再支持自定义 URL（仅 github/self），
       # 短写法会被静默 fallback 到 github.com。写死本地 actions 镜像即可彻底离线。
       - uses: http://mag-gitea:3000/actions/checkout@v4
+      # 放在最前面：凭据泄漏要在 0 成本时拦住，等 mvn 跑完再报已经进 CI 日志了。
+      # 存量 62 条已进 .secrets-baseline.json（棘轮），这里只拦「新增」。
+      - name: Secret scan（已跟踪文件，只拦新增）
+        run: python3 scripts/secret_scan.py
       - name: Build & test backend（镜像内置 JDK21/Maven 3.9.16，直接用 mvn 跳过 wrapper 下载）
         working-directory: mag-v2/backend
         run: mvn -B test
