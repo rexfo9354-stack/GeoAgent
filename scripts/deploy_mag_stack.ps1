@@ -339,13 +339,20 @@ cat <&3
         }
         if (-not $Build) { return @('mag-server') }
         $base = ''
-        if ($current -match '^sha-([0-9a-fA-F]{7,40})$') {
-            $base = (& git rev-parse --verify "$($Matches[1])^{commit}" 2>$null)
-            if ($LASTEXITCODE -ne 0) { $base = '' }
-        } elseif ($current -match '^v') {
-            $base = (& git rev-parse --verify "$current^{commit}" 2>$null)
-            if ($LASTEXITCODE -ne 0) { $base = '' }
-        }
+        # 坑：EAP=Stop 时 native stderr 即使 2>$null 也会被包成 ErrorRecord 直接终止脚本
+        # （run#132 实测：CI 浅克隆里解析不了上一版本号 -> stderr -> job 红）。
+        # 必须临时降 EAP 再调 git，解析不到就走"只发布 mag-server"的 fallback。
+        $eapSave = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            if ($current -match '^sha-([0-9a-fA-F]{7,40})$') {
+                $base = [string](& git rev-parse --verify "$($Matches[1])^{commit}" 2>$null)
+                if ($LASTEXITCODE -ne 0) { $base = '' }
+            } elseif ($current -match '^v') {
+                $base = [string](& git rev-parse --verify "$current^{commit}" 2>$null)
+                if ($LASTEXITCODE -ne 0) { $base = '' }
+            }
+        } finally { $ErrorActionPreference = $eapSave }
         if (-not $base) {
             Write-Host '无上一版本提交，本次只发布 mag-server' -ForegroundColor Yellow
             return @('mag-server')
@@ -370,7 +377,12 @@ cat <&3
         while ((Get-Date) -lt $deadline) {
             Start-Sleep -Seconds 3
             if ($byContainer) {
-                $st = (& docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' mag-server 2>$null)
+                # 同 run#132 的坑：容器偶发不在时 docker inspect 的 stderr 会终止脚本，降 EAP
+                $eapSave = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                try {
+                    $st = (& docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' mag-server 2>$null)
+                } finally { $ErrorActionPreference = $eapSave }
                 if ($st -eq 'healthy') {
                     Write-Host '   container health = healthy ✓'
                     return $true
