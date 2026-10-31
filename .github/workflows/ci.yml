@@ -23,7 +23,9 @@ jobs:
   backend:
     runs-on: java
     container:
-      image: maven:3.9-eclipse-temurin-21
+      # 显式指定镜像（内含 node20+git）：act_runner v0.6.1 的标签→镜像映射
+      # 与注册声明脱节，workflow 级指定最可靠；镜像构建见 script/docker/runner-java.Dockerfile
+      image: mag-stack/runner-java:local
       volumes:
         - maven-cache:/root/.m2   # act_runner 卷白名单见 script/docker/gitea/runner-config.yaml
     env:
