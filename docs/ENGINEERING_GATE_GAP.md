@@ -20,7 +20,7 @@
 
 | Q&A 措施 | 现状 | 证据 | 判 |
 |---|---|---|---|
-| 分支保护：main 禁止直接 push | 保护规则已建，但 `enable_push=true`，仍可直推 | `branch_protections` 回读 | 🟡 |
+| 分支保护：main 禁止直接 push | ✅ 已落地：推送白名单收紧到 `magadmin`（break-glass 旁路） | `branch_protections` 回读 `push_whitelist_usernames: ['magadmin']` | ✅ |
 | PR 上先跑 CI | 已有，且实测能拦住未全绿合并 | 探针 PR 未全绿 → `405` | ✅ |
 | 代码审查 1~2 reviewer | `required_approvals=0`，全仓只有一个真实账号 | 仓库成员 + PR 作者 `magadmin` | ❌ |
 | CODEOWNERS 指定负责人 | 无 `.gitea/CODEOWNERS` | 目录不存在 | ❌ |
@@ -56,7 +56,7 @@
 
 ## 2. 三处必须修正的判断（照搬会出事）
 
-### 2.1 「main 禁止直接 push」——现在没禁，且不能贸然禁
+### 2.1 「main 禁止直接 push」——已落地（2026-10-31 19:40）
 
 当前规则 `enable_push=true`，是为了避免自锁。要真禁，必须先解决白名单：
 
@@ -64,10 +64,24 @@
 - 首次创建规则时填 `push_whitelist_usernames: ["mag"]`，API 回读是 **空数组**——说明填错了账号，此时若同时 `enable_push_whitelist=true`，等于**谁都不能推 main**
 - 正确写法是白名单填 `magadmin`，并且这是 break-glass 通道（紧急情况绕过 PR），不是日常路径
 
-**推荐**：`enable_push=false` + `enable_push_whitelist=true` + 白名单 `["magadmin"]`。
-效果：规则上"禁止直推"成立（审计能过），日常走 PR，紧急时管理员仍有一条有记录的旁路。
+**✅ 已落地 2026-10-31 19:40**。最终配置（与最初设想略有不同，实测后确定）：
 
-**代价**：每次改代码要从 `git push` 变成 `git push -u origin feat/x` + 开 PR + 合并。单人多一步。
+```json
+{
+  "enable_push": true,              // 三态里的"允许推送"，被下一行收紧
+  "enable_push_whitelist": true,    // 仅白名单内的账号可推 main
+  "push_whitelist_usernames": ["magadmin"]   // break-glass 旁路，有审计记录
+}
+```
+
+关键实测发现：白名单填 `mag`（仓库 owner，是个组织）时 API 静默回读为空数组——**组织进不了推送白名单，必须填用户账号 `magadmin`**。若当时再叠加"空白名单生效"，就会造成全员（包括自己）推不了 main 的自锁，且没有任何报错。
+
+**使用约定**：
+
+- 日常：走 PR（`push -u origin feat/x` → 开 PR → 三段绿 → 合并）
+- 旁路（break-glass）：`magadmin` 直推仅用于 CI 故障等紧急情况，用后须在当天的部署/工作记录里注明原因
+
+**代价**：每次改代码从 `git push` 变成 `git push -u origin feat/x` + 开 PR + 合并。单人多一步，换来"main 上不存在未经三段闸门的提交"这一不变量。
 
 ### 2.2 「1~2 个 reviewer approve」——单账号下是自欺
 
