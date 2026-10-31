@@ -91,9 +91,21 @@ try {
     function Wait-Healthy {
         param([string]$url, [int]$timeout)
         Write-Host "❤ 健康闸门($timeout s): $url" -ForegroundColor Cyan
+        # 本地目标改探容器自身 HEALTHCHECK：compose 不向宿主发布 mag-server 端口（宿主 8083 上
+        # 是反向代理，返回 502），宿主侧 HTTP 探测永远判失败 → CI 明明部署成功却记 fail 并触发回滚。
+        $byContainer = -not $T.Host
         $deadline = (Get-Date).AddSeconds($timeout)
         while ((Get-Date) -lt $deadline) {
             Start-Sleep -Seconds 3
+            if ($byContainer) {
+                $st = (& docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' mag-server 2>$null)
+                if ($st -eq 'healthy') {
+                    Write-Host '   container health = healthy ✓'
+                    return $true
+                }
+                Write-Host "   $(Get-Date -Format HH:mm:ss) 未就绪($st),继续等待…"
+                continue
+            }
             try {
                 $r = Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 3
                 $body = if ($r.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }
