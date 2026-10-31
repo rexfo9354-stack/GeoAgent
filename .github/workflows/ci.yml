@@ -81,6 +81,11 @@ jobs:
     concurrency:
       group: deploy-mag-stack
       cancel-in-progress: false   # 部署不被并发打断，排队执行
+    env:
+      # .env 不入库（gitignore），CI 工作区 checkout 不出来 → 由宿主固定位置提供，改配置改这一处
+      MAG_ENV_FILE: C:\ProgramData\mag-act-runner\env\mag-stack.env
+      # 账本回写到面板读取的规范路径（脚本默认写相对路径 = 临时工作区，面板看不到 CI 部署）
+      MAG_DEPLOY_HISTORY: E:\GeoAgent\mag-stack\script\docker\deploy_history.jsonl
     steps:
       # 宿主直跑，解析不到 mag-gitea 服务名；宿主侧走 3300 端口映射
       - uses: http://127.0.0.1:3300/actions/checkout@v4
@@ -90,4 +95,4 @@ jobs:
           powershell -NoProfile -Command "if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME } else { $v = 'sha-' + $env:GITHUB_SHA.Substring(0,7) }; Add-Content -Path $env:GITHUB_ENV -Value ('MAG_DEPLOY_VERSION=' + $v)"
       - name: Build + push + deploy + health gate（调既有 CD 流水线，部署逻辑唯一收敛点）
         shell: cmd
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_mag_stack.ps1 -Version %MAG_DEPLOY_VERSION% -Build -Push -Registry 127.0.0.1:5000 -EnvFile script/docker/.env
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_mag_stack.ps1 -Version %MAG_DEPLOY_VERSION% -Build -Push -Registry 127.0.0.1:5000 -EnvFile %MAG_ENV_FILE%

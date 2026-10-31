@@ -65,7 +65,9 @@ $prevHost = $env:DOCKER_HOST
 if ($T.Host) { $env:DOCKER_HOST = $T.Host }
 
 try {
-    $historyFile = 'script/docker/deploy_history.jsonl'
+    # 账本默认落在 repo 内；CI 在 runner 工作区里执行时用 MAG_DEPLOY_HISTORY 指回仓库里的规范路径，
+    # 否则部署记录会写进临时工作区，GoManege CI/CD 面板（读仓库内账本）看不到 CI 产生的部署。
+    $historyFile = if ($env:MAG_DEPLOY_HISTORY) { $env:MAG_DEPLOY_HISTORY } else { 'script/docker/deploy_history.jsonl' }
     if ($T.Label -eq 'local') { $currentFile = 'script/docker/.deploy-current.txt' }
     else { $currentFile = "script/docker/.deploy-current.$($T.Label).txt" }
 
