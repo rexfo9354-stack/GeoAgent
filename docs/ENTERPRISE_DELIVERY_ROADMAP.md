@@ -83,7 +83,7 @@
 | 动作 | 具体做法 | 验收证据 |
 |---|---|---|
 | E3.1 部署前快照 | `deploy_mag_stack.ps1` 在 `up` 之前对 9 个库做快照，失败即中止部署 | 故意让快照失败 → 部署不启动 |
-| E3.2 备份任务落地 | 装 `mag-data-backup` 计划任务（每日 + 保留 14 天），**并真的恢复一次** | 任务状态 `Ready`；恢复演练有 log |
+| E3.2 ✅ **已完成 2026-10-31 20:00** | `mag-data-backup` 计划任务已注册（每日 03:00，`-Keep 14`，State=Ready，NextRun=11-01 03:00）；当日手动备份 9 库全非空（ry-vue 864KB / mag_knowledge 1.7MB / mag_tele 841KB 等），并用 `drill_restore_sidecar.ps1` 验了一次真恢复：MySQL 侧车库 102 表 + sys_user=4，PostGIS 扩展+6 表，演练库已清理，生产未动 | 任务 Ready + 演练 log |
 | E3.3 冒烟脚本 | 8 条：登录 / 设备列表 / 遥测写入 / 地图瓦片 / agent 对话 / 知识检索 / 模型网关 / MQTT 上报 | 一个命令输出 8 行 PASS/FAIL |
 | E3.4 冒烟接入部署 | `deploy` 健康闸门之后跑冒烟，失败自动回滚（回滚逻辑已有，只差触发条件） | 部署坏版本 → 自动冒烟失败 → 自动回滚 → 账本记 `rollback ok` |
 | E3.5 RTO/RPO 声明 | 写进文档：RPO=24h（日备份）、RTO=30min（镜像回滚 + 快照还原） | 文档有数字，演练能对上 |
