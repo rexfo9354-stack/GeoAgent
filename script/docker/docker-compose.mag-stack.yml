@@ -1264,7 +1264,10 @@ services:
       GITEA_RUNNER_REGISTRATION_TOKEN: ${MAG_GITEA_RUNNER_TOKEN:-}
       GITEA_RUNNER_NAME: mag-runner
       # 双标签：ubuntu-latest=前端/Node job 默认容器；java=后端 Maven job（runs-on: java）
-      GITEA_RUNNER_LABELS: "ubuntu-latest:docker://node:20-bookworm,java:docker://maven:3.9-eclipse-temurin-21"
+      # java 标签用本地 runner-java 镜像（maven/JDK21 + node20 + git）：
+      # actions/checkout@v4 是 JS action，官方 maven 镜像无 node 会导致 job 必败；
+      # 镜像构建见 script/docker/runner-java.Dockerfile
+      GITEA_RUNNER_LABELS: "ubuntu-latest:docker://node:20-bookworm,java:docker://mag-stack/runner-java:local"
     volumes:
       - ./gitea/runner-config.yaml:/config/config.yaml:ro
       - mag-gitea-runner-data:/data
