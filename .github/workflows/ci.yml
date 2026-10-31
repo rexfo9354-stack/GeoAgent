@@ -34,7 +34,9 @@ jobs:
       # job 容器在 mag-net 内，经服务名访问 Gitea（ROOT_URL 的 127.0.0.1 容器内不可达）
       GITHUB_SERVER_URL: http://mag-gitea:3000
     steps:
-      - uses: actions/checkout@v4
+      # 全限定 URL：Gitea 1.24.7 起 DEFAULT_ACTIONS_URL 不再支持自定义 URL（仅 github/self），
+      # 短写法会被静默 fallback 到 github.com。写死本地 actions 镜像即可彻底离线。
+      - uses: http://mag-gitea:3000/actions/checkout@v4
       - name: Build & test backend（镜像内置 JDK21/Maven 3.9.16，直接用 mvn 跳过 wrapper 下载）
         working-directory: mag-v2/backend
         run: mvn -B test
@@ -55,7 +57,7 @@ jobs:
       GITHUB_SERVER_URL: http://mag-gitea:3000
       npm_config_cache: /root/.npm
     steps:
-      - uses: actions/checkout@v4
+      - uses: http://mag-gitea:3000/actions/checkout@v4
       - name: Install deps
         working-directory: mag-v2/web
         run: npm ci
@@ -79,7 +81,8 @@ jobs:
       group: deploy-mag-stack
       cancel-in-progress: false   # 部署不被并发打断，排队执行
     steps:
-      - uses: actions/checkout@v4
+      # 宿主直跑，解析不到 mag-gitea 服务名；宿主侧走 3300 端口映射
+      - uses: http://127.0.0.1:3300/actions/checkout@v4
       - name: Resolve version（tag push = vX.Y.Z；main push = sha-xxxxxxx）
         shell: cmd
         run: |
