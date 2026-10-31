@@ -35,9 +35,9 @@ jobs:
       GITHUB_SERVER_URL: http://mag-gitea:3000
     steps:
       - uses: actions/checkout@v4
-      - name: Build & test backend（容器自带 JDK21/Maven，不依赖 setup-java 下载）
+      - name: Build & test backend（镜像内置 JDK21/Maven 3.9.16，直接用 mvn 跳过 wrapper 下载）
         working-directory: mag-v2/backend
-        run: sh mvnw -B test   # 用 sh 显式执行：Windows 上 git 不保留 mvnw 可执行位
+        run: mvn -B test
       - name: Inventory gate (api_inventory vs docs 产物)
         working-directory: mag-v2/backend/scripts
         run: python3 api_inventory_scan.py --check
