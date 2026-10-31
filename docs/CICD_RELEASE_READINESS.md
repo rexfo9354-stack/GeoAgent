@@ -162,7 +162,7 @@
 |---|---|---|
 | 1 ✅ | ~~token 外置到环境变量~~ **已完成 2026-10-31 17:55** | 见 §P0 执行记录 |
 | 2 ✅ | ~~面板功能入库~~ **已完成 2026-10-31 18:00**（`710d3fd`，14 文件 7295 行） | 干净 clone + build 后 `/cicd` 可用，A5 转为 ✔ |
-| 3 | main 加分支保护 + 必需检查 | 零代码，5 分钟，拦住"红灯也能上线" |
+| 3 ✅ | ~~main 加分支保护 + 必需检查~~ **已完成 2026-10-31 18:30** | 见 §P0-3 执行记录 |
 | 4 | `.gitignore` 补 `__pycache__/`、`*.pyc`，`git rm --cached` 那 24 个 pyc；删 `device-gateway;C` 空目录 | 仓库卫生，顺手做完 |
 
 **P0-1 执行记录（token 外置）**
@@ -187,6 +187,30 @@
 - **单测**：新增 6 个测试（优先级、兜底、空白视为未设置、`TokenSource` 不泄露、`Masked` 不含前缀），`cfg/logx/mqttwatch` 三包全 `ok`。
 
 仍待处理：`.env` 里的 token 与 Gitea 上的实际凭据没有轮换机制；面板进程目前靠 `run_in_background` 会话托管，重启后须由 `start_all.ps1` 拉起才会自动注入环境变量。
+
+**P0-3 执行记录（main 分支保护）**
+
+`POST /api/v1/repos/mag/mag-stack/branch_protections`，回读结果：
+
+| 字段 | 值 | 说明 |
+|---|---|---|
+| `enable_push` | `true` | 不限制推送（单人开发，避免自锁）；白名单留空不启用 |
+| `enable_status_check` | `true` | 合并前必须有绿检查 |
+| `status_check_contexts` | `backend*` / `frontend*` / `go*` | **用 glob 而不是全名**，因为真实 context 带事件后缀：`mag-v2 CI/CD / backend (push)` 与 `(pull_request)` 是两条不同的 context |
+| `block_on_outdated_branch` | `true` | 基线分支前进后需重新通过检查 |
+| `required_approvals` | `0` | 单账号，强制审批无意义 |
+
+**绝不把 `deploy` 放进必需检查**：它 `if: push && main`，PR 场景恒为 `Blocked by required conditions`（探针 PR 实测确实出现该 pending），加进去会让所有 PR 永久无法合并。
+
+验证方式：用 `git commit-tree` 构造一个不改工作区的探针分支（`probe/bp-check`，HEAD 同树 + 一个 `docs/.bp-probe.md`），开 PR 后在 `frontend`/`go` 仍 `pending` 时调用合并 API：
+
+```
+POST /pulls/2/merge → 405 {"message":"Not all required status checks successful"}
+```
+
+闸门确实拦住了未全绿的合并。探针 PR 与分支在验证后删除，main 未受影响（仍为 `1e1daac`）。
+
+> 下一步见 `docs/ENTERPRISE_DELIVERY_ROADMAP.md`（E1–E4 阶段）。
 
 ### P1 · 让它"可控"（1–2 天）
 
@@ -229,7 +253,7 @@ W2.1 演练位常驻 → W2.3 预演门 → W6.1–6.3 通知与观察窗口 →
 P0 止血
 [x] W5.1 token 外置，git grep 不到明文（2026-10-31 完成）
 [x] A5  面板功能入库（2026-10-31 完成，710d3fd）
-[ ] W5.2 main 分支保护 + backend/frontend/go 必需检查
+[x] W5.2 main 分支保护 + backend/frontend/go 必需检查（2026-10-31 完成，glob 匹配事件后缀，不含 deploy）
 [ ] W0   .gitignore 补 pyc；git rm --cached 24 个 .pyc；删设备目录空壳
 
 P1 可控
