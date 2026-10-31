@@ -140,8 +140,9 @@ jobs:
   deploy:
     # 宿主直跑：真 docker CLI + PowerShell；失败自动回滚由 deploy_mag_stack.ps1 兜底。
     # 若需收紧为人工确认，可在 Gitea 把 main 设为受保护分支或改用 environment review。
+    # 共享库或 compose 变更会一次构建多个应用镜像，20 分钟不够。
     runs-on: deploy
-    timeout-minutes: 20
+    timeout-minutes: 45
     needs: [backend, frontend, go]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
     concurrency:
@@ -155,11 +156,13 @@ jobs:
     steps:
       # 宿主直跑，解析不到 mag-gitea 服务名；宿主侧走 3300 端口映射
       - uses: http://127.0.0.1:3300/actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Resolve version（tag push = vX.Y.Z；main push = sha-xxxxxxx）
         shell: cmd
         run: |
           powershell -NoProfile -Command "if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME } else { $v = 'sha-' + $env:GITHUB_SHA.Substring(0,7) }; Add-Content -Path $env:GITHUB_ENV -Value ('MAG_DEPLOY_VERSION=' + $v)"
-      - name: Build + deploy + health gate（调既有 CD 流水线，部署逻辑唯一收敛点）
+      - name: Build + deploy changed app services（LangChain4j 随 agent/网关/控制台 BFF 一起发布）
         # 不带 -Push/-Registry：本机目标下 push 分支只在 -Target(远程/演练位) 时执行，
         # 传了等于空操作（registry _catalog 至今为空）。本机部署靠本地镜像 tag 供回滚。
         shell: cmd

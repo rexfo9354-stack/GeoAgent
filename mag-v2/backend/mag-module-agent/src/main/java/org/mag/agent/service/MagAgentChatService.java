@@ -12,6 +12,7 @@ import org.mag.agent.mapper.MagAgentToolCallMapper;
 import org.mag.agent.plan.MagAgentIntent;
 import org.mag.agent.plan.MagAgentPlan;
 import org.mag.agent.plan.MagAgentPlanner;
+import org.mag.agent.plan.MagChatTurn;
 import org.mag.common.core.exception.ServiceException;
 import org.mag.security.MagOperatorContext;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,11 @@ public class MagAgentChatService {
     private final ObjectMapper objectMapper;
 
     public Map<String, Object> chat(String question, Long tenantId, Long userId, String operator) {
+        return chat(question, tenantId, userId, operator, null);
+    }
+
+    public Map<String, Object> chat(String question, Long tenantId, Long userId, String operator,
+                                    List<MagChatTurn> history) {
         if (question == null || question.isBlank()) {
             throw new ServiceException("question 不能为空");
         }
@@ -64,8 +70,15 @@ public class MagAgentChatService {
 
         List<Map<String, Object>> observations = new ArrayList<>();
         try {
-            MagAgentPlan plan = planner.plan(q);
+            MagAgentPlan plan = planner.plan(q, null, history);
             MagAgentIntent intent = plan.getIntent() == null ? new MagAgentIntent() : plan.getIntent();
+            String retrievalQ = q;
+            if (plan.getEffectiveQuestion() != null && !plan.getEffectiveQuestion().isBlank()) {
+                retrievalQ = plan.getEffectiveQuestion().trim();
+                if (retrievalQ.length() > 1800) {
+                    retrievalQ = retrievalQ.substring(0, 1800);
+                }
+            }
             run.setPlanner(plan.getPlanner());
             run.setPlanJson(objectMapper.writeValueAsString(plan));
             runMapper.updateById(run);
@@ -102,14 +115,15 @@ public class MagAgentChatService {
             // 3) 知识：仅 knowledge 意图调 Provider；业务问数默认跳过以降低延迟
             MagKnowledgeResult knowledge;
             if ("knowledge".equals(intentName)) {
-                knowledge = knowledgeProvider.retrieve(q, runId, tenantId, userId);
+                knowledge = knowledgeProvider.retrieve(retrievalQ, runId, tenantId, userId);
             } else {
                 knowledge = skippedKnowledge();
                 knowledge.setNote("业务意图 " + intentName + "，未调用知识检索");
             }
             run.setDifyStatus(knowledge.getStatus());
 
-            String answer = summarize(q, plan, intent, observations, knowledge);
+            String priorUser = plan.getEffectiveQuestion() == null ? null : lastUserQuestion(history);
+            String answer = summarize(q, plan, intent, observations, knowledge, priorUser);
             return finish(run, runId, t0, plan, intent, observations, knowledge, answer, q, knowledge);
         } catch (Exception e) {
             log.warn("agent chat failed runId={}: {}", runId, e.getMessage());
@@ -263,11 +277,72 @@ public class MagAgentChatService {
         }
     }
 
+    private static String lastUserQuestion(List<MagChatTurn> history) {
+        if (history == null) {
+            return null;
+        }
+        for (int i = history.size() - 1; i >= 0; i--) {
+            MagChatTurn t = history.get(i);
+            if (t != null && "user".equalsIgnoreCase(t.getRole())
+                && t.getContent() != null && !t.getContent().isBlank()) {
+                return t.getContent().trim();
+            }
+        }
+        return null;
+    }
+
+    private static final java.util.regex.Pattern ORDINAL = java.util.regex.Pattern.compile("第\\s*([1-5一二三四五])");
+
+    private static Integer followUpOrdinal(String q) {
+        if (q == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = ORDINAL.matcher(q);
+        if (!m.find()) {
+            return null;
+        }
+        return switch (m.group(1)) {
+            case "1", "一" -> 1;
+            case "2", "二" -> 2;
+            case "3", "三" -> 3;
+            case "4", "四" -> 4;
+            case "5", "五" -> 5;
+            default -> null;
+        };
+    }
+
+    private static String briefItem(Map<?, ?> m) {
+        Object sn = m.get("sn");
+        Object id = m.get("id");
+        Object status = m.get("onlineStatus") != null ? m.get("onlineStatus") : m.get("status");
+        Object name = m.get("name") != null ? m.get("name") : m.get("missionName");
+        StringBuilder one = new StringBuilder();
+        if (sn != null) {
+            one.append(sn);
+        } else if (id != null) {
+            one.append("id=").append(id);
+        }
+        if (name != null) {
+            if (!one.isEmpty()) {
+                one.append(' ');
+            }
+            one.append(name);
+        }
+        if (status != null) {
+            one.append(" [").append(status).append(']');
+        }
+        return one.isEmpty() ? "已列出" : one.toString();
+    }
+
     private static String summarize(String q, MagAgentPlan plan, MagAgentIntent intent,
                                     List<Map<String, Object>> observations,
-                                    MagKnowledgeResult knowledge) {
+                                    MagKnowledgeResult knowledge, String priorUser) {
         StringBuilder sb = new StringBuilder();
         sb.append("针对「").append(q).append("」：\n");
+        if (priorUser != null && !priorUser.isBlank()) {
+            String brief = priorUser.length() > 80 ? priorUser.substring(0, 80) + "…" : priorUser;
+            sb.append("- 承接上一问：「").append(brief).append("」\n");
+        }
         sb.append("- 意图：").append(intent.getIntent())
             .append("（置信度 ").append(String.format(java.util.Locale.ROOT, "%.2f", intent.getConfidence()))
             .append("，规划 ").append(plan.getPlanner()).append("）\n");
@@ -291,6 +366,10 @@ public class MagAgentChatService {
                 Object data = o.get("data");
                 if (data instanceof List<?> list) {
                     sb.append("返回 ").append(list.size()).append(" 条");
+                    Integer nth = followUpOrdinal(q);
+                    if (nth != null && nth >= 1 && nth <= list.size() && list.get(nth - 1) instanceof Map<?, ?> picked) {
+                        sb.append("\n  · 第 ").append(nth).append(" 个：").append(briefItem(picked));
+                    }
                     // 设备/任务简表
                     int shown = 0;
                     for (Object item : list) {

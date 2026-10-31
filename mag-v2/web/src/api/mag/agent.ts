@@ -55,13 +55,41 @@ export type DashboardChatTurn = {
   conversationId?: string;
 };
 
-export function agentChat(question: string) {
-  return request.post<any, ApiResult<AgentChatResult>>('/mag/agent/chat', { question });
+export type AgentChatHistoryTurn = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+export function agentChat(
+  question: string,
+  opts?: { history?: AgentChatHistoryTurn[]; conversationId?: string; appKey?: string }
+) {
+  return request.post<any, ApiResult<AgentChatResult>>('/mag/agent/chat', {
+    question,
+    history: opts?.history ?? [],
+    conversationId: opts?.conversationId,
+    appKey: opts?.appKey
+  });
 }
 
-/** 提问（流式）：事件 meta{runId} / delta{text} / result{全量} / error{message} */
-export function agentChatStream(question: string, onEvent: SseHandler, signal?: AbortSignal) {
-  return postSse('/mag/agent/chat/stream', { question }, onEvent, signal);
+/** 提问（流式）：事件 meta{runId} / delta{text} / result{全量} / error{message}。走 LangChain4j AiServices。 */
+export function agentChatStream(
+  question: string,
+  onEvent: SseHandler,
+  signal?: AbortSignal,
+  opts?: { history?: AgentChatHistoryTurn[]; conversationId?: string; appKey?: string }
+) {
+  return postSse(
+    '/mag/agent/chat/stream',
+    {
+      question,
+      history: opts?.history ?? [],
+      conversationId: opts?.conversationId,
+      appKey: opts?.appKey
+    },
+    onEvent,
+    signal
+  );
 }
 
 export function dashboardChat(question: string, conversationId?: string) {

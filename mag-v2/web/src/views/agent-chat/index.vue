@@ -7,6 +7,7 @@ import {
   agentChatStream,
   agentRecentRuns,
   agentRunDetail,
+  type AgentChatHistoryTurn,
   type AgentChatResult,
   type AgentRunRow
 } from '@/api/mag/agent';
@@ -29,9 +30,11 @@ const bubbles = ref<Bubble[]>([
   {
     role: 'system',
     content:
-      '开放提问：服务端意图 JSON → 地磁只读工具 / 澄清 / Dify 知识 → 同页审计。可问设备、任务、地磁方法等。'
+      'LangChain4j AiServices：同一段对话由服务端记忆续写。可问设备、任务、地磁知识；需要数据时由助手调用工具。'
   }
 ]);
+const history = ref<AgentChatHistoryTurn[]>([]);
+const conversationId = ref(newConversationId());
 const last = ref<AgentChatResult | null>(null);
 const recent = ref<AgentRunRow[]>([]);
 const listEl = ref<HTMLElement | null>(null);
@@ -79,21 +82,29 @@ async function scrollBottom() {
   }
 }
 
+function newConversationId() {
+  const rnd = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(16).slice(2);
+  return `web-${rnd}`;
+}
+
 async function send() {
   const q = input.value.trim();
   if (!q) {
     ElMessage.warning('请输入问题');
     return;
   }
+  const prior = history.value.slice(-8);
   bubbles.value.push({ role: 'user', content: q });
   bubbles.value.push({
     role: 'assistant',
     content: '',
-    meta: boundApp.value ? `MAG · ${boundApp.value.appKey}` : 'MAG 汇总'
+    meta: boundApp.value ? `LangChain4j · ${boundApp.value.appKey}` : 'LangChain4j'
   });
   const aiIndex = bubbles.value.length - 1;
   loading.value = true;
+  input.value = '';
   await scrollBottom();
+  let failed = false;
   try {
     await agentChatStream(q, (name, data) => {
       const ai = bubbles.value[aiIndex];
@@ -112,17 +123,34 @@ async function send() {
             meta: 'Dify'
           });
           bubbles.value[aiIndex + 1].meta = boundApp.value
-            ? `MAG · ${boundApp.value.appKey}`
-            : 'MAG 汇总';
+            ? `LangChain4j · ${boundApp.value.appKey}`
+            : 'LangChain4j';
         }
         if (!ai.content) {
           ai.content = String((data as AgentChatResult)?.answer ?? '');
         }
       } else if (name === 'error') {
+        failed = true;
         ai.content = `错误：${data?.message ?? '提问失败'}`;
         ai.meta = undefined;
       }
+    }, undefined, {
+      history: prior,
+      conversationId: conversationId.value,
+      appKey: boundAppKey.value || undefined
     });
+    if (!failed) {
+      const ai = bubbles.value.find((b, i) => i >= aiIndex && b.role === 'assistant' && b.source !== 'knowledge')
+        ?? bubbles.value[aiIndex];
+      const answer = (ai?.content || last.value?.answer || '').trim();
+      if (answer) {
+        const snippet = last.value?.dify?.status === 'OK' ? (last.value.dify.snippet || '').trim() : '';
+        const stored = (snippet ? `${snippet}\n${answer}` : answer).slice(0, 1000);
+        if (last.value?.runId) conversationId.value = last.value.runId;
+        history.value.push({ role: 'user', content: q });
+        history.value.push({ role: 'assistant', content: stored });
+      }
+    }
     await loadRecent();
   } catch (e) {
     const msg = e instanceof Error ? e.message : '提问失败';
@@ -132,6 +160,19 @@ async function send() {
     loading.value = false;
     await scrollBottom();
   }
+}
+
+function resetChat() {
+  history.value = [];
+  last.value = null;
+  conversationId.value = newConversationId();
+  bubbles.value = [
+    {
+      role: 'system',
+      content:
+        'LangChain4j AiServices：同一段对话由服务端记忆续写。可问设备、任务、地磁知识；需要数据时由助手调用工具。'
+    }
+  ];
 }
 
 /** Stage D：run 回放抽屉 */
@@ -184,7 +225,7 @@ onMounted(async () => {
   <div class="page">
     <PageHead
       title="智航对话"
-      subtitle="地磁智航 · MAG 自绘气泡 · 服务端调用 Dify API · 地磁工具与审计同页回显"
+      subtitle="地磁智航 · LangChain4j AiServices · 服务端会话记忆 · 工具由助手调用"
     >
       <template #actions>
         <el-select
@@ -245,6 +286,7 @@ onMounted(async () => {
             @keydown.ctrl.enter="send"
           />
           <el-button type="primary" :loading="loading" @click="send">发送</el-button>
+          <el-button :disabled="loading" @click="resetChat">新对话</el-button>
         </div>
       </section>
 

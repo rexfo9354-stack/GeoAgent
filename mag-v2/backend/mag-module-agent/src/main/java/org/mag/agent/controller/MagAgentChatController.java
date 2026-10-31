@@ -8,9 +8,9 @@ import org.mag.agent.entity.MagAgentRun;
 import org.mag.agent.service.MagAgentChatService;
 import org.mag.agent.service.MagDutyAskService;
 import org.mag.agent.service.MagGisAskService;
+import org.mag.agent.plan.MagChatTurn;
 import org.mag.common.core.R;
 import org.mag.common.core.exception.ServiceException;
-import org.mag.security.MagOperatorContext;
 import org.mag.security.utils.LoginHelper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
@@ -31,6 +31,7 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,10 +68,8 @@ public class MagAgentChatController {
 
     @PostMapping("/chat")
     public R<Map<String, Object>> chat(@RequestBody ChatBody body) {
-        Long userId = LoginHelper.getUserId();
-        String q = body == null ? null : body.getQuestion();
-        // 阶段2 §8.5：租户上下文由 mag-server 签发，随链路传给 KnowledgeProvider（http 实现召回层过滤）
-        return R.ok(chatService.chat(q, LoginHelper.getTenantId(), userId, MagOperatorContext.current()));
+        LoginHelper.getUserId();
+        return R.ok(forwardLc4jChat(body, LoginHelper.getTenantId()));
     }
 
     /**
@@ -79,17 +78,16 @@ public class MagAgentChatController {
      */
     @PostMapping("/chat/stream")
     public SseEmitter chatStream(@RequestBody ChatBody body) {
-        Long userId = LoginHelper.getUserId();
+        LoginHelper.getUserId();
         Long tenantId = LoginHelper.getTenantId();
-        String operator = MagOperatorContext.current();
-        String q = body == null ? null : body.getQuestion();
 
         SseEmitter emitter = new SseEmitter(300000L);
         sseExecutor.execute(() -> {
             try {
-                Map<String, Object> data = chatService.chat(q, tenantId, userId, operator);
+                Map<String, Object> data = forwardLc4jChat(body, tenantId);
                 emitter.send(SseEmitter.event().name("meta")
-                    .data(Map.of("runId", String.valueOf(data.getOrDefault("runId", "")))));
+                    .data(Map.of("runId", String.valueOf(data.getOrDefault("runId", "")),
+                        "planner", "lc4j")));
                 String answer = String.valueOf(data.getOrDefault("answer", ""));
                 // 逐段下发：6 字符一段 + 22ms 间隔（约 270 字/秒），前端气泡呈现可见的打字效果
                 for (int i = 0; i < answer.length(); i += 6) {
@@ -197,6 +195,95 @@ public class MagAgentChatController {
         return R.ok(data);
     }
 
+    /**
+     * 控制台智航对话走 mag-agent-service 的 LangChain4j AiServices。
+     * conversationId 作为 X-Mag-Run-Id，Redis 会话记忆按它续写。
+     */
+    private Map<String, Object> forwardLc4jChat(ChatBody body, Long tenantId) {
+        String q = body == null ? null : body.getQuestion();
+        if (q == null || q.isBlank()) {
+            throw new ServiceException("question 不能为空");
+        }
+        if (q.length() > 1800) {
+            throw new ServiceException("question 过长");
+        }
+        if (agentBaseUrl == null || agentBaseUrl.isBlank()) {
+            throw new ServiceException("LangChain4j 编排未配置（mag.agent.mcp.base-url）");
+        }
+        String memoryId = sanitizeMemoryId(body.getConversationId());
+        Map<String, Object> req = new LinkedHashMap<>();
+        req.put("question", q.trim());
+        if (body.getAppKey() != null && !body.getAppKey().isBlank()) {
+            req.put("appKey", body.getAppKey().trim());
+        }
+        String url = agentBaseUrl.replaceAll("/$", "") + "/agent/v1/chat";
+        HttpHeaders h = new HttpHeaders();
+        h.setContentType(MediaType.APPLICATION_JSON);
+        h.set("X-Mag-Run-Id", memoryId);
+        if (tenantId != null) {
+            h.set("X-Mag-Tenant-Id", String.valueOf(tenantId));
+        }
+        if (toolKey != null && !toolKey.isBlank()) {
+            h.set("X-Mag-Agent-Key", toolKey);
+        }
+        long t0 = System.currentTimeMillis();
+        try {
+            ResponseEntity<Object> resp = dutyRest.exchange(url, HttpMethod.POST,
+                new HttpEntity<>(req, h), Object.class);
+            if (!(resp.getBody() instanceof Map<?, ?> map)) {
+                throw new ServiceException("agent-service 返回空响应");
+            }
+            Object code = map.get("code");
+            Object data = map.get("data");
+            if (!(code instanceof Number) || ((Number) code).intValue() != 200 || !(data instanceof Map<?, ?> raw)) {
+                Object msg = map.get("msg");
+                throw new ServiceException(msg != null ? msg.toString() : "LangChain4j 调用失败");
+            }
+            Map<String, Object> vo = new LinkedHashMap<>();
+            Object runId = raw.get("runId");
+            vo.put("runId", runId == null || String.valueOf(runId).isBlank() ? memoryId : String.valueOf(runId));
+            vo.put("status", Boolean.TRUE.equals(raw.get("citationBlocked")) ? "CITATION_BLOCKED" : "SUCCEEDED");
+            vo.put("planner", "lc4j");
+            vo.put("mode", raw.get("mode") == null ? "local" : raw.get("mode"));
+            vo.put("answer", raw.get("answer") == null ? "" : String.valueOf(raw.get("answer")));
+            if (raw.get("appKey") != null) {
+                vo.put("appKey", raw.get("appKey"));
+            }
+            if (raw.get("dialog") != null) {
+                vo.put("dialog", raw.get("dialog"));
+            }
+            Object elapsed = raw.get("elapsedMs");
+            vo.put("durationMs", elapsed instanceof Number ? ((Number) elapsed).longValue()
+                : System.currentTimeMillis() - t0);
+            Map<String, Object> difyVo = new LinkedHashMap<>();
+            difyVo.put("status", "SKIPPED");
+            difyVo.put("note", "LangChain4j AiServices，未走 Dify");
+            vo.put("dify", difyVo);
+            vo.put("observations", List.of());
+            return vo;
+        } catch (RestClientResponseException e) {
+            log.warn("lc4j chat forward fail: {} {}", e.getStatusCode(),
+                e.getResponseBodyAsString() == null ? "" : e.getResponseBodyAsString().substring(0,
+                    Math.min(300, e.getResponseBodyAsString().length())));
+            throw new ServiceException("LangChain4j 调用失败: " + e.getStatusCode().value());
+        } catch (ServiceException se) {
+            throw se;
+        } catch (Exception e) {
+            log.warn("lc4j chat forward error: {}", e.getMessage());
+            throw new ServiceException("LangChain4j 调用失败: " + e.getMessage());
+        }
+    }
+
+    private static String sanitizeMemoryId(String raw) {
+        if (raw != null) {
+            String id = raw.trim();
+            if (id.matches("[A-Za-z0-9_.:\\-]{8,80}") && !"default".equalsIgnoreCase(id)) {
+                return id;
+            }
+        }
+        return "web-" + UUID.randomUUID();
+    }
+
     /** 透传 mag-agent-service 值班简报（解 R 信封；失败抛业务异常给前端） */
     private Map<String, Object> forwardDutyBriefing(String runId, Map<String, Object> body) {
         if (agentBaseUrl == null || agentBaseUrl.isBlank()) {
@@ -245,9 +332,45 @@ public class MagAgentChatController {
         return new RestTemplate(f);
     }
 
+    private static List<MagChatTurn> toTurns(List<HistoryTurn> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        int from = Math.max(0, raw.size() - 8);
+        List<MagChatTurn> out = new ArrayList<>();
+        for (int i = from; i < raw.size(); i++) {
+            HistoryTurn t = raw.get(i);
+            if (t == null || t.getContent() == null || t.getContent().isBlank()) {
+                continue;
+            }
+            String role = t.getRole() == null ? "" : t.getRole().trim().toLowerCase();
+            if (!"user".equals(role) && !"assistant".equals(role)) {
+                continue;
+            }
+            String content = t.getContent().trim();
+            if (content.length() > 1000) {
+                content = content.substring(0, 1000);
+            }
+            out.add(new MagChatTurn(role, content));
+        }
+        return out;
+    }
+
     @Data
     public static class ChatBody {
         private String question;
+        /** 本页已完成的问答。控制台对话改走 AiServices 记忆，此字段不再参与编排。 */
+        private List<HistoryTurn> history;
+        /** 同一段对话固定不变，作为 LangChain4j memoryId */
+        private String conversationId;
+        /** 非空时按应用装配 AiServices（工具白名单 / Prompt） */
+        private String appKey;
+    }
+
+    @Data
+    public static class HistoryTurn {
+        private String role;
+        private String content;
     }
 
     /** 阶段7：多智能体值班简报请求体 */

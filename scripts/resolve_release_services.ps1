@@ -13,7 +13,6 @@ function Resolve-ReleaseServices {
     )
     $found = New-Object 'System.Collections.Generic.List[string]'
 
-    # 控制台 BFF、AiServices、模型网关是同一条 LangChain4j 链路，一起发布。
     $rules = @(
         @{ Prefix = 'mag-v2/backend/mag-boot/'; Services = @('mag-server') },
         @{ Prefix = 'mag-v2/backend/mag-module-agent/'; Services = @('mag-server', 'mag-agent-service', 'mag-model-gateway') },
@@ -52,8 +51,6 @@ function Resolve-ReleaseServices {
         if (-not $path) { continue }
         $javaShared = $path -match '^mag-v2/backend/(mag-common|mag-infra|mag-security|mag-module-domain-api|mag-module-remote)/' -or
             $path -eq 'mag-v2/backend/pom.xml'
-        # compose 里同时写着数据库和 Gitea。单凭文件改动不能整份重建；
-        # 应用服务仍由各自目录决定，LangChain4j 由 agent / 网关 / 控制台 BFF 决定。
         $expand = if ($javaShared) { $java } else { @() }
         if ($expand.Count) {
             foreach ($name in $expand) {
