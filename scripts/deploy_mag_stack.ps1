@@ -486,6 +486,12 @@ cat <&3
             } finally { Pop-Location }
         }
         if ($release -contains 'mag-front') {
+            # TLS 证书不入库（私钥），CI 干净 checkout 必缺——按脚本设计在构建前生成（run#156）
+            if (-not (Test-Path (Join-Path $PSScriptRoot 'nginx\certs\mag.key'))) {
+                Write-Host '生成 mag-front 自签 TLS 证书…' -ForegroundColor Cyan
+                & (Join-Path $PSScriptRoot 'gen_front_tls.ps1')
+                if ($LASTEXITCODE -ne 0) { throw 'TLS 证书生成失败' }
+            }
             if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw '发布 mag-front 需要本机 npm' }
             Write-Host '构建前端 dist…' -ForegroundColor Cyan
             Push-Location 'mag-v2/web'
