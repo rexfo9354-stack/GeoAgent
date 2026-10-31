@@ -335,7 +335,9 @@ cat <&3
             if ($picked -contains 'mag-server') {
                 $picked = @('mag-server') + @($picked | Where-Object { $_ -ne 'mag-server' })
             }
-            return ,$picked
+            # 不用 ,$picked 包一层：调用处 @() 已保证数组语义，多包一层会让
+            # $packaged -contains $_ 收到整个内层数组，jar/npm 构建步骤被整体跳过（run#148）
+            return $picked
         }
         if (-not $Build) { return @('mag-server') }
         $base = ''
@@ -364,7 +366,7 @@ cat <&3
         }
         $files = @(& git diff --name-only $base.Trim() $head.Trim())
         $picked = @(Resolve-ReleaseServices -Files $files)
-        return ,$picked
+        return $picked
     }
 
     function Wait-Healthy {
@@ -406,7 +408,7 @@ cat <&3
         param([string]$ver, [string[]]$services)
         $set = @()
         foreach ($svc in $services) { $set += "${repo}/$(Get-ImageName $svc):$ver" }
-        return ,$set
+        return $set
     }
 
     if ($Push -and -not $Registry) { throw '-Push 需要 -Registry <host[:port]>' }
