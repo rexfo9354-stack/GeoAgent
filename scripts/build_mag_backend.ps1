@@ -42,6 +42,9 @@ try {
     if (-not (Get-Command java -ErrorAction SilentlyContinue)) {
         throw 'Java not found on PATH (need JDK 17+ for mag-v2)'
     }
+    # JVM 默认堆=物理内存 1/4；宿主还跑着 30 个容器，run#172 实测编译 mag-boot 189 文件时
+    # native malloc 失败(JVM OOM)。压到 1G 让它在资源紧张的宿主上活着编完。
+    $env:MAVEN_OPTS = "-Xmx1024m -XX:MaxMetaspaceSize=384m"
     & .\mvnw.cmd -pl mag-boot,mag-product-worker,mag-product-service,mag-telemetry-worker,mag-stream-service,mag-mission-service,mag-device-service,mag-spatial-service,mag-alarm-service,mag-agent-service,mag-mcp-server -am package "-Dmaven.test.skip=true" @args
     foreach ($p in $jars) {
         $full = Join-Path $backend $p
