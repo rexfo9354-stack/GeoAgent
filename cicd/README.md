@@ -51,9 +51,22 @@ CI job 用的自建镜像（需本机先构建一次，镜像不入库）：
 | 标签 | 镜像 | 构建命令 |
 |---|---|---|
 | `java` | `mag-stack/runner-java:local` | `docker build -f script/docker/runner-java.Dockerfile -t mag-stack/runner-java:local .` |
-| `ubuntu-latest`（go job） | `mag-stack/runner-go:local` | `docker build -f script/docker/runner-go.Dockerfile -t mag-stack/runner-go:local .` |
+| `ubuntu-latest`（go job） | `mag-stack/runner-go:local` | `docker build -f script/docker/runner-go.Dockerfile -t mag-stack/runner-go:local script/docker` |
 
 两个镜像都必须自带 node20——`actions/checkout` 是 JS action，容器内没有 node 会直接失败。
+
+### 闸门内容（backend / frontend / go）
+
+| job | 检查项 |
+|---|---|
+| `backend` | `mvn -B test` + 接口清单比对（`564 endpoints`）+ 豁免清单双向一致 |
+| `frontend` | `vue-tsc --noEmit` + `vitest` + `vite build` |
+| `go` | device-gateway：`go build` + `go vet` + `go test ./...`；GoManege：`GOOS=windows` 交叉编译 + `go vet` + 可编译包的 `go test` |
+
+GoManege 的 `internal/monitor`、`internal/web` 直接 `import golang.org/x/sys/windows`，
+Linux 下连编译都不成立，因此测试只覆盖 `internal/cfg`（配置加载与凭据打码）、
+`internal/logx`（环形日志）、`internal/mqttwatch`（主题解析、历史滚动、广播）三个包；
+这两个包的编译正确性由 `GOOS=windows` 交叉编译 + `vet` 保证。
 
 ```powershell
 # 日常手动操作仍可用：

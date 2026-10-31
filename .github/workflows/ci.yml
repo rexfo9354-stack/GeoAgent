@@ -107,6 +107,11 @@ jobs:
         run: |
           go build -trimpath -o /tmp/device-gateway .
           go vet ./...
+      - name: device-gateway test
+        # 覆盖缓存时序、点表展开、WS 过滤、密钥取值优先级等纯逻辑；
+        # -count=1 关掉测试结果缓存，避免「改了点表但测试仍读旧结果」。
+        working-directory: device-gateway
+        run: go test -count=1 ./...
       - name: GoManege 交叉编译 + vet（internal/monitor 直接依赖 golang.org/x/sys/windows，只能 GOOS=windows 验证）
         working-directory: GoManege
         env:
@@ -115,6 +120,17 @@ jobs:
         run: |
           go build -trimpath -o /tmp/gomanege.exe .
           go vet ./...
+      - name: GoManege test（Linux 可编译的包）
+        # internal/monitor 与 internal/web 直接依赖 golang.org/x/sys/windows，
+        # Linux 下连编译都不成立（go test 会 setup failed），只能排除；
+        # 它们的编译正确性由上面的 GOOS=windows 交叉编译 + vet 保证。
+        # 新增包会自动纳入（列表由 go list 生成），若将来又加 windows 专用包需在此追加排除。
+        working-directory: GoManege
+        run: |
+          ALL=$(go list ./... 2>/dev/null)
+          TESTABLE=$(echo "$ALL" | grep -v -E '/internal/(monitor|web)$|^gomanege$')
+          echo "testable packages: $TESTABLE"
+          go test -count=1 $TESTABLE
 
   deploy:
     # 宿主直跑：真 docker CLI + PowerShell；失败自动回滚由 deploy_mag_stack.ps1 兜底。

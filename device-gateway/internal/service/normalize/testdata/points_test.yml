@@ -1,0 +1,13 @@
+# 单测专用点表：只保留展开逻辑需要覆盖的字段，避免与生产点表耦合。
+mqttTypes:
+  magnetic:
+    points:
+      - { code: mission-id, name: mission, jsonPath: missionId, unit: "" }
+      - { code: mag-bx, name: 磁场Bx, jsonPath: bx, unit: nT }
+      - { code: mag-by, name: 磁场By, jsonPath: by, unit: nT }
+      - { code: mag-bz, name: 磁场Bz, jsonPath: bz, unit: nT }
+      - { code: mag-|b|, name: 总磁场, jsonPath: magnitude, unit: nT }
+  gnss:
+    points:
+      - { code: gnss-lat, name: 纬度, jsonPath: lat, unit: deg }
+      - { code: gnss-fix, name: 定位质量, jsonPath: fix, unit: "" }

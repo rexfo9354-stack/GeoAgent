@@ -153,7 +153,9 @@ func (w *Watch) Publish(topic string, payload []byte) error {
 func (w *Watch) onMessage(_ mqtt.Client, msg mqtt.Message) {
 	topic := msg.Topic()
 	parts := strings.Split(topic, "/")
-	if len(parts) < 3 {
+	// deviceID 为空的主题（如 "platform/device/"）会以 "" 为键污染设备列表并虚增计数，
+	// 层级够但段为空同样要丢弃。
+	if len(parts) < 3 || parts[2] == "" {
 		return
 	}
 	deviceID := parts[2]

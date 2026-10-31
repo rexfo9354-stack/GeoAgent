@@ -81,6 +81,17 @@ type Server struct {
 	Name    string `yaml:"name"`
 }
 
+// Cicd CI/CD 流水线监控配置。
+type Cicd struct {
+	History string `yaml:"history"` // deploy_history.jsonl 路径（相对或绝对）
+	Gitea   struct {
+		BaseURL string `yaml:"baseUrl"` // Gitea API 基址（可选，留空时跳过 Actions 拉取）
+		Token   string `yaml:"token"`   // Gitea 个人 Access Token（只读）
+		Owner   string `yaml:"owner"`
+		Repo    string `yaml:"repo"`
+	} `yaml:"gitea"`
+}
+
 // Config 面板总配置。
 type Config struct {
 	Server  Server     `yaml:"server"`
@@ -91,6 +102,7 @@ type Config struct {
 	Vue      Vue        `yaml:"vue"`
 	Docker   DockerCtl  `yaml:"docker"`
 	Services []Service  `yaml:"services"`
+	Cicd     Cicd       `yaml:"cicd"`
 
 	// 加载来源（用于展示）
 	Source string `yaml:"-"`
@@ -130,6 +142,8 @@ func Load(path string) (*Config, error) {
 	c.Vue.Port = 5199
 	c.Vue.ProbeURL = "http://127.0.0.1:5199"
 	c.Docker.Containers = []string{"ruoyi-mysql", "ruoyi-redis", "mqtt-broker", "mag-postgis", "geoserver", "mag-server", "mag-front"}
+	c.Cicd.History = "script/docker/deploy_history.jsonl"
+	c.Cicd.Gitea.BaseURL = "http://127.0.0.1:3300"
 
 	if path == "" {
 		Global = c
@@ -179,7 +193,17 @@ func (c *Config) Masked() map[string]any {
 			"subscribeTopic":  c.Broker.SubscribeTopic,
 			"history_size_cap": c.Broker.HistorySize,
 		},
-		"probe":  c.Probe,
+		// 直接透传 Probe 会把 actuator 口令明文吐给 /api/config。
+		// 前端只用它做展示，探活是服务端自己带凭据发起的，故此处打码即可。
+		"probe": map[string]any{
+			"java":             c.Probe.Java,
+			"frontend":         c.Probe.Frontend,
+			"mqtt":             c.Probe.MQTT,
+			"mysql":            c.Probe.MySQL,
+			"redis":            c.Probe.Redis,
+			"actuatorUser":     c.Probe.ActuatorUser,
+			"actuatorPassword": mask(c.Probe.ActuatorPassword),
+		},
 		"source": c.Source,
 	}
 }
@@ -220,20 +244,34 @@ func maskMap(m map[string]any) map[string]any {
 			out[k] = mask(toString(v))
 			continue
 		}
-		switch t := v.(type) {
-		case map[string]any:
-			out[k] = maskMap(t)
-		case map[any]any:
-			mm := make(map[string]any, len(t))
-			for kk, vv := range t {
-				mm[toString(kk)] = vv
-			}
-			out[k] = maskMap(mm)
-		default:
-			out[k] = v
-		}
+		out[k] = maskValue(v)
 	}
 	return out
+}
+
+// maskValue 递归处理嵌套结构。
+//
+// 列表也要进：maskMap 原先只递归 map，写成 [{password: xxx}] 的配置会原样透出到
+// /api/config（面板前端可见），是个静默的凭据泄露口子。
+func maskValue(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		return maskMap(t)
+	case map[any]any:
+		mm := make(map[string]any, len(t))
+		for kk, vv := range t {
+			mm[toString(kk)] = vv
+		}
+		return maskMap(mm)
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = maskValue(e)
+		}
+		return out
+	default:
+		return v
+	}
 }
 
 func mask(s string) string {

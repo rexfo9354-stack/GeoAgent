@@ -149,8 +149,15 @@ func (h *Hub) trySend(ctx context.Context, s *Subscriber, payload []byte) {
 }
 
 // UpdateStatus 更新设备在线状态
+//
+// 存值而非指针：GetStatus 按 model.DeviceStatus 取值断言，存 *model.DeviceStatus
+// 会让 /api/devices/{id}/snapshot 直接 panic（interface conversion）。
+// 另外心跳包每来一次就替换整份状态，存值也不会让不同 goroutine 共享可变对象。
 func (h *Hub) UpdateStatus(st *model.DeviceStatus) {
-	h.online.Store(st.DeviceID, st)
+	if st == nil || st.DeviceID == "" {
+		return
+	}
+	h.online.Store(st.DeviceID, *st)
 }
 
 // GetStatus 获取设备在线状态
