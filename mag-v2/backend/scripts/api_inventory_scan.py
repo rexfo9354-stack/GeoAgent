@@ -155,6 +155,9 @@ def main():
         if "target" in fp.parts:
             continue
         rows.extend(scan_controller(fp))
+    # 显式按内容排序，避免 Windows Path（大小写不敏感）与 Linux Path（大小写敏感）
+    # 的 rglob 顺序差异导致 JSON 生成物跨平台不稳定（CI --check 误报 STALE）。
+    rows.sort(key=lambda r: (r["module"], r["class"], r["path"], r["verb"], r["method"]))
     old_md = MD_OUT.read_text(encoding="utf-8") if MD_OUT.exists() else ""
 
     new_md = gen_md(rows, old_md)

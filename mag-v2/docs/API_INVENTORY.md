@@ -33,10 +33,10 @@ system/user                                  20
 knowledge/v1                                 18
 mag/knowledge                                17
 workflow/task                                16
-mag/mission                                  15
 system/dict                                  15
 system/role                                  15
-mag/workflow                                 13
+mag/mission                                  15
+workflow/definition                          13
 ```
 
 ## 2. RESTful 风格画像（脚本口径：静态可判部分）
