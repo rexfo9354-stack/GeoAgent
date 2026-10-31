@@ -1,0 +1,30 @@
+# act_runner 配置（mag-gitea-runner 挂载为 CONFIG_FILE）。
+# 关键点：job 容器加入 mag-net —— checkout / 内部地址直接可达 mag-gitea:3000，
+# 避免 ROOT_URL 指向 127.0.0.1 时 job 容器内无法解析的问题
+# （workflow 侧配合 job env: GITHUB_SERVER_URL: http://mag-gitea:3000）。
+log:
+  level: info
+
+runner:
+  file: /data/.runner
+  # 单机栈：单并发足够，避免构建互相争抢 CPU/磁盘
+  capacity: 1
+  timeout: 30m
+  insecure: false
+  fetch_timeout: 5s
+  fetch_interval: 2s
+
+cache:
+  enabled: true
+  dir: /data/cache
+
+container:
+  # job 容器网络（compose 网络显式命名 mag-net）
+  network: "mag-net"
+  privileged: false
+  # 卷白名单：CI 闸门的依赖缓存（ci.yml backend/frontend job 的 container.volumes）。
+  # named volume 不存在时 docker 会自动创建；置 [] 将拒绝所有声明导致 CI 失败。
+  valid_volumes: ["maven-cache", "npm-cache"]
+
+host:
+  workdir_parent: /data/workspace

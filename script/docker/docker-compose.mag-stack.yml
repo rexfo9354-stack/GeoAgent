@@ -12,8 +12,12 @@
 #   Prometheus  127.0.0.1:9091  （抓 mag-server /actuator/prometheus + device-gateway /metrics）
 #   Grafana     127.0.0.1:3000  （面板自动装配: MAG/mag-server 运行总览）
 #
-# 默认单栈: mysql/redis/mqtt/postgis/geoserver + mag-server(:8083) + mag-front(:8092) + device-gateway
-# 前置: mag-v2\backend\mag-boot\target\mag-server.jar 已构建
+# 默认单栈: mysql/redis/mqtt/postgis/geoserver + mag-server(:8083)
+#   + mag-product-worker(:8085) + mag-telemetry-worker(:8086) + mag-mission-service(:8087)
+#   + mag-device-service(:8093) + mag-spatial-service(:8094) + mag-alarm-service(:8096)
+#   + mag-product-service(:8097) + mag-stream-service(:8098)
+#   + mag-front(:8092) + device-gateway
+# 前置: 四个 Java jar 已构建（scripts/build_mag_backend.ps1）
 #
 # 旧栈 ruoyi-server / mag-proxy 已从 compose 移除（源码归档已删，2026-10-12）。
 #
@@ -31,23 +35,27 @@ services:
     restart: unless-stopped
     environment:
       TZ: Asia/Shanghai
-      MYSQL_ROOT_PASSWORD: ${MAG_DB_PASSWORD:-MagDB@2026}
+      MYSQL_ROOT_PASSWORD: ${MAG_DB_PASSWORD:?MAG_DB_PASSWORD 未配置（见 script/docker/.env）}
       MYSQL_DATABASE: ry-vue
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --lower_case_table_names=1
       - --explicit_defaults_for_timestamp=true
-    ports:
-      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_MYSQL_PORT:-3306}:3306"
     volumes:
       - mag-mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MAG_DB_PASSWORD:-MagDB@2026}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MAG_DB_PASSWORD:?MAG_DB_PASSWORD 未配置}"]
       interval: 10s
       timeout: 5s
       retries: 12
       start_period: 40s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
     networks:
       - mag-net
 
@@ -57,16 +65,20 @@ services:
     restart: unless-stopped
     environment:
       TZ: Asia/Shanghai
-    command: ["redis-server", "--requirepass", "${MAG_REDIS_PASSWORD:-ruoyi123}"]
-    ports:
-      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_REDIS_PORT:-6379}:6379"
+    command: ["redis-server", "--requirepass", "${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置（见 script/docker/.env）}"]
     volumes:
       - mag-redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${MAG_REDIS_PASSWORD:-ruoyi123}", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置}", "ping"]
       interval: 10s
       timeout: 3s
       retries: 6
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
     networks:
       - mag-net
 
@@ -81,6 +93,18 @@ services:
       - mqtt-data:/mosquitto/data
       - mqtt-log:/mosquitto/log
       - ${MAG_HOST_ROOT:-../..}/scripts/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-h", "127.0.0.1", "-t", "$$SYS/broker/version", "-C", "1", "-W", "3"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
     networks:
       - mag-net
 
@@ -90,11 +114,9 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: mag
-      POSTGRES_PASSWORD: ${MAG_POSTGIS_PASSWORD:-mag123456}
+      POSTGRES_PASSWORD: ${MAG_POSTGIS_PASSWORD:?MAG_POSTGIS_PASSWORD 未配置（见 script/docker/.env）}
       POSTGRES_DB: mag_gis
       TZ: Asia/Shanghai
-    ports:
-      - "127.0.0.1:${MAG_POSTGIS_PORT:-5433}:5432"
     volumes:
       - mag-postgis-data:/var/lib/postgresql/data
       - ${MAG_HOST_ROOT:-../..}/script/docker/mag-postgis-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
@@ -104,6 +126,43 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 768M
+    networks:
+      - mag-net
+
+  mag-knowledge-db:
+    # 阶段2 知识库：独立 pgvector 实例（postgis/postgis:16-3.4 不含 vector 扩展，已核实）
+    # 双账号：mag_knowledge_m（POSTGRES_USER，Flyway DDL/库 owner）+ mag_knowledge_w（init 脚本创建，运行时仅 DML）
+    image: pgvector/pgvector:pg16
+    container_name: mag-knowledge-db
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      POSTGRES_USER: mag_knowledge_m
+      POSTGRES_PASSWORD: ${MAG_KNOWLEDGE_MIGRATOR_PASSWORD:?MAG_KNOWLEDGE_MIGRATOR_PASSWORD 未配置（见 script/docker/.env）}
+      POSTGRES_DB: mag_knowledge
+      # 透传给 init 脚本创建运行时账号（仅在数据卷首次初始化时执行）
+      MAG_KNOWLEDGE_PASSWORD: ${MAG_KNOWLEDGE_PASSWORD:?MAG_KNOWLEDGE_PASSWORD 未配置（见 script/docker/.env）}
+    volumes:
+      - mag-knowledge-db-data:/var/lib/postgresql/data
+      - ${MAG_HOST_ROOT:-../..}/script/docker/mag-knowledge-db-init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mag_knowledge_m -d mag_knowledge"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
     networks:
       - mag-net
 
@@ -113,12 +172,22 @@ services:
     restart: unless-stopped
     environment:
       GEOSERVER_ADMIN_USER: admin
-      GEOSERVER_ADMIN_PASSWORD: ${MAG_GEOSERVER_PASSWORD:-MagGeos@2026}
+      GEOSERVER_ADMIN_PASSWORD: ${MAG_GEOSERVER_PASSWORD:?MAG_GEOSERVER_PASSWORD 未配置（见 script/docker/.env）}
       TZ: Asia/Shanghai
-    ports:
-      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_GEOSERVER_PORT:-8081}:8080"
     volumes:
       - ${MAG_HOST_ROOT:-../..}/geoserver_data:/opt/geoserver/data_dir
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1536M
     networks:
       - mag-net
 
@@ -138,33 +207,845 @@ services:
         condition: service_healthy
       ruoyi-redis:
         condition: service_healthy
-    ports:
-      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_SERVER_PORT:-8083}:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8083'"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 40s
     environment:
       TZ: Asia/Shanghai
       SPRING_DATASOURCE_URL: >-
         jdbc:mysql://ruoyi-mysql:3306/ry-vue?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-      SPRING_DATASOURCE_USERNAME: ${MAG_DB_USER:-root}
-      SPRING_DATASOURCE_PASSWORD: ${MAG_DB_PASSWORD:-MagDB@2026}
+      # 运行时账号 mag_server_r：业务表只读，身份/流程/Agent 留痕仍可写。
+      # 迁移账号 mag_migrator 只在启动时改 ry-vue。业务库 DDL 由各域写入账号执行。
+      SPRING_DATASOURCE_USERNAME: ${MAG_SERVER_USER:-mag_server_r}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_SERVER_PASSWORD:?MAG_SERVER_PASSWORD 未配置（见 sql/phase0/db_accounts.sql）}
+      SPRING_FLYWAY_USER: mag_migrator
+      SPRING_FLYWAY_PASSWORD: ${MAG_MIGRATOR_PASSWORD:?MAG_MIGRATOR_PASSWORD 未配置（见 sql/phase0/db_accounts.sql）}
       SPRING_DATA_REDIS_HOST: ruoyi-redis
-      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:-ruoyi123}
+      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置（见 script/docker/.env）}
       SPRING_DATA_REDIS_DATABASE: "${MAG_REDIS_DB:-8}"
+      MAG_STREAM_POSTGIS_ENABLED: "true"
       MAG_STREAM_POSTGIS_JDBC_URL: jdbc:postgresql://mag-postgis:5432/mag_gis
       MAG_STREAM_POSTGIS_USERNAME: mag
-      MAG_STREAM_POSTGIS_PASSWORD: ${MAG_POSTGIS_PASSWORD:-mag123456}
-      # 网关回传强密钥（与 device-gateway config.docker.yaml platform.gatewayKey 一致）
-      MAG_STREAM_GATEWAY_KEY: ${MAG_STREAM_GATEWAY_KEY:-mag-gw-2026-7f3c9a1e5b2d4c60a9e1}
+      MAG_STREAM_POSTGIS_PASSWORD: ${MAG_POSTGIS_PASSWORD:?MAG_POSTGIS_PASSWORD 未配置（见 script/docker/.env）}
+      MAG_STREAM_GEOSERVER_BASE_URL: ${MAG_STREAM_GEOSERVER_BASE_URL:-http://geoserver:8080/geoserver}
+      MAG_GEOSERVER_ADMIN_USER: ${MAG_GEOSERVER_ADMIN_USER:-admin}
+      MAG_GEOSERVER_PASSWORD: ${MAG_GEOSERVER_PASSWORD:?MAG_GEOSERVER_PASSWORD 未配置（见 script/docker/.env）}
+      # ── 阶段0 密钥一分为三 ──────────────────────────────────────────────
+      # 旧 MAG_STREAM_GATEWAY_KEY 保留为回退值（未配置新键时各键沿用旧值，平滑升级）。
+      # INGEST   = 网关→平台回传识别（与 device-gateway platform.ingestKey 同值）
+      MAG_GW_INGEST_KEY: ${MAG_GW_INGEST_KEY:?MAG_GW_INGEST_KEY 未配置（见 script/docker/.env）}
+      # DISPATCH = 平台→网关任务下发/控制（与 device-gateway platform.dispatchKey 同值）
+      MAG_GW_DISPATCH_KEY: ${MAG_GW_DISPATCH_KEY:?MAG_GW_DISPATCH_KEY 未配置（见 script/docker/.env）}
+      # 容器内任务下发目标：走 compose 服务名（默认 127.0.0.1 仅适用于宿主机直跑）
+      MAG_STREAM_GATEWAY_BASE_URL: ${MAG_STREAM_GATEWAY_BASE_URL:-http://device-gateway:8000}
       # device-gateway 容器 + 本机回环（Docker 默认桥 172.17–172.19，勿用 /12 整段）
       MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
+      # 阶段1 #5：在线 API 留在 mag-server；算法 Worker 在独立进程，禁止进程内双跑
+      MAG_PRODUCT_WORKER_ENABLED: "false"
+      # 阶段1 遥测：ingest API 仍在 mag-server，落库走 Outbox + mag-telemetry-worker
+      MAG_STREAM_INGEST_MODE: outbox
+      MAG_STREAM_INGEST_WORKER_ENABLED: "false"
+      # 设备、任务、空间、告警、产品、遥测的只读都打到对应进程
+      MAG_DEVICE_API_ENABLED: "false"
+      MAG_DEVICE_BASE_URL: http://mag-device-service:8093
+      MAG_SPATIAL_API_ENABLED: "false"
+      MAG_SPATIAL_BASE_URL: http://mag-spatial-service:8094
+      MAG_ALARM_API_ENABLED: "false"
+      MAG_ALARM_BASE_URL: http://mag-alarm-service:8096
+      MAG_PRODUCT_API_ENABLED: "false"
+      MAG_PRODUCT_BASE_URL: http://mag-product-service:8097
+      MAG_STREAM_API_ENABLED: "false"
+      MAG_STREAM_BASE_URL: http://mag-stream-service:8098
+      # 阶段1 任务：API + DispatchWorker 外置 mag-mission-service
+      MAG_MISSION_API_ENABLED: "false"
+      MAG_MISSION_DISPATCH_WORKER_ENABLED: "false"
+      # Agent 确认后的任务下发打到任务服务，本进程不再写 mission 表
+      MAG_MISSION_BASE_URL: http://mag-mission-service:8087
+      MAG_MISSION_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
+      MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
+      # 阶段3 Agent 工具面
+      MAG_AGENT_TOOL_KEY: ${MAG_AGENT_TOOL_KEY:?MAG_AGENT_TOOL_KEY 未配置（见 script/docker/.env）}
+      # 阶段二 Dify（宿主 E:\GeoAgent\Dify，默认 Nginx :3080）
+      MAG_AGENT_DIFY_ENABLED: ${MAG_AGENT_DIFY_ENABLED:-false}
+      MAG_AGENT_DIFY_BASE_URL: ${MAG_AGENT_DIFY_BASE_URL:-http://host.docker.internal:3080/v1}
+      MAG_AGENT_DIFY_API_KEY: ${MAG_AGENT_DIFY_API_KEY:-}
+      MAG_AGENT_DIFY_DASHBOARD_API_KEY: ${MAG_AGENT_DIFY_DASHBOARD_API_KEY:-}
+      # 门户 → Dify 控制台 SSO
+      MAG_DIFY_SSO_ENABLED: ${MAG_DIFY_SSO_ENABLED:-false}
+      MAG_DIFY_SSO_BASE_URL: ${MAG_DIFY_SSO_BASE_URL:-http://host.docker.internal:3080}
+      MAG_DIFY_INNER_KEY: ${MAG_DIFY_INNER_KEY:-}
+      MAG_DIFY_REDIRECT_URL: ${MAG_DIFY_REDIRECT_URL:-http://127.0.0.1:3080/apps}
+      # 知识检索：默认 http=LC4j 全链路自建库；dify=对照；none=关闭
+      MAG_AGENT_KNOWLEDGE_PROVIDER: ${MAG_AGENT_KNOWLEDGE_PROVIDER:-http}
+      MAG_AGENT_KNOWLEDGE_MODE: ${MAG_AGENT_KNOWLEDGE_MODE:-hybrid}
+      MAG_AGENT_KNOWLEDGE_BASE_URL: http://mag-knowledge-service:8089
+      MAG_AGENT_KNOWLEDGE_KEY: ${MAG_KNOWLEDGE_KEY:?MAG_KNOWLEDGE_KEY 未配置（见 script/docker/.env）}
+      # 阶段4 模型网关 BFF（/mag/model/** 转发，密钥仅服务端持有）
+      MAG_MODEL_BASE_URL: http://mag-model-gateway:8091
+      MAG_MODEL_KEY: ${MAG_MODEL_KEY:?MAG_MODEL_KEY 未配置（见 script/docker/.env）}
+      # 阶段5 MCP 工具目录：BFF 只读代理 mag-agent-service（应用编排页展示外部 MCP 工具）
+      MAG_AGENT_MCP_BASE_URL: ${MAG_AGENT_MCP_BASE_URL:-http://mag-agent-service:8088}
+      # 阶段6 LLM 工作流 HTTP 请求节点：域名白名单（逗号分隔，支持子域）；留空 = 节点禁用（fail-closed）
+      MAG_WORKFLOW_HTTP_ALLOWED_HOSTS: ${MAG_WORKFLOW_HTTP_ALLOWED_HOSTS:-}
+      # 航点照片存储目录（容器内路径，由下方 mag-server-uploads 卷持久化）
+      MAG_UPLOAD_WAYPOINT_DIR: /app/uploads/waypoint-photo
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       # 生产化：日志持久化进卷（logback-spring.xml 滚动策略，14 天/1GB 上限）
       - mag-server-logs:/app/logs
+      # 航点照片等业务上传文件（重启/升级不丢）
+      - mag-server-uploads:/app/uploads
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.50"
+          memory: 1536M
+    networks:
+      - mag-net
+
+  mag-product-worker:
+    # 产品算法 Worker：认领 prod_job，账号 mag_prod_w（领域 DML）；不跑 Flyway。
+    # 前置：scripts/build_mag_backend.ps1 已产出 mag-product-worker/target/mag-product-worker.jar
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-product-worker/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-product-worker:${MAG_PRODUCT_WORKER_TAG:-local}
+    container_name: mag-product-worker
+    restart: unless-stopped
+    depends_on:
+      ruoyi-mysql:
+        condition: service_healthy
+      ruoyi-redis:
+        condition: service_healthy
+      mag-server:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8085"
+      SPRING_DATASOURCE_URL: >-
+        jdbc:mysql://ruoyi-mysql:3306/mag_prod?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${MAG_PROD_USER:-mag_prod_w}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_PROD_PASSWORD:?MAG_PROD_PASSWORD 未配置（见 sql/phase0/db_accounts.sql）}
+      SPRING_DATA_REDIS_HOST: ruoyi-redis
+      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置（见 script/docker/.env）}
+      SPRING_DATA_REDIS_DATABASE: "${MAG_REDIS_DB:-8}"
+      MAG_PRODUCT_WORKER_ENABLED: "true"
+      MAG_PRODUCT_WORKER_ID: ${MAG_PRODUCT_WORKER_ID:-pw-compose-1}
+    volumes:
+      - mag-product-worker-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8085'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 768M
+    networks:
+      - mag-net
+
+  mag-telemetry-worker:
+    # 遥测 Outbox 消费者：账号 mag_tele_w；不跑 Flyway。
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-telemetry-worker/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-telemetry-worker:${MAG_TELEMETRY_WORKER_TAG:-local}
+    container_name: mag-telemetry-worker
+    restart: unless-stopped
+    depends_on:
+      ruoyi-mysql:
+        condition: service_healthy
+      ruoyi-redis:
+        condition: service_healthy
+      mag-server:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8086"
+      SPRING_DATASOURCE_URL: >-
+        jdbc:mysql://ruoyi-mysql:3306/mag_tele?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${MAG_TELE_USER:-mag_tele_w}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_TELE_PASSWORD:?MAG_TELE_PASSWORD 未配置（见 sql/phase0/db_accounts.sql）}
+      SPRING_DATA_REDIS_HOST: ruoyi-redis
+      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置（见 script/docker/.env）}
+      SPRING_DATA_REDIS_DATABASE: "${MAG_REDIS_DB:-8}"
+      MAG_STREAM_INGEST_MODE: outbox
+      MAG_STREAM_INGEST_WORKER_ENABLED: "true"
+      MAG_TELEMETRY_WORKER_ID: ${MAG_TELEMETRY_WORKER_ID:-tw-compose-1}
+      MAG_DEVICE_BASE_URL: http://mag-device-service:8093
+      MAG_MISSION_BASE_URL: http://mag-mission-service:8087
+      MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
+    volumes:
+      - mag-telemetry-worker-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8086'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 768M
+    networks:
+      - mag-net
+
+  mag-mission-service:
+    # 任务服务：/mag/mission /mag/plan /回执 + DispatchWorker；账号 mag_mission_w
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-mission-service/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-mission-service:${MAG_MISSION_SERVICE_TAG:-local}
+    container_name: mag-mission-service
+    restart: unless-stopped
+    depends_on:
+      ruoyi-mysql:
+        condition: service_healthy
+      ruoyi-redis:
+        condition: service_healthy
+      mag-server:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8087"
+      SPRING_DATASOURCE_URL: >-
+        jdbc:mysql://ruoyi-mysql:3306/mag_mission?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${MAG_MISSION_USER:-mag_mission_w}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_MISSION_PASSWORD:?MAG_MISSION_PASSWORD 未配置（见 sql/phase0/db_accounts.sql）}
+      SPRING_DATA_REDIS_HOST: ruoyi-redis
+      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置（见 script/docker/.env）}
+      SPRING_DATA_REDIS_DATABASE: "${MAG_REDIS_DB:-8}"
+      MAG_STREAM_GATEWAY_BASE_URL: ${MAG_STREAM_GATEWAY_BASE_URL:-http://device-gateway:8000}
+      MAG_GW_INGEST_KEY: ${MAG_GW_INGEST_KEY:?MAG_GW_INGEST_KEY 未配置（见 script/docker/.env）}
+      MAG_GW_DISPATCH_KEY: ${MAG_GW_DISPATCH_KEY:?MAG_GW_DISPATCH_KEY 未配置（见 script/docker/.env）}
+      MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
+      MAG_MISSION_API_ENABLED: "true"
+      MAG_MISSION_DISPATCH_WORKER_ENABLED: "true"
+      MAG_MISSION_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
+      MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
+      MAG_SPATIAL_BASE_URL: http://mag-spatial-service:8094
+      MAG_DEVICE_BASE_URL: http://mag-device-service:8093
+    volumes:
+      - mag-mission-service-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8087'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+    networks:
+      - mag-net
+
+  mag-device-service:
+    # 设备写面：/mag/device（不含 bootstrap）、/mag/group、/mag/gw、/mag/cert；账号 mag_device_w
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-device-service/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-device-service:${MAG_DEVICE_SERVICE_TAG:-local}
+    container_name: mag-device-service
+    restart: unless-stopped
+    depends_on:
+      ruoyi-mysql:
+        condition: service_healthy
+      ruoyi-redis:
+        condition: service_healthy
+      mag-server:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8093"
+      SPRING_DATASOURCE_URL: >-
+        jdbc:mysql://ruoyi-mysql:3306/mag_device?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${MAG_DEVICE_USER:-mag_device_w}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_DEVICE_PASSWORD:?MAG_DEVICE_PASSWORD 未配置（见 sql/phase0/db_accounts.sql）}
+      SPRING_DATA_REDIS_HOST: ruoyi-redis
+      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置（见 script/docker/.env）}
+      SPRING_DATA_REDIS_DATABASE: "${MAG_REDIS_DB:-8}"
+      MAG_DEVICE_API_ENABLED: "true"
+      MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
+      MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
+    volumes:
+      - mag-device-service-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8093'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+    networks:
+      - mag-net
+
+  mag-spatial-service:
+    # 空间写面：/mag/spatial /mag/gis /mag/nav /mag/coverage，以及 PostGIS 全量同步；账号 mag_spatial_w
+    # 字典同步与 /mag/infra/status 留在 mag-server。导入仍可触发本进程内的 PostGIS 同步。
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-spatial-service/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-spatial-service:${MAG_SPATIAL_SERVICE_TAG:-local}
+    container_name: mag-spatial-service
+    restart: unless-stopped
+    depends_on:
+      ruoyi-mysql:
+        condition: service_healthy
+      ruoyi-redis:
+        condition: service_healthy
+      mag-postgis:
+        condition: service_started
+      mag-server:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8094"
+      SPRING_DATASOURCE_URL: >-
+        jdbc:mysql://ruoyi-mysql:3306/mag_spatial?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${MAG_SPATIAL_USER:-mag_spatial_w}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_SPATIAL_PASSWORD:?MAG_SPATIAL_PASSWORD 未配置（见 sql/phase0/db_accounts.sql）}
+      SPRING_DATA_REDIS_HOST: ruoyi-redis
+      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置（见 script/docker/.env）}
+      SPRING_DATA_REDIS_DATABASE: "${MAG_REDIS_DB:-8}"
+      MAG_SPATIAL_API_ENABLED: "true"
+      MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
+      MAG_STREAM_BASE_URL: http://mag-stream-service:8098
+      MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
+      MAG_STREAM_POSTGIS_ENABLED: "true"
+      MAG_STREAM_POSTGIS_JDBC_URL: jdbc:postgresql://mag-postgis:5432/mag_gis
+      MAG_STREAM_POSTGIS_USERNAME: mag
+      MAG_STREAM_POSTGIS_PASSWORD: ${MAG_POSTGIS_PASSWORD:?MAG_POSTGIS_PASSWORD 未配置（见 script/docker/.env）}
+      MAG_STREAM_GEOSERVER_BASE_URL: ${MAG_STREAM_GEOSERVER_BASE_URL:-http://geoserver:8080/geoserver}
+      MAG_GEOSERVER_ADMIN_USER: ${MAG_GEOSERVER_ADMIN_USER:-admin}
+      MAG_GEOSERVER_PASSWORD: ${MAG_GEOSERVER_PASSWORD:?MAG_GEOSERVER_PASSWORD 未配置（见 script/docker/.env）}
+    volumes:
+      - mag-spatial-service-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8094'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+    networks:
+      - mag-net
+
+  mag-alarm-service:
+    # 告警与操作审计：/mag/alarm /mag/audit；账号 mag_alarm_w
+    # /mag/audit/bootstrap 留在 mag-server
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-alarm-service/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-alarm-service:${MAG_ALARM_SERVICE_TAG:-local}
+    container_name: mag-alarm-service
+    restart: unless-stopped
+    depends_on:
+      ruoyi-mysql:
+        condition: service_healthy
+      ruoyi-redis:
+        condition: service_healthy
+      mag-server:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8096"
+      SPRING_DATASOURCE_URL: >-
+        jdbc:mysql://ruoyi-mysql:3306/mag_alarm?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${MAG_ALARM_USER:-mag_alarm_w}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_ALARM_PASSWORD:?MAG_ALARM_PASSWORD 未配置（见 sql/phase0/db_accounts.sql）}
+      SPRING_DATA_REDIS_HOST: ruoyi-redis
+      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置（见 script/docker/.env）}
+      SPRING_DATA_REDIS_DATABASE: "${MAG_REDIS_DB:-8}"
+      MAG_ALARM_API_ENABLED: "true"
+      MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
+      MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
+    volumes:
+      - mag-alarm-service-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8096'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 768M
+    networks:
+      - mag-net
+
+  mag-product-service:
+    # 产品在线 API；账号 mag_prod_w。引导页留在 mag-server，工人仍是 mag-product-worker
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-product-service/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-product-service:${MAG_PRODUCT_SERVICE_TAG:-local}
+    container_name: mag-product-service
+    restart: unless-stopped
+    depends_on:
+      ruoyi-mysql:
+        condition: service_healthy
+      ruoyi-redis:
+        condition: service_healthy
+      mag-server:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8097"
+      SPRING_DATASOURCE_URL: >-
+        jdbc:mysql://ruoyi-mysql:3306/mag_prod?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${MAG_PROD_USER:-mag_prod_w}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_PROD_PASSWORD:?MAG_PROD_PASSWORD 未配置（见 sql/phase0/db_accounts.sql）}
+      SPRING_DATA_REDIS_HOST: ruoyi-redis
+      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置（见 script/docker/.env）}
+      SPRING_DATA_REDIS_DATABASE: "${MAG_REDIS_DB:-8}"
+      MAG_PRODUCT_API_ENABLED: "true"
+      MAG_PRODUCT_WORKER_ENABLED: "false"
+      MAG_DEVICE_BASE_URL: http://mag-device-service:8093
+      MAG_MISSION_BASE_URL: http://mag-mission-service:8087
+      MAG_STREAM_BASE_URL: http://mag-stream-service:8098
+      MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
+      MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
+    volumes:
+      - mag-product-service-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8097'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+    networks:
+      - mag-net
+
+  mag-stream-service:
+    # 遥测与流在线 API；账号 mag_tele_w。回执在任务服务，快照与引导页在 mag-server
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-stream-service/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-stream-service:${MAG_STREAM_SERVICE_TAG:-local}
+    container_name: mag-stream-service
+    restart: unless-stopped
+    depends_on:
+      ruoyi-mysql:
+        condition: service_healthy
+      ruoyi-redis:
+        condition: service_healthy
+      mag-server:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8098"
+      SPRING_DATASOURCE_URL: >-
+        jdbc:mysql://ruoyi-mysql:3306/mag_tele?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${MAG_TELE_USER:-mag_tele_w}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_TELE_PASSWORD:?MAG_TELE_PASSWORD 未配置（见 sql/phase0/db_accounts.sql）}
+      SPRING_DATA_REDIS_HOST: ruoyi-redis
+      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置（见 script/docker/.env）}
+      SPRING_DATA_REDIS_DATABASE: "${MAG_REDIS_DB:-8}"
+      MAG_STREAM_API_ENABLED: "true"
+      MAG_STREAM_INGEST_MODE: outbox
+      MAG_STREAM_INGEST_WORKER_ENABLED: "false"
+      MAG_GW_INGEST_KEY: ${MAG_GW_INGEST_KEY:?MAG_GW_INGEST_KEY 未配置（见 script/docker/.env）}
+      MAG_GW_DISPATCH_KEY: ${MAG_GW_DISPATCH_KEY:?MAG_GW_DISPATCH_KEY 未配置（见 script/docker/.env）}
+      MAG_STREAM_GATEWAY_BASE_URL: ${MAG_STREAM_GATEWAY_BASE_URL:-http://device-gateway:8000}
+      MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
+      MAG_DEVICE_API_ENABLED: "false"
+      MAG_DEVICE_BASE_URL: http://mag-device-service:8093
+      MAG_MISSION_BASE_URL: http://mag-mission-service:8087
+      MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
+    volumes:
+      - mag-stream-service-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8098'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+    networks:
+      - mag-net
+
+  mag-algo-ppigrf:
+    # marketplace/tools/ppigrf-reference：IGRF 参考场（点查 / 网格）
+    build:
+      context: ../../algo/ppigrf
+      dockerfile: Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/algo-ppigrf:${MAG_ALGO_PPIGRF_TAG:-local}
+    container_name: mag-algo-ppigrf
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MAG_PPIGRF_MODEL: "${MAG_PPIGRF_MODEL:-IGRF-14}"
+      MAG_PPIGRF_MAX_CELLS: "${MAG_PPIGRF_MAX_CELLS:-20000}"
+      # 空 = 不校验；与 agent MAG_AGENT_GEOMAG_KEY 对齐
+      MAG_ALGO_PPIGRF_KEY: "${MAG_ALGO_PPIGRF_KEY:-}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.create_connection(('127.0.0.1',8095),2); s.close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+    networks:
+      - mag-net
+
+  mag-agent-service:
+    # 阶段3 Agent：无 MySQL；仅持 MAG_AGENT_TOOL_KEY 调 mag-server 工具面
+    # 阶段1 LangChain4j 本地编排：mode=local 时用 Ollama(OpenAI 兼容) + Redis db9 会话记忆
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-agent-service/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-agent-service:${MAG_AGENT_SERVICE_TAG:-local}
+    container_name: mag-agent-service
+    restart: unless-stopped
+    depends_on:
+      mag-server:
+        condition: service_healthy
+      mag-mcp-server:
+        condition: service_started
+      ruoyi-redis:
+        condition: service_healthy
+      mag-algo-ppigrf:
+        condition: service_started
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8088"
+      MAG_AGENT_TOOL_KEY: ${MAG_AGENT_TOOL_KEY:?MAG_AGENT_TOOL_KEY 未配置（见 script/docker/.env）}
+      MAG_AGENT_PLATFORM_BASE_URL: http://mag-server:8083
+      MAG_AGENT_MAX_TOOL_CALLS: "${MAG_AGENT_MAX_TOOL_CALLS:-30}"
+      # LangChain4j 本地编排开关与模型（复用 MAG_AGENT_LLM_* 模型变量，开关独立命名不触碰 mag-server 语义）
+      # 生产默认 local + 知识 http；platform/dify 仅灾备对照
+      MAG_AGENT_MODE: "${MAG_AGENT_MODE:-local}"
+      MAG_AGENT_AI_ENABLED: "${MAG_AGENT_AI_ENABLED:-true}"
+      MAG_AGENT_AI_BASE_URL: "${MAG_AGENT_LLM_BASE_URL:-http://host.docker.internal:11434/v1}"
+      MAG_AGENT_AI_API_KEY: "${MAG_AGENT_LLM_API_KEY:-ollama}"
+      MAG_AGENT_AI_MODEL: "${MAG_AGENT_LLM_MODEL:-qwen2.5:7b}"
+      # 阶段7 流式（SSE）：不经网关（同步口），直连宿主 Ollama；需 extra_hosts host.docker.internal
+      MAG_AGENT_AI_STREAM_ENABLED: "${MAG_AGENT_AI_STREAM_ENABLED:-true}"
+      MAG_AGENT_AI_STREAM_BASE_URL: "${MAG_AGENT_AI_STREAM_BASE_URL:-http://host.docker.internal:11434/v1}"
+      # 会话记忆 Redis db9
+      SPRING_DATA_REDIS_HOST: ruoyi-redis
+      SPRING_DATA_REDIS_PASSWORD: ${MAG_REDIS_PASSWORD:?MAG_REDIS_PASSWORD 未配置（见 script/docker/.env）}
+      SPRING_DATA_REDIS_DATABASE: "9"
+      # 阶段2 知识检索：local 模式 @Tool knowledgeSearch 直调 knowledge-service（服务停止时工具降级返回，chat 不中断）
+      MAG_AGENT_KNOWLEDGE_BASE_URL: http://mag-knowledge-service:8089
+      MAG_AGENT_KNOWLEDGE_KEY: ${MAG_KNOWLEDGE_KEY:?MAG_KNOWLEDGE_KEY 未配置（见 script/docker/.env）}
+      # IGRF 参考场工具（algo 停机时 Tool 降级，不阻断 chat）
+      MAG_AGENT_GEOMAG_BASE_URL: ${MAG_AGENT_GEOMAG_BASE_URL:-http://mag-algo-ppigrf:8095}
+      MAG_AGENT_GEOMAG_KEY: ${MAG_AGENT_GEOMAG_KEY:-${MAG_ALGO_PPIGRF_KEY:-}}
+      # 工具市场 catalog（与 model-gateway 共用宿主 marketplace 目录）
+      MAG_AGENT_MARKETPLACE_DIR: ${MAG_AGENT_MARKETPLACE_DIR:-/app/marketplace}
+      # 阶段3/4 模型网关：非空时 LLM 调用经 model-gateway（统一密钥/计量/限流）
+      # 阶段4 默认经网关：appKey 动态装配依赖网关拉取应用/Prompt 配置；留空可回退直连 Ollama
+      MAG_AGENT_AI_GATEWAY_URL: ${MAG_AGENT_AI_GATEWAY_URL:-http://mag-model-gateway:8091}
+      MAG_AGENT_AI_GATEWAY_KEY: ${MAG_AGENT_AI_GATEWAY_KEY:-${MAG_MODEL_KEY:?MAG_MODEL_KEY 未配置（见 script/docker/.env）}}
+      # 阶段5 MCP Client：把 mag-mcp-server 的只读工具动态注册进 LangChain4j（与 MCP Server 形成双向闭环）
+      MAG_AGENT_MCP_ENABLED: "${MAG_AGENT_MCP_ENABLED:-true}"
+      MAG_AGENT_MCP_SERVER_NAME: "${MAG_AGENT_MCP_SERVER_NAME:-mag-mcp-server}"
+      MAG_AGENT_MCP_SERVER_URL: "${MAG_AGENT_MCP_SERVER_URL:-http://mag-mcp-server:8090/mcp}"
+      MAG_AGENT_MCP_ALLOWED_HOSTS: "${MAG_AGENT_MCP_ALLOWED_HOSTS:-mag-mcp-server,localhost,127.0.0.1}"
+      # 阶段7 知识检索模式与重排开关（默认 hybrid + LLM 重排开启）
+      MAG_AGENT_KNOWLEDGE_MODE: "${MAG_AGENT_KNOWLEDGE_MODE:-hybrid}"
+      MAG_AGENT_KNOWLEDGE_RERANK: "${MAG_AGENT_KNOWLEDGE_RERANK:-true}"
+      # 阶段7 任务下发人工确认超时（秒），超时自动拒绝
+      MAG_AGENT_DISPATCH_CONFIRM_TIMEOUT_SEC: "${MAG_AGENT_DISPATCH_CONFIRM_TIMEOUT_SEC:-300}"
+    extra_hosts:
+      # 流式直连宿主 Ollama（host.docker.internal）
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - mag-agent-service-logs:/app/logs
+      - ../../marketplace:/app/marketplace:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8088'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+    networks:
+      - mag-net
+
+  mag-mcp-server:
+    # MCP 适配：无 MySQL/无网关钥；仅 MAG_AGENT_TOOL_KEY 转发 mag-server 只读工具（不含 dispatch.execute）
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-mcp-server/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-mcp-server:${MAG_MCP_SERVER_TAG:-local}
+    container_name: mag-mcp-server
+    restart: unless-stopped
+    depends_on:
+      mag-server:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8090"
+      MAG_AGENT_TOOL_KEY: ${MAG_AGENT_TOOL_KEY:?MAG_AGENT_TOOL_KEY 未配置（见 script/docker/.env）}
+      MAG_AGENT_PLATFORM_BASE_URL: http://mag-server:8083
+    volumes:
+      - mag-mcp-server-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8090'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 768M
+    networks:
+      - mag-net
+
+  mag-knowledge-service:
+    # 阶段2 知识服务：文档入库（分块+向量化）/ 租户过滤检索 / 引用；pgvector 库 mag_knowledge
+    # Embedding 默认经 model-gateway（统一密钥/计量）；置空 GATEWAY_URL 可回退直连宿主 Ollama
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-knowledge-service/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-knowledge-service:${MAG_KNOWLEDGE_SERVICE_TAG:-local}
+    container_name: mag-knowledge-service
+    restart: unless-stopped
+    depends_on:
+      mag-knowledge-db:
+        condition: service_healthy
+      mag-model-gateway:
+        condition: service_started
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8089"
+      MAG_KNOWLEDGE_KEY: ${MAG_KNOWLEDGE_KEY:?MAG_KNOWLEDGE_KEY 未配置（见 script/docker/.env）}
+      # 运行时账号仅 DML；Flyway 用迁移账号 mag_knowledge_m（库 owner，见 sql 拆分纪律）
+      SPRING_DATASOURCE_URL: jdbc:postgresql://mag-knowledge-db:5432/mag_knowledge
+      SPRING_DATASOURCE_USERNAME: ${MAG_KNOWLEDGE_USER:-mag_knowledge_w}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_KNOWLEDGE_PASSWORD:?MAG_KNOWLEDGE_PASSWORD 未配置（见 script/docker/.env）}
+      SPRING_FLYWAY_USER: mag_knowledge_m
+      SPRING_FLYWAY_PASSWORD: ${MAG_KNOWLEDGE_MIGRATOR_PASSWORD:?MAG_KNOWLEDGE_MIGRATOR_PASSWORD 未配置（见 script/docker/.env）}
+      MAG_KNOWLEDGE_EMBEDDING_BASE_URL: ${MAG_KNOWLEDGE_EMBEDDING_BASE_URL:-http://host.docker.internal:11434/v1}
+      MAG_KNOWLEDGE_EMBEDDING_API_KEY: ${MAG_KNOWLEDGE_EMBEDDING_API_KEY:-ollama}
+      MAG_KNOWLEDGE_EMBEDDING_MODEL: ${MAG_KNOWLEDGE_EMBEDDING_MODEL:-nomic-embed-text}
+      MAG_KNOWLEDGE_EMBEDDING_DIM: "${MAG_KNOWLEDGE_EMBEDDING_DIM:-768}"
+      # 阶段3 模型网关：非空时 Embedding 调用经 model-gateway
+      MAG_KNOWLEDGE_EMBEDDING_GATEWAY_URL: ${MAG_KNOWLEDGE_EMBEDDING_GATEWAY_URL:-}
+      MAG_KNOWLEDGE_EMBEDDING_GATEWAY_KEY: ${MAG_KNOWLEDGE_EMBEDDING_GATEWAY_KEY:-}
+      # 混合检索（P0）：dense 保持原行为；改 SEARCH_MODE=hybrid 即整体切稠密+稀疏 RRF
+      MAG_KNOWLEDGE_SEARCH_MODE: ${MAG_KNOWLEDGE_SEARCH_MODE:-dense}
+      MAG_KNOWLEDGE_SPARSE_MIN_SCORE: ${MAG_KNOWLEDGE_SPARSE_MIN_SCORE:-0.2}
+      MAG_KNOWLEDGE_CANDIDATE_MULTIPLIER: ${MAG_KNOWLEDGE_CANDIDATE_MULTIPLIER:-4}
+      MAG_KNOWLEDGE_RRF_K: ${MAG_KNOWLEDGE_RRF_K:-60}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - mag-knowledge-service-logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8089'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+    networks:
+      - mag-net
+
+  mag-model-gateway:
+    # 阶段3 Model Gateway：统一 LLM/Embedding 接入、密钥集中、Token 计量、限流
+    build:
+      context: ../../mag-v2/backend
+      dockerfile: mag-model-gateway/Dockerfile
+    image: ${MAG_IMAGE_PREFIX:-mag-stack}/mag-model-gateway:${MAG_MODEL_GATEWAY_TAG:-local}
+    container_name: mag-model-gateway
+    restart: unless-stopped
+    depends_on:
+      mag-knowledge-db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      SERVER_PORT: "8091"
+      MAG_MODEL_KEY: ${MAG_MODEL_KEY:?MAG_MODEL_KEY 未配置（见 script/docker/.env）}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://mag-knowledge-db:5432/mag_knowledge
+      SPRING_DATASOURCE_USERNAME: ${MAG_KNOWLEDGE_USER:-mag_knowledge_w}
+      SPRING_DATASOURCE_PASSWORD: ${MAG_KNOWLEDGE_PASSWORD:?MAG_KNOWLEDGE_PASSWORD 未配置}
+      SPRING_FLYWAY_USER: mag_knowledge_m
+      SPRING_FLYWAY_PASSWORD: ${MAG_KNOWLEDGE_MIGRATOR_PASSWORD:?MAG_KNOWLEDGE_MIGRATOR_PASSWORD 未配置}
+      MAG_MODEL_DEFAULT_BASE_URL: ${MAG_MODEL_DEFAULT_BASE_URL:-http://host.docker.internal:11434/v1}
+      MAG_MODEL_DEFAULT_API_KEY: ${MAG_MODEL_DEFAULT_API_KEY:-ollama}
+      MAG_MODEL_DEFAULT_MODEL: ${MAG_MODEL_DEFAULT_MODEL:-qwen2.5:7b}
+      MAG_MODEL_EMBEDDING_BASE_URL: ${MAG_MODEL_EMBEDDING_BASE_URL:-http://host.docker.internal:11434/v1}
+      MAG_MODEL_EMBEDDING_API_KEY: ${MAG_MODEL_EMBEDDING_API_KEY:-ollama}
+      MAG_MODEL_EMBEDDING_MODEL: ${MAG_MODEL_EMBEDDING_MODEL:-nomic-embed-text}
+      MAG_MODEL_MARKETPLACE_DIR: /app/marketplace
+      # 云厂商 API（DeepSeek 等）出网：Java 不读 HTTP_PROXY，需 -Dhttps.proxy*；内网/Ollama 走 nonProxyHosts
+      JAVA_OPTS: ${MAG_MODEL_GATEWAY_JAVA_OPTS:--XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - mag-model-gateway-logs:/app/logs
+      - ../../marketplace:/app/marketplace:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8091'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+    networks:
+      - mag-net
+
+  mag-n8n-db:
+    # 阶段7 n8n 集成层专用库（独立实例，与 mag-postgis / mag-knowledge-db 互相隔离）
+    image: postgres:16-alpine
+    container_name: mag-n8n-db
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      POSTGRES_USER: ${MAG_N8N_DB_USER:-n8n}
+      POSTGRES_PASSWORD: ${MAG_N8N_DB_PASSWORD:?MAG_N8N_DB_PASSWORD 未配置（见 script/docker/.env）}
+      POSTGRES_DB: ${MAG_N8N_DB:-n8n}
+    volumes:
+      - mag-n8n-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${MAG_N8N_DB_USER:-n8n} -d ${MAG_N8N_DB:-n8n}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+    networks:
+      - mag-net
+
+  mag-n8n:
+    # 阶段7 n8n 集成层（sidecar，混合模式 B）：只承载非 AI 的集成/自动化
+    #   （设备数据拉取、告警推第三方、定时任务、Webhook 中转）。
+    # AI 编排仍由自家 LLM 工作流引擎承担（模型密钥治理 / 知识检索 / 租户隔离 / 全量审计留在平台侧）。
+    # 访问：http://127.0.0.1:${MAG_N8N_PORT:-5678}（仅回环绑定，不出公网）
+    # 调平台只读工具面：http://mag-server:8083/mag/agent/tools/**   头 X-Mag-Agent-Key
+    # 调模型网关：    http://mag-model-gateway:8091/model/v1/chat 头 X-Mag-Model-Key
+    image: n8nio/n8n:${MAG_N8N_TAG:-1.75.2}
+    container_name: mag-n8n
+    restart: unless-stopped
+    depends_on:
+      mag-n8n-db:
+        condition: service_healthy
+    ports:
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_N8N_PORT:-5678}:5678"
+    environment:
+      TZ: Asia/Shanghai
+      GENERIC_TIMEZONE: Asia/Shanghai
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: mag-n8n-db
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: ${MAG_N8N_DB:-n8n}
+      DB_POSTGRESDB_USER: ${MAG_N8N_DB_USER:-n8n}
+      DB_POSTGRESDB_PASSWORD: ${MAG_N8N_DB_PASSWORD:?MAG_N8N_DB_PASSWORD 未配置（见 script/docker/.env）}
+      DB_POSTGRESDB_SCHEMA: public
+      # 凭据加密密钥：首次生成后固定，变更会导致已存凭据不可解
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY 未配置（见 script/docker/.env）}
+      # 内网标识与 Webhook 基址（容器网络内可达）
+      N8N_HOST: mag-n8n
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      N8N_EDITOR_BASE_URL: http://127.0.0.1:${MAG_N8N_PORT:-5678}/
+      WEBHOOK_URL: http://mag-n8n:5678/
+      N8N_PROXY_HOPS: "1"
+      # 回环 http 访问（非 https）必须关闭 secure cookie，否则登录态无法写入
+      N8N_SECURE_COOKIE: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      # 二进制数据落文件系统（不占 PG 空间）；执行记录保留 14 天并自动清理
+      N8N_DEFAULT_BINARY_DATA_MODE: filesystem
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "336"
+      EXECUTIONS_DATA_PRUNE_MAX_COUNT: "10000"
+      N8N_LOG_LEVEL: info
+      # 关闭遥测 / 版本检查 / 模板库 / 个性化（内网部署不外联）
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_HIRING_BANNER_ENABLED: "false"
+    volumes:
+      - mag-n8n-data:/home/node/.n8n
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
     networks:
       - mag-net
 
   mag-front:
     # 前端版次固化：nginx + dist 直接打成镜像（不再 bind-mount 宿主 dist）。
     # 开发循环临时回退 dist bind-mount 可用 script/docker/compose.front-dev.yml override。
+    # 正式证书：取消注释 volumes 挂载覆盖自签；强制跳转：MAG_FORCE_HTTPS=1。
     build:
       context: ../..
       dockerfile: script/docker/Dockerfile.mag-front
@@ -173,9 +1054,47 @@ services:
     restart: unless-stopped
     depends_on:
       mag-server:
-        condition: service_started
+        condition: service_healthy
+      mag-device-service:
+        condition: service_healthy
+      mag-mission-service:
+        condition: service_healthy
+      mag-spatial-service:
+        condition: service_healthy
+      mag-alarm-service:
+        condition: service_healthy
+      mag-product-service:
+        condition: service_healthy
+      mag-stream-service:
+        condition: service_healthy
+      geoserver:
+        condition: service_healthy
+      device-gateway:
+        condition: service_healthy
+    environment:
+      # 默认关闭强制跳转（保留 :8092 健康检查）；生产置 1，并映射 80/443 标准端口
+      MAG_FORCE_HTTPS: ${MAG_FORCE_HTTPS:-0}
+      MAG_HTTPS_EXTERNAL_PORT: ${MAG_FRONT_HTTPS_PORT:-8443}
     ports:
       - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_FRONT_PORT:-8092}:80"
+      # 阶段4：HTTPS 入口（自签证书，宿主默认 8443）
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_FRONT_HTTPS_PORT:-8443}:443"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # volumes:
+    #   - ${MAG_TLS_CERT_DIR:-../../scripts/nginx/certs}:/etc/nginx/certs:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 128M
     networks:
       - mag-net
 
@@ -187,52 +1106,232 @@ services:
     container_name: device-gateway
     restart: unless-stopped
     depends_on:
-      - mqtt-broker
-      - mag-server
-    ports:
-      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_GW_PORT:-8000}:8000"
-      # :9090 = gRPC(供 Java 平台调用;保留既有映射变量名)
-      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_GW_METRICS_PORT:-9090}:9090"
-      # :9100 = promhttp /metrics 标准抓取口
-      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_GW_PROM_PORT:-9100}:9100"
+      mqtt-broker:
+        condition: service_healthy
+      mag-server:
+        condition: service_healthy
+      mag-stream-service:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      # ── 阶段0 密钥一分为三（与 mag-server 同值对）──
+      # INGEST   = 网关回传平台时携带
+      MAG_GW_INGEST_KEY: ${MAG_GW_INGEST_KEY:?MAG_GW_INGEST_KEY 未配置（见 script/docker/.env）}
+      # DISPATCH = 网关 /api/mission/dispatch 验签（platform→gateway）
+      MAG_GW_DISPATCH_KEY: ${MAG_GW_DISPATCH_KEY:?MAG_GW_DISPATCH_KEY 未配置（见 script/docker/.env）}
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8000"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
     networks:
       - mag-net
 
-  ### ---- 监控栈（可选：--profile monitoring，默认栈不加载） ----
+  ### ---- 监控栈（随主栈启动；Grafana 只绑回环地址） ----
   prometheus:
     image: prom/prometheus:v2.53.0
     container_name: mag-prometheus
-    profiles: ["monitoring"]
     restart: unless-stopped
-    ports:
-      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_PROM_PORT:-9091}:9090"
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus-alerts.yml:/etc/prometheus/prometheus-alerts.yml:ro
       - mag-prometheus-data:/prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=15d
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
     networks:
       - mag-net
 
   grafana:
     image: grafana/grafana:11.1.0
     container_name: mag-grafana
-    profiles: ["monitoring"]
     restart: unless-stopped
     depends_on:
-      - prometheus
+      prometheus:
+        condition: service_healthy
     ports:
       - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_GRAFANA_PORT:-3000}:3000"
     environment:
       TZ: Asia/Shanghai
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: ${MAG_GRAFANA_PASSWORD:-mag-admin-2026}
+      GF_SECURITY_ADMIN_PASSWORD: ${MAG_GRAFANA_PASSWORD:?MAG_GRAFANA_PASSWORD 未配置（见 script/docker/.env）}
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - mag-grafana-data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 384M
+    networks:
+      - mag-net
+
+  ### ---- DevOps 栈（--profile devops 启动）：Gitea + act_runner + 私有镜像仓库 ----
+  # 初始化：powershell -File scripts/gitea_init.ps1 -AdminPassword <口令>
+  # 保留策略：powershell -File scripts/registry_retention.ps1（-InstallTask 注册每日任务）
+  # 镜像 tag 流转：CI 推 127.0.0.1:5000/mag-stack/*:vX.Y.Z / sha-*；部署侧
+  #   MAG_IMAGE_PREFIX=127.0.0.1:5000/mag-stack + MAG_SERVER_TAG/MAG_FRONT_TAG 切版本即回滚。
+  mag-gitea:
+    image: gitea/gitea:1.24
+    container_name: mag-gitea
+    restart: unless-stopped
+    profiles: ["devops"]
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      TZ: Asia/Shanghai
+      # INSTALL_LOCK=跳过 Web 安装向导（注意：该键属 [security] 段，写成 server 段不生效）；
+      # 管理员由 gitea_init.ps1 用 CLI 创建
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__server__DOMAIN: 127.0.0.1
+      # 浏览器 / git 推送入口：http://127.0.0.1:3300
+      GITEA__server__ROOT_URL: http://127.0.0.1:3300/
+      GITEA__server__HTTP_PORT: "3000"
+      GITEA__server__START_SSH_SERVER: "true"
+      GITEA__server__SSH_PORT: "2222"
+      GITEA__server__SSH_LISTEN_PORT: "2222"
+      # 轻量单机：SQLite 内嵌库，无需外置 DB
+      GITEA__database__DB_TYPE: sqlite3
+      # 注册关闭：账号只由管理员创建，杜绝匿名注册
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      # Actions 总开关（全局开启后新建仓库默认启用 Actions）
+      GITEA__actions__ENABLED: "true"
+      # actions/checkout 等 action 仓库解析地址：github（默认，可出公网）| self（离线，
+      # 需先跑 cicd/mirror_actions.ps1 把 action 仓库镜像到本地 Gitea 的 actions 组织）
+      GITEA__actions__DEFAULT_ACTIONS_URL: ${MAG_GITEA_ACTIONS_URL:-github}
+      GITEA__mailer__ENABLED: "false"
+    ports:
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_GITEA_PORT:-3300}:3000"
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_GITEA_SSH_PORT:-2222}:2222"
+    volumes:
+      - mag-gitea-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+    networks:
+      - mag-net
+
+  mag-gitea-runner:
+    image: gitea/act_runner:latest
+    container_name: mag-gitea-runner
+    restart: unless-stopped
+    profiles: ["devops"]
+    depends_on:
+      mag-gitea:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      CONFIG_FILE: /config/config.yaml
+      # 注册地址用容器内网名；注册令牌由 gitea_init.ps1 自动写入 script/docker/.env
+      GITEA_INSTANCE_URL: http://mag-gitea:3000
+      GITEA_RUNNER_REGISTRATION_TOKEN: ${MAG_GITEA_RUNNER_TOKEN:-}
+      GITEA_RUNNER_NAME: mag-runner
+      # 双标签：ubuntu-latest=前端/Node job 默认容器；java=后端 Maven job（runs-on: java）
+      GITEA_RUNNER_LABELS: "ubuntu-latest:docker://node:20-bookworm,java:docker://maven:3.9-eclipse-temurin-21"
+    volumes:
+      - ./gitea/runner-config.yaml:/config/config.yaml:ro
+      - mag-gitea-runner-data:/data
+      # Docker Desktop(WSL2) 可直挂守护进程 sock；若环境受限，改宿主直跑 act_runner.exe
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+    networks:
+      - mag-net
+
+  mag-registry:
+    image: registry:2.8.3
+    container_name: mag-registry
+    restart: unless-stopped
+    profiles: ["devops"]
+    environment:
+      TZ: Asia/Shanghai
+      # 允许 DELETE API：保留策略（registry_retention.ps1）按 tag 清理的前提
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+    ports:
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_REGISTRY_PORT:-5000}:5000"
+    volumes:
+      - mag-registry-data:/var/lib/registry
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5000/v2/"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+    networks:
+      - mag-net
+
+  mag-registry-ui:
+    image: joxit/docker-registry-ui:main
+    container_name: mag-registry-ui
+    restart: unless-stopped
+    profiles: ["devops"]
+    depends_on:
+      mag-registry:
+        condition: service_healthy
+    ports:
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_REGISTRY_UI_PORT:-5001}:80"
+    environment:
+      TZ: Asia/Shanghai
+      SINGLE_REGISTRY: "true"
+      REGISTRY_SECURED: "false"
+      REGISTRY_HOST: mag-registry
+      REGISTRY_PORT: "5000"
+      NGINX_PROXY_PASS_URL: http://mag-registry:5000
+      # UI 内删除 tag（依赖 REGISTRY_STORAGE_DELETE_ENABLED）
+      DELETE_IMAGES: "true"
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.10"
+          memory: 64M
     networks:
       - mag-net
 
@@ -247,6 +1346,25 @@ volumes:
   mqtt-data:
   mqtt-log:
   mag-postgis-data:
+  mag-knowledge-db-data:
   mag-server-logs:
+  mag-server-uploads:
+  mag-product-worker-logs:
+  mag-telemetry-worker-logs:
+  mag-mission-service-logs:
+  mag-device-service-logs:
+  mag-spatial-service-logs:
+  mag-alarm-service-logs:
+  mag-product-service-logs:
+  mag-stream-service-logs:
+  mag-agent-service-logs:
+  mag-mcp-server-logs:
+  mag-knowledge-service-logs:
+  mag-model-gateway-logs:
+  mag-n8n-db-data:
+  mag-n8n-data:
   mag-prometheus-data:
   mag-grafana-data:
+  mag-gitea-data:
+  mag-gitea-runner-data:
+  mag-registry-data:

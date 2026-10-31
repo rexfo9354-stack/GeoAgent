@@ -1,0 +1,54 @@
+# cicd/ — CD 补充产物目录
+
+本目录只放**不进 `.github/workflows/`、也不属于 `scripts/` 既有运维脚本**的 CI/CD 产物。索引如下。
+
+## 全链路一览
+
+| 环节 | 位置 |
+|---|---|
+| 流水线定义（GitHub/Gitea Actions 通用） | `.github/workflows/ci.yml`（固定约定路径，不可挪） |
+| DevOps 容器栈（Gitea / Runner / Registry / UI） | `script/docker/docker-compose.mag-stack.yml` 的 `devops` profile |
+| Runner 配置 | `script/docker/gitea/runner-config.yaml` |
+| 首次初始化（管理员/仓库/Runner 注册） | `scripts/gitea_init.ps1` |
+| 部署 / 回滚 / 部署历史 / 健康闸门 | `scripts/deploy_mag_stack.ps1`（CD 主体，勿在本目录重复实现） |
+| 镜像保留策略（tag 清理 + 离线 GC） | `scripts/registry_retention.ps1` |
+
+## 本目录内容
+
+| 文件 | 用途 |
+|---|---|
+| `install_host_runner.ps1` | 安装宿主 act_runner（标签 `deploy`，host 直跑，登录自启）——容器 runner 的 job 是 Linux 容器，没有 docker CLI/PowerShell，无法执行部署脚本；CD 部署位必须宿主直跑 |
+| `mirror_actions.ps1` | 离线化：把 workflow 依赖的 action 仓库（checkout/setup-java/setup-node/cache）镜像到本地 Gitea 的 `actions` 组织，并可一键切 `MAG_GITEA_ACTIONS_URL=self` |
+| `README.md` | 本索引 |
+
+## 首次启用顺序
+
+```powershell
+# 1. 初始化 Gitea + 容器 Runner + Registry（一次性）
+powershell -ExecutionPolicy Bypass -File scripts\gitea_init.ps1 -AdminPassword '<强口令>'
+
+# 2. 安装宿主 Runner（CD 部署位，标签 deploy）
+powershell -ExecutionPolicy Bypass -File cicd\install_host_runner.ps1
+
+# 3. 推送代码
+git remote set-url origin http://127.0.0.1:3300/mag/mag-stack.git
+git push -u origin <当前分支>
+
+# 4.（离线环境）镜像 actions 并切 self 模式
+powershell -File cicd\mirror_actions.ps1 -AdminPassword '<口令>' -SetSelf
+```
+
+之后全自动：PR / push 触发 `.github/workflows/ci.yml` 的 CI 闸门（backend/frontend job，
+跑在容器 runner 上）；main 或 `v*` tag push 且闸门全绿后，deploy job（宿主 runner）
+自动构建镜像推 registry 并调 `deploy_mag_stack.ps1` 部署 + 健康闸门。
+
+```powershell
+# 日常手动操作仍可用：
+powershell -File scripts\deploy_mag_stack.ps1 -Rollback [-To v0.0.9]   # 回滚
+powershell -File scripts\registry_retention.ps1 -InstallTask           # 镜像保留策略（一次性）
+```
+
+## 约定
+
+- 新增 CD 产物默认放本目录；需要被 Actions 直接读取的文件除外（那类仍放 `.github/workflows/`）。
+- 部署/回滚逻辑一律收敛到 `scripts/deploy_mag_stack.ps1`，本目录不得出现第二套部署脚本。

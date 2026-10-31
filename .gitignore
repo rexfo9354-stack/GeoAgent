@@ -28,10 +28,19 @@ geoserver_data/workspaces/**/data/
 # ---------- CD 运行态与机密 ----------
 # env 文件:仅提交 .env.dev 基线与 .env.target-dind 演练位模板(无真实密钥),真实环境文件(.env.prod 等)不提交
 .env.*
-!script/docker/.env.dev
-!script/docker/.env.target-dind
+!script/docker/.env.example
+script/docker/.env
+script/docker/.env.dev
+script/docker/.env.target-dind
 script/docker/.deploy-current*.txt
 script/docker/deploy_history.jsonl
 
+# 阶段4 自签 TLS 私钥（脚本 gen_front_tls.ps1 生成；勿提交）
+scripts/nginx/certs/
+
 # 备份快照(周期性 mysqldump/pg_dump 产物,运行时数据不入库;恢复路径见 bootstrap_target.ps1)
 sql/backup/
+
+# AI 工具工作目录（不入库）
+.trae/
+.workbuddy/

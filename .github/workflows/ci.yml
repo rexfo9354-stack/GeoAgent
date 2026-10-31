@@ -1,43 +1,60 @@
-name: mag-v2 CI
+name: mag-v2 CI/CD
 
-# 单机仓库的 CI 接线：把既有验证脚本收进流水线（--check 闸门 + 编译 + 类型/构建）。
-# DB 依赖闸门（gap_sync --check、e2e_*.py、golden_diff 全量）需要实机栈，留在
-# stack_health/e2e 运行手册执行；此处跑的是无 DB 依赖的确定性对账。
+# 单机仓库的 CI/CD 接线：
+#   CI 闸门（PR + 所有 push）——编译/测试/类型检查 + 无 DB 依赖的对账闸门。
+#   CD（仅 main / v* tag push，且闸门全绿）——构建镜像推本地 registry，
+#     调 scripts/deploy_mag_stack.ps1 部署本机栈并做健康闸门（失败自动回滚上一稳定版）。
+#
+# Runner 拓扑（详见 cicd/README.md）：
+#   - 容器 runner（mag-gitea-runner，compose devops profile）：
+#       runs-on: java         → maven:3.9-eclipse-temurin-21（自带 JDK21/Maven）
+#       runs-on: ubuntu-latest→ node:20-bookworm
+#   - 宿主 runner（Windows 服务 mag-act-runner，cicd/install_host_runner.ps1 安装）：
+#       runs-on: deploy       → host 直跑（需要真 docker CLI / PowerShell）
+#
+# 离线环境：先跑 cicd/mirror_actions.ps1 -SetSelf，把 actions/checkout 等镜像到本地。
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: java
+    container:
+      image: maven:3.9-eclipse-temurin-21
+      volumes:
+        - maven-cache:/root/.m2   # act_runner 卷白名单见 script/docker/gitea/runner-config.yaml
+    env:
+      # job 容器在 mag-net 内，经服务名访问 Gitea（ROOT_URL 的 127.0.0.1 容器内不可达）
+      GITHUB_SERVER_URL: http://mag-gitea:3000
     steps:
       - uses: actions/checkout@v4
-      - name: Set up JDK 21 (Zulu)
-        uses: actions/setup-java@v4
-        with:
-          distribution: zulu
-          java-version: '21'
-      - name: Build & test backend
+      - name: Build & test backend（容器自带 JDK21/Maven，不依赖 setup-java 下载）
         working-directory: mag-v2/backend
         run: ./mvnw -B test
       - name: Inventory gate (api_inventory vs docs 产物)
         working-directory: mag-v2/backend/scripts
-        run: python api_inventory_scan.py --check
+        run: python3 api_inventory_scan.py --check
       - name: Golden drift gate (KNOWN_DRIFT ↔ 内置默认 ↔ BASELINE.md 三向一致)
         working-directory: mag-v2/backend/scripts
-        run: python golden_drift_sync.py --check
+        run: python3 golden_drift_sync.py --check
 
   frontend:
     runs-on: ubuntu-latest
+    container:
+      image: node:20-bookworm
+      volumes:
+        - npm-cache:/root/.npm
+    env:
+      GITHUB_SERVER_URL: http://mag-gitea:3000
+      npm_config_cache: /root/.npm
     steps:
       - uses: actions/checkout@v4
-      - name: Set up Node 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-          cache-dependency-path: mag-v2/web/package-lock.json
+      - name: Install deps
+        working-directory: mag-v2/web
+        run: npm ci
       - name: Type check
         working-directory: mag-v2/web
         run: npx vue-tsc --noEmit
@@ -47,3 +64,22 @@ jobs:
       - name: Build
         working-directory: mag-v2/web
         run: npm run build
+
+  deploy:
+    # 宿主直跑：真 docker CLI + PowerShell；失败自动回滚由 deploy_mag_stack.ps1 兜底。
+    # 若需收紧为人工确认，可在 Gitea 把 main 设为受保护分支或改用 environment review。
+    runs-on: deploy
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+    concurrency:
+      group: deploy-mag-stack
+      cancel-in-progress: false   # 部署不被并发打断，排队执行
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version（tag push = vX.Y.Z；main push = sha-xxxxxxx）
+        shell: cmd
+        run: |
+          powershell -NoProfile -Command "if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME } else { $v = 'sha-' + $env:GITHUB_SHA.Substring(0,7) }; Add-Content -Path $env:GITHUB_ENV -Value ('MAG_DEPLOY_VERSION=' + $v)"
+      - name: Build + push + deploy + health gate（调既有 CD 流水线，部署逻辑唯一收敛点）
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_mag_stack.ps1 -Version %MAG_DEPLOY_VERSION% -Build -Push -Registry 127.0.0.1:5000 -EnvFile script/docker/.env
