@@ -24,7 +24,10 @@
 #     ② 健康闸门失败自动回滚上一稳定版 ③ JC 账目按目标分账(.deploy-current.<label>.txt)
 param(
     [string]$Version,
-    [string]$EnvFile = "script/docker/.env.dev",
+    # 默认优先取 MAG_ENV_FILE（CI deploy job 就是这样注入的），否则回落到开发用 .env.dev。
+    # 回滚演练踩过：手动跑不传 -EnvFile 时用 .env.dev，缺 MAG_AGENT_TOOL_KEY，
+    # compose 在 ${VAR:?} 处直接中止，报错信息指向 .env，与实际读的文件不符，极易误判。
+    [string]$EnvFile = $(if ($env:MAG_ENV_FILE) { $env:MAG_ENV_FILE } else { "script/docker/.env.dev" }),
     [string]$Target = 'local',
     [string]$HealthUrl = '',
     [switch]$Rollback,
@@ -42,6 +45,28 @@ Set-Location (Split-Path -Parent $PSScriptRoot)
 $composeFile = (Resolve-Path 'script/docker/docker-compose.mag-stack.yml').Path
 if (-not (Test-Path $EnvFile)) { throw "env file not found: $EnvFile" }
 $envFilePath = (Resolve-Path $EnvFile).Path
+
+# --- env 完整性前置校验 -------------------------------------------------------
+# compose 里 `${VAR:?...}` 是硬必填：缺一个就整份文件解析失败，且在 `compose up` 阶段才炸
+# （回滚时等于「回滚动作根本没开始」）。这里提前把缺的键一次性列清楚，避免读错文件瞎猜。
+function Assert-EnvComplete {
+    param([string]$composePath, [string]$envPath)
+    $text = Get-Content $composePath -Raw
+    $required = [regex]::Matches($text, '\$\{([A-Za-z_][A-Za-z0-9_]*):\?') |
+        ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+    if (-not $required) { return }
+    $defined = @{}
+    foreach ($line in (Get-Content $envPath)) {
+        if ($line -match '^\s*#' -or $line -notmatch '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') { continue }
+        $defined[$Matches[1]] = $Matches[2].Trim().Trim('"').Trim("'")
+    }
+    $missing = @($required | Where-Object { -not $defined.ContainsKey($_) -or [string]::IsNullOrWhiteSpace($defined[$_]) })
+    if ($missing.Count -gt 0) {
+        throw ("env 文件不完整，compose 必填变量缺失 {0} 个：{1}`n  实际读取: {2}`n  处理: 用 -EnvFile 指定完整文件（CI 部署位是 %MAG_ENV_FILE%，即 C:\ProgramData\mag-act-runner\env\mag-stack.env）" -f $missing.Count, ($missing -join ', '), $envPath)
+    }
+}
+Assert-EnvComplete -composePath $composeFile -envPath $envFilePath
+
 $repo = 'mag-stack'
 $localHealth = 'http://127.0.0.1:8083/actuator/health'
 
