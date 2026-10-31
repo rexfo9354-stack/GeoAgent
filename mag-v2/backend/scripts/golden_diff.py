@@ -29,7 +29,9 @@ DEVICE = os.environ.get("MAG_DEVICE_BASE", "http://127.0.0.1:8093")
 SPATIAL = os.environ.get("MAG_SPATIAL_BASE", "http://127.0.0.1:8094")
 ALARM = os.environ.get("MAG_ALARM_BASE", "http://127.0.0.1:8096")
 REDIS_CONTAINER = os.environ.get("MAG_REDIS_CONTAINER", "ruoyi-redis")
-REDIS_PASS = require("MAG_REDIS_PASSWORD")
+# REDIS 密码延迟到实际登录旧栈时再读取（require 会加载 script/docker/.env）。
+# golden_drift_sync.py 通过 exec_module 导入本模块仅取 DEFAULT_KNOWN_DRIFT，
+# 若在 import 期 require，CI 闸门因缺 .env（gitignore 不入库）会误抛 RuntimeError。
 CLIENT_ID = "e5cd7e4891bf95d1d19206ce24a7b32e"
 RECORD_DIR = Path(os.environ.get("MAG_GOLDEN_DIR", "golden"))
 
@@ -212,10 +214,11 @@ def http(method, url, headers=None, body=None, timeout=60):
 
 
 def login_old():
+    redis_pass = require("MAG_REDIS_PASSWORD")
     _, raw = http("GET", OLD + "/auth/code")
     uuid = json.loads(raw)["data"]["uuid"]
     ans = subprocess.run(
-        ["docker", "exec", REDIS_CONTAINER, "redis-cli", "-a", REDIS_PASS,
+        ["docker", "exec", REDIS_CONTAINER, "redis-cli", "-a", redis_pass,
          "--no-auth-warning", "GET", f"global:captcha_codes:{uuid}"],
         capture_output=True, text=True, timeout=30,
     ).stdout.strip().strip('"')
