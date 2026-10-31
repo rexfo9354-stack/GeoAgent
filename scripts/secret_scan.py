@@ -56,10 +56,12 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     # 连接串里带明文口令
     ("conn-string-password", re.compile(r"(?:jdbc|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^\s:@/]+:[^\s@/]{3,}@")),
     # 键值对形式的赋值（只认明显的凭据键名，且值不是占位符）
+    # 值字符集里排除反引号：文档/代码里 `token: xxx` 这种行内代码不该算凭据。
     ("assigned-secret", re.compile(
         r"(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|token)\b"
         r"\s*[:=]\s*[\"']?(?!\s*[\"']?\s*$)(?!\*+)(?!CHANGE_?ME)(?!<)(?!\$\{)(?!\$env:)"
-        r"(?!\{\{)(?!xxx)(?!placeholder)(?!your[_-])([^\s\"',;#}]{8,})"
+        r"(?!\{\{)(?!xxx)(?!placeholder)(?!your[_-])(?!this\.)(?!\w+\()"
+        r"([^\s\"',;#}`]{8,})"
     )),
 ]
 

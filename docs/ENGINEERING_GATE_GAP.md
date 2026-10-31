@@ -190,29 +190,31 @@ Q&A 问的这个问题的答案是：**不是一步，是四道闸，越靠前�
 | 设计 | 原因 |
 |---|---|
 | 只扫 `git ls-files`（已入库文件） | `.env` 这类未跟踪文件本来就不该进仓库，扫它全是噪音 |
-| 对"值"算 Shannon 熵，阈值 3.2 | `token: this.tokenCache` 和 `token: 8b6055bb…` 在正则眼里一样，只有熵能分开。**必须对捕获组算，不能对整个匹配算**——把 `token:` 前缀算进去会人为抬高熵，误报全漏 |
-| 棘轮基线（指纹 = sha256(path+rule+value)） | 存量 62 条不阻塞流水线，但**新增一条就红**。指纹不含行号，代码上下移动不误报；改了值算新增（正确——那是新的明文） |
+| 对"值"算 Shannon 熵，阈值 3.2 | `token: this.tokenCache` 和 `token: <一串40位hex>` 在正则眼里一样，只有熵能分开。**必须对捕获组算，不能对整个匹配算**——把 `token:` 前缀算进去会人为抬高熵，误报全漏 |
+| 棘轮基线（指纹 = sha256(path+rule+value)） | 存量 42 条不阻塞流水线，但**新增一条就红**。指纹不含行号，代码上下移动不误报；改了值算新增（正确——那是新的明文） |
 
 **实测**（三条都跑过）：
 
 ```
 $ python scripts/secret_scan.py --write-baseline
-已写入基线 62 条 → .secrets-baseline.json
+已写入基线 42 条 → .secrets-baseline.json
 
 $ python scripts/secret_scan.py
-无新增命中 ✓（存量 62 条见 .secrets-baseline.json）      exit=0
+无新增命中 ✓（存量 42 条见 .secrets-baseline.json）      exit=0
 
-$ echo 'token: 9f2a7c1e...' > test.yaml && git add test.yaml && python scripts/secret_scan.py --staged
+$ echo 'token: <40位hex>' > test.yaml && git add test.yaml && python scripts/secret_scan.py --staged
 发现 1 处**新增**凭据  [gitea-token] 长度=40              exit=1
 ```
 
-### 5.2 存量 62 条里，真需要处理的只有 3 类
+> 插曲：这条命令第一次进 CI 时 backend 直接红了——因为它扫到了**本文档里的这行示例**（当时写的是真实形态的假 token）。扫描器连文档里的示例都不放过，说明规则没有可绕过的死角；示例改成占位符形式即可。
+
+### 5.2 存量 42 条里，真需要处理的只有 3 类
 
 按字符形态分类后人工甄别（**分类时不输出原值**，避免二次泄露）：
 
 | 类型 | 数量 | 判断 |
 |---|---|---|
-| 代码表达式（`this.x`、`a.b`、正则常量） | ~55 | 误报，基线放着即可 |
+| 代码表达式（`this.x`、`a.b`、正则常量、测试里的假值） | ~37 | 误报，基线放着即可 |
 | MQTT 明文口令 `device-gateway / device-gateway` | 2（`GoManege/manifest/config/config.yaml:26`、`device-gateway/config.docker.yaml:11`） | **真凭据**，但仅是内部 broker 账号，且用户名=密码。建议改用 env 注入 |
 | GeoServer `users.xml` 里的 digest 口令 | 2（含 `.orig` 备份） | **真凭据**，默认 `admin`。`.orig` 应该删掉 |
 
