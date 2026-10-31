@@ -1722,10 +1722,6 @@
       const hubOnline = g.hub ? (g.hub.onlineDevices || 0) : 0;
       setDot('gv-hub-dot', hubOnline > 0);
       if ($('gv-hub')) $('gv-hub').textContent = hubOnline > 0 ? ('在线 ' + hubOnline + ' 设备') : '空闲';
-      const m = g.managed || {};
-      if ($('m-pid')) $('m-pid').textContent = m.managed ? ('pid ' + m.managedPid + ' · 由面板托管') : (m.listening ? '外部进程运行中' : '未运行');
-      if ($('m-up')) $('m-up').textContent = m.uptimeSec > 0 ? fmtDur(m.uptimeSec) : '—';
-      if ($('bgw-start')) $('bgw-start').disabled = m.managed || m.listening;
       renderGvDetail();
     } catch (e) { /* health 不可达 */ }
   }
