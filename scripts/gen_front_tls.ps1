@@ -37,8 +37,14 @@ cert = (
 (out / "mag.crt").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
 print("OK", out / "mag.crt", out / "mag.key")
 '@
-python -c $py $out 2>$null
-if ($LASTEXITCODE -ne 0) {
+# EAP=Stop 下 native stderr 即使 2>$null 也会终止脚本(run#164),必须降级调用
+$eapSave = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    python -c $py $out 2>$null
+    $pyRc = $LASTEXITCODE
+} finally { $ErrorActionPreference = $eapSave }
+if ($pyRc -ne 0) {
     # 兜底：宿主 python 没有 cryptography 时用 Git for Windows 自带的 openssl。
     # CI 干净环境里这条才是主路径（run#156 复盘：certs 不入库，构建前必须能自给自足）。
     Write-Host 'python cryptography 不可用,改用 openssl 生成…' -ForegroundColor Yellow
@@ -48,11 +54,16 @@ if ($LASTEXITCODE -ne 0) {
         $openssl = @($cand | Where-Object { Test-Path $_ })[0]
     }
     if (-not $openssl) { throw 'gen_front_tls: 无 python cryptography 也无 openssl' }
-    & $openssl req -x509 -newkey rsa:2048 -sha256 -days 825 -nodes `
-        -keyout (Join-Path $out 'mag.key') -out (Join-Path $out 'mag.crt') `
-        -subj '/C=CN/O=MAG Platform/CN=mag-local' `
-        -addext 'subjectAltName=DNS:mag-local,DNS:localhost,IP:127.0.0.1'
-    if ($LASTEXITCODE -ne 0) { throw 'gen_front_tls: openssl 失败' }
+    $eapSave2 = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $openssl req -x509 -newkey rsa:2048 -sha256 -days 825 -nodes `
+            -keyout (Join-Path $out 'mag.key') -out (Join-Path $out 'mag.crt') `
+            -subj '/C=CN/O=MAG Platform/CN=mag-local' `
+            -addext 'subjectAltName=DNS:mag-local,DNS:localhost,IP:127.0.0.1' 2>$null
+        $oRc = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $eapSave2 }
+    if ($oRc -ne 0) { throw 'gen_front_tls: openssl 失败' }
     Write-Host "OK(openssl)" (Join-Path $out 'mag.crt') (Join-Path $out 'mag.key')
     exit 0
 }
