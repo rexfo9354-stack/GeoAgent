@@ -68,6 +68,17 @@ CI 部署位的两条硬约定（run#17/run#18 踩过）：
 - 部署账本与当前版本指针都随 `MAG_DEPLOY_HISTORY` 落到仓库 `script/docker/` 下，
   面板才看得见、`-Rollback` 才找得到上一稳定版（工作区是临时的，写里面等于丢）。
 
+## 触发矩阵
+
+| 触发 | CI（backend/frontend/go） | deploy |
+|---|---|---|
+| `pull_request` | 跑 | **不跑**（`if: github.event_name == 'push'`） |
+| push `main` | 跑 | 跑，版本号 = `sha-<7位>` |
+| push `v*` tag | 跑 | 跑，版本号 = tag 名（如 `v0.2.0`） |
+| 手动 `workflow_dispatch` | 跑 | 不跑 |
+
+PR 只做闸门不做部署——预演生产构建是否可过，合入才上。
+
 ## 约定
 
 - 新增 CD 产物默认放本目录；需要被 Actions 直接读取的文件除外（那类仍放 `.github/workflows/`）。
