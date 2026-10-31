@@ -1,4 +1,6 @@
-﻿$ErrorActionPreference = 'SilentlyContinue'
+﻿$d = $PSScriptRoot; while (-not (Test-Path (Join-Path $d 'scripts\magenv.ps1'))) { $d = Split-Path $d -Parent }
+. (Join-Path $d 'scripts\magenv.ps1'); Import-MagEnv
+$ErrorActionPreference = 'SilentlyContinue'
 $ROOT = (Get-Location).Path
 $outDir = Join-Path $ROOT 'scripts\gsdata'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
@@ -32,9 +34,9 @@ WHERE status <> 'deleted' AND geometry IS NOT NULL
 "@
 
 Write-Output "=== export spatial_object (WKT from GeoJSON) ==="
-$tPoly = docker exec ruoyi-mysql mysql -uroot -pMagDB@2026 -N -B -e $sqlPoly 'ry-vue' 2>$null
-$tLine = docker exec ruoyi-mysql mysql -uroot -pMagDB@2026 -N -B -e $sqlLine 'ry-vue' 2>$null
-$tPt = docker exec ruoyi-mysql mysql -uroot -pMagDB@2026 -N -B -e $sqlPt 'ry-vue' 2>$null
+$tPoly = docker exec ruoyi-mysql mysql -uroot "-p$env:MAG_DB_PASSWORD" -N -B -e $sqlPoly 'ry-vue' 2>$null
+$tLine = docker exec ruoyi-mysql mysql -uroot "-p$env:MAG_DB_PASSWORD" -N -B -e $sqlLine 'ry-vue' 2>$null
+$tPt = docker exec ruoyi-mysql mysql -uroot "-p$env:MAG_DB_PASSWORD" -N -B -e $sqlPt 'ry-vue' 2>$null
 Write-Output ("  rows poly=" + @($tPoly).Count + " line=" + @($tLine).Count + " point=" + @($tPt).Count)
 
 function To-Csv($lines, $header) {

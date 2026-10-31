@@ -28,6 +28,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -157,10 +161,12 @@ def main():
     ap.add_argument("-Target", default="", help="docker daemon(空=本机;如 tcp://127.0.0.1:2378)")
     ap.add_argument("-MySQLContainer", default="ruoyi-mysql")
     ap.add_argument("-PGContainer", default="mag-postgis")
-    ap.add_argument("-MySQLPassword", default="MagDB@2026")
+    ap.add_argument("-MySQLPassword", default=None)
     ap.add_argument("-Prom", default=os.path.join(tempfile.gettempdir(), "mag_gis_reconcile.prom"),
                     help="Prometheus exposition 输出路径")
     args = ap.parse_args()
+    if args.MySQLPassword is None:
+        args.MySQLPassword = require("MAG_DB_PASSWORD")
 
     dh = [DOCKER] + (["-H", args.Target] if args.Target else [])
     mysql = mysql_side(dh, args.MySQLContainer, args.MySQLPassword)

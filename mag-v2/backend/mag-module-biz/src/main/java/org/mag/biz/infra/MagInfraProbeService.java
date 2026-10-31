@@ -1,9 +1,19 @@
 package org.mag.biz.infra;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.mag.remote.DomainReadClient;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,10 +34,12 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MagInfraProbeService {
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
+    private final ObjectMapper objectMapper;
+    private final DomainReadClient reads;
 
-    private final org.springframework.beans.factory.ObjectProvider<MagPostgisSpatialService> postgisSpatialService;
-    private final org.springframework.beans.factory.ObjectProvider<MagPostgisSyncService> postgisSyncService;
+    @Value("${mag.spatial.base-url:http://127.0.0.1:8094}")
+    private String spatialBaseUrl;
 
     @Value("${mag.stream.gateway-base-url:http://127.0.0.1:8000}")
     private String gatewayBaseUrl;
@@ -65,19 +77,18 @@ public class MagInfraProbeService {
             m.put("records", "未启用");
             return m;
         }
-        MagPostgisSpatialService pg = postgisSpatialService.getIfAvailable();
-        if (pg == null) {
-            m.put("status", "degraded");
-            m.put("records", "数据源未装配");
-            return m;
-        }
         try {
-            List<Map<String, Object>> feats = pg.listFeatures(1);
+            JsonNode probe = reads.one("spatial", "probePostgis", java.util.Map.of());
+            if (probe == null || !probe.path("ok").asBoolean(false)) {
+                m.put("status", "degraded");
+                m.put("records", probe == null ? "数据源未装配" : probe.path("message").asText("数据源未装配"));
+                return m;
+            }
+            int sample = probe.path("sample").asInt(0);
             m.put("status", "online");
-            String records = feats.size() + "+ features · PostGIS";
-            MagPostgisSyncService sync = postgisSyncService.getIfAvailable();
-            if (sync != null) {
-                Map<String, Object> st = sync.getLastSyncStatus();
+            String records = sample + "+ features · PostGIS";
+            Map<String, Object> st = remoteSyncStatus();
+            if (st != null) {
                 Object stStatus = st.get("status");
                 if ("error".equals(stStatus)) {
                     m.put("status", "degraded");
@@ -94,6 +105,39 @@ public class MagInfraProbeService {
             m.put("records", e.getMessage());
         }
         return m;
+    }
+
+    /** 同步状态在空间进程的内存里。探活页把当前登录态转过去读。 */
+    private Map<String, Object> remoteSyncStatus() {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
+                String auth = attrs.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
+                if (auth != null && !auth.isBlank()) {
+                    headers.set(HttpHeaders.AUTHORIZATION, auth);
+                }
+            }
+            String base = spatialBaseUrl.endsWith("/")
+                ? spatialBaseUrl.substring(0, spatialBaseUrl.length() - 1)
+                : spatialBaseUrl;
+            ResponseEntity<String> response = restTemplate.exchange(
+                base + "/mag/infra/postgis/sync-status",
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                String.class);
+            JsonNode root = objectMapper.readTree(response.getBody() == null ? "" : response.getBody());
+            if (root.path("code").asInt(500) != 200 || !root.path("data").isObject()) {
+                return null;
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            root.path("data").fields().forEachRemaining(entry -> {
+                JsonNode value = entry.getValue();
+                out.put(entry.getKey(), value.isNull() ? null : value.asText());
+            });
+            return out;
+        } catch (RestClientException | java.io.IOException ex) {
+            return null;
+        }
     }
 
     private Map<String, Object> probeGeoserver() {

@@ -7,6 +7,7 @@ import org.mag.common.core.R;
 import org.mag.stream.model.MagControlResult;
 import org.mag.stream.service.MagControlAuditService;
 import org.mag.stream.service.MagStreamControlService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,6 +19,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/mag/control")
+@ConditionalOnProperty(prefix = "mag.stream", name = "api-enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class MagStreamControlController {
 

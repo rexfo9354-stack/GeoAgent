@@ -10,7 +10,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.mag.common.constant.GlobalConstants;
 import org.mag.common.core.exception.UserException;
 import org.mag.domain.entity.SysUser;
+import org.mag.domain.vo.RoleDTO;
 import org.mag.domain.mapper.SysUserMapper;
+import org.mag.security.datascope.LoginDeptScope;
 import org.mag.security.enums.LoginType;
 import org.mag.security.model.LoginUser;
 import org.mag.security.model.LoginVo;
@@ -42,6 +44,7 @@ public class LoginService {
     private final StringRedisTemplate redis;
     private final CaptchaService captchaService;
     private final ObjectProvider<TenantDirectory> tenantDirectory;
+    private final ObjectProvider<LoginDeptScope> deptScope;
 
     @Value("${mag.captcha.enabled:false}")
     private boolean captchaEnabled;
@@ -222,7 +225,25 @@ public class LoginService {
         lu.setRoles(userMapper.selectRoleDTOByUserId(user.getUserId()));
         lu.setRolePermission(new HashSet<>(userMapper.selectRoleKeys(user.getUserId())));
         lu.setMenuPermission(new HashSet<>(userMapper.selectPerms(user.getUserId())));
+        deptScope.ifAvailable(scope -> attachDeptScope(lu, scope));
         return lu;
+    }
+
+    private static void attachDeptScope(LoginUser loginUser, LoginDeptScope scope) {
+        loginUser.setDeptAndChildRaw(scope.deptAndChild(loginUser.getDeptId()));
+        StringBuilder packed = new StringBuilder();
+        if (loginUser.getRoles() != null) {
+            for (RoleDTO role : loginUser.getRoles()) {
+                if (role.getRoleId() == null) {
+                    continue;
+                }
+                if (!packed.isEmpty()) {
+                    packed.append('|');
+                }
+                packed.append(role.getRoleId()).append('=').append(scope.roleCustom(role.getRoleId()));
+            }
+        }
+        loginUser.setRoleDeptRaw(packed.toString());
     }
 
     private String resolveIp(HttpServletRequest request) {

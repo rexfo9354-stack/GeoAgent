@@ -3,9 +3,10 @@ package org.mag.stream.service;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
-import org.mag.domain.entity.SysDeviceTelemetry;
-import org.mag.domain.mapper.SysDeviceTelemetryMapper;
+import org.mag.stream.domain.entity.SysDeviceTelemetry;
+import org.mag.stream.domain.mapper.SysDeviceTelemetryMapper;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -38,9 +39,11 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "mag.stream.ingest", name = "mode", havingValue = "memory", matchIfMissing = true)
 public class MagIngestWriter {
 
     private final SysDeviceTelemetryMapper telemetryMapper;
+    private final MagFrameWriter frameWriter;
 
     /** 有界队列容量（行）。 */
     @Value("${mag.stream.ingest.queue-capacity:20000}")
@@ -84,8 +87,9 @@ public class MagIngestWriter {
     private final AtomicLong lastDropWarnMs = new AtomicLong(0L);
     private final AtomicLong lastDepthWarnMs = new AtomicLong(0L);
 
-    public MagIngestWriter(SysDeviceTelemetryMapper telemetryMapper) {
+    public MagIngestWriter(SysDeviceTelemetryMapper telemetryMapper, MagFrameWriter frameWriter) {
         this.telemetryMapper = telemetryMapper;
+        this.frameWriter = frameWriter;
     }
 
     @PostConstruct
@@ -246,6 +250,11 @@ public class MagIngestWriter {
 
     /** 批量落库；整批失败则按行回退，坏行计入 failed、其余照落。 */
     private void persist(List<SysDeviceTelemetry> batch) {
+        persistTelemetry(batch);
+        frameWriter.write(batch);
+    }
+
+    private void persistTelemetry(List<SysDeviceTelemetry> batch) {
         if (batch.isEmpty()) {
             return;
         }

@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import PageHead from '@/components/PageHead.vue';
 import { fetchPythonBootstrap } from '@/api/mag/algo';
+import { PROD_STATUS, dictOf } from '@/config/biz-dict';
+import { useProductionLineage } from '@/composables/useProductionLineage';
+
+const route = useRoute();
+const lineage = useProductionLineage();
 
 interface PyWorker {
   id: number;
@@ -19,6 +25,7 @@ interface PyWorker {
 interface AlgoTask {
   id: number;
   task_type?: string;
+  prod_job_id?: number | null;
   status?: string;
   progress?: number;
   shard_total?: number;
@@ -30,6 +37,7 @@ interface AlgoTask {
 const loading = ref(false);
 const workers = ref<PyWorker[]>([]);
 const tasks = ref<AlgoTask[]>([]);
+const filterProdJobId = ref<number | null>(null);
 
 const stats = computed(() => {
   let busy = 0;
@@ -44,6 +52,11 @@ const stats = computed(() => {
     { label: '空闲', value: idle, tone: 'ok' as const },
     { label: '队列任务', value: tasks.value.length }
   ];
+});
+
+const visibleTasks = computed(() => {
+  if (filterProdJobId.value == null) return tasks.value;
+  return tasks.value.filter((t) => Number(t.prod_job_id) === filterProdJobId.value);
 });
 
 const queued = computed(() =>
@@ -78,16 +91,11 @@ function workerStatusTag(s?: string) {
   return s === 'busy' ? 'warning' : s === 'idle' ? 'success' : s === 'offline' ? 'info' : 'info';
 }
 
-const statusMap: Record<string, { label: string; tag: 'primary' | 'success' | 'info' | 'warning' | 'danger' }> = {
-  PENDING: { label: '排队中', tag: 'info' },
-  RUNNING: { label: '执行中', tag: 'success' },
-  RETRYING: { label: '重试中', tag: 'warning' },
-  SUCCEEDED: { label: '已完成', tag: 'success' },
-  FAILED: { label: '失败', tag: 'danger' },
-  ABORTED: { label: '已中止', tag: 'info' }
-};
-
-onMounted(load);
+onMounted(async () => {
+  const pj = Number(route.query.prodJobId);
+  if (Number.isFinite(pj) && pj > 0) filterProdJobId.value = pj;
+  await load();
+});
 </script>
 
 <template>
@@ -146,21 +154,38 @@ onMounted(load);
       <template #header>
         <div class="admin-card-head">
           <span>任务队列</span>
-          <span class="summary">进行中 <b>{{ queued.length }}</b> / 共 {{ tasks.length }}</span>
+          <span class="summary">
+            进行中 <b>{{ queued.length }}</b> / 共 {{ tasks.length }}
+            <template v-if="filterProdJobId">
+              · 作业 #{{ filterProdJobId }}
+              <el-button link type="primary" @click="filterProdJobId = null">清除</el-button>
+            </template>
+          </span>
         </div>
       </template>
-      <el-table v-loading="loading" :data="tasks" stripe size="small">
+      <el-table v-loading="loading" :data="visibleTasks" stripe size="small">
         <el-table-column prop="id" label="任务ID" width="86" />
-        <el-table-column label="算法" min-width="130">
+        <el-table-column label="算法" min-width="120">
           <template #default="{ row }"><span class="mono">{{ row.task_type }}</span></template>
         </el-table-column>
-        <el-table-column label="优先级" width="80">
+        <el-table-column label="关联作业" width="100">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.prod_job_id"
+              link
+              type="primary"
+              @click="lineage.toProduction({ jobId: row.prod_job_id })"
+            >#{{ row.prod_job_id }}</el-button>
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="优先级" width="70">
           <template #default="{ row }">{{ row.priority ?? '—' }}</template>
         </el-table-column>
-        <el-table-column label="分片" width="110">
+        <el-table-column label="分片" width="100">
           <template #default="{ row }">{{ row.shard_done ?? 0 }}/{{ row.shard_total ?? 0 }}</template>
         </el-table-column>
-        <el-table-column label="进度" width="150">
+        <el-table-column label="进度" width="140">
           <template #default="{ row }">
             <el-progress
               :percentage="Math.max(0, Math.min(100, Number(row.progress ?? 0)))"
@@ -169,15 +194,21 @@ onMounted(load);
             />
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="106">
+        <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <el-tag size="small" :type="(statusMap[row.status] || { tag: 'info' }).tag" effect="light">
-              {{ (statusMap[row.status] || { label: row.status }).label }}
+            <el-tag size="small" :type="dictOf(PROD_STATUS, row.status).tag" effect="light">
+              {{ dictOf(PROD_STATUS, row.status).label }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="created_by" label="提交人" width="110">
-          <template #default="{ row }">{{ row.created_by || '—' }}</template>
+        <el-table-column label="操作" width="120" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              @click="lineage.toAlgo({ taskId: row.id, prodJobId: row.prod_job_id })"
+            >算法详情</el-button>
+          </template>
         </el-table-column>
         <template #empty>暂无任务</template>
       </el-table>

@@ -18,6 +18,7 @@ import (
 	"device-gateway/internal/controller/ws"
 	"device-gateway/internal/service/forward"
 	"device-gateway/internal/service/grpcserver"
+	"device-gateway/internal/gwconfig"
 	"device-gateway/internal/service/kafka"
 	"device-gateway/internal/service/metrics"
 	"device-gateway/internal/service/mqtt"
@@ -39,7 +40,7 @@ var (
 			}
 			forward.Configure(
 				g.Cfg().MustGet(ctx, "platform.ingestUrl").String(),
-				g.Cfg().MustGet(ctx, "platform.gatewayKey").String(),
+				gwconfig.IngestKey(g.Cfg().MustGet(ctx, "platform.gatewayKey").String()),
 			)
 			if g.Cfg().MustGet(ctx, "kafka.enabled").Bool() {
 				kafka.Configure(

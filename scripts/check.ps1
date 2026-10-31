@@ -1,4 +1,4 @@
-# check.ps1 - verify script file encoding vs Test-Path behavior
+﻿# check.ps1 - verify script file encoding vs Test-Path behavior
 $ErrorActionPreference = 'SilentlyContinue'
 
 # Drive-relative, no literal CJK in this script

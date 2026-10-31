@@ -1,0 +1,69 @@
+server:
+  port: ${SERVER_PORT:8093}
+
+spring:
+  application:
+    name: mag-device-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/mag_device?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${SPRING_DATASOURCE_USERNAME:mag_device_w}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      pool-name: mag-device-hikari
+      maximum-pool-size: ${MAG_DB_POOL_MAX:10}
+      minimum-idle: 2
+      connection-timeout: 30000
+  flyway:
+    enabled: true
+    locations: classpath:db/device
+    baseline-on-migrate: true
+    baseline-version: "1"
+    validate-on-migrate: false
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      database: ${SPRING_DATA_REDIS_DATABASE:8}
+
+sa-token:
+  token-name: Authorization
+  timeout: 604800
+  is-concurrent: true
+  is-share: false
+  is-log: false
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+mag:
+  reliability:
+    outbox-metrics-enabled: false
+  captcha:
+    enabled: false
+  tenant:
+    enabled: ${MAG_TENANT_ENABLED:true}
+    default-tenant-id: ${MAG_TENANT_DEFAULT_ID:1}
+    ignore-tables: ${MAG_TENANT_IGNORE_TABLES:}
+  device:
+    api-enabled: ${MAG_DEVICE_API_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name:mag-device-service}
+
+logging:
+  level:
+    org.mag: info

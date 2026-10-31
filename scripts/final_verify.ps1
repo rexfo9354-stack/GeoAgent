@@ -1,4 +1,6 @@
 ﻿# final_verify.ps1 - full stack acceptance probe
+$d = $PSScriptRoot; while (-not (Test-Path (Join-Path $d 'scripts\magenv.ps1'))) { $d = Split-Path $d -Parent }
+. (Join-Path $d 'scripts\magenv.ps1'); Import-MagEnv
 $ErrorActionPreference = 'SilentlyContinue'
 Write-Output "=== A) 9 ports TCP probe ==="
 foreach ($p in 18831,3306,6379,8000,9090,8090,8083,8092,5199) {
@@ -37,4 +39,4 @@ docker ps -a --filter "name=mqtt-broker" --filter "name=ruoyi-mysql" --filter "n
 
 Write-Output ""
 Write-Output "=== D) P0-A telemetry rows (ry-vue.sys_device_telemetry) ==="
-docker exec ruoyi-mysql mysql -uroot -pMagDB@2026 -N -e "SELECT COUNT(*) FROM \`ry-vue\`.\`sys_device_telemetry\`;" 2>$null
+docker exec ruoyi-mysql mysql -uroot "-p$env:MAG_DB_PASSWORD" -N -e "SELECT COUNT(*) FROM \`ry-vue\`.\`sys_device_telemetry\`;" 2>$null

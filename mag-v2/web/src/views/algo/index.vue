@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import PageHead from '@/components/PageHead.vue';
 import { fetchAlgoBootstrap, listAlgoTasks, fetchAlgoShards, fetchAlgoQualityReport } from '@/api/mag/algo';
-import { PROD_STATUS, PROD_STAGE, dictOf, textOf } from '@/config/biz-dict';
+import { PROD_STATUS, dictOf } from '@/config/biz-dict';
+import { useProductionLineage } from '@/composables/useProductionLineage';
+import { parseQcGate, gateTagType, type QcGateSummary } from '@/composables/useQcGate';
+
+const route = useRoute();
+const lineage = useProductionLineage();
 
 interface AlgoTask {
   id: number;
@@ -36,6 +42,25 @@ interface AlgoLib {
 const loading = ref(false);
 const tasks = ref<AlgoTask[]>([]);
 const libs = ref<AlgoLib[]>([]);
+const filterProdJobId = ref<number | null>(null);
+const filterTaskId = ref<number | null>(null);
+const filterMissionId = ref<number | null>(null);
+
+const visibleTasks = computed(() => {
+  let list = tasks.value;
+  if (filterProdJobId.value != null) {
+    list = list.filter((t) => Number(t.prod_job_id) === filterProdJobId.value);
+  }
+  if (filterMissionId.value != null) {
+    list = list.filter((t) => Number(t.mission_id) === filterMissionId.value);
+  }
+  if (filterTaskId.value != null) {
+    const hit = list.find((t) => t.id === filterTaskId.value);
+    if (hit) return [hit, ...list.filter((t) => t.id !== hit.id)];
+    return list;
+  }
+  return list;
+});
 
 const stats = computed(() => {
   let run = 0;
@@ -70,6 +95,17 @@ async function load() {
   }
 }
 
+function clearFilter() {
+  filterProdJobId.value = null;
+  filterTaskId.value = null;
+  filterMissionId.value = null;
+}
+
+function rowClassName({ row }: { row: AlgoTask }) {
+  if (filterTaskId.value != null && row.id === filterTaskId.value) return 'row-focus';
+  return '';
+}
+
 /* 分片抽屉 */
 const shardVisible = ref(false);
 const shardLoading = ref(false);
@@ -90,11 +126,13 @@ async function openShards(row: AlgoTask) {
   }
 }
 
-/* 质量报告 */
+/* 质量报告 / 门禁 */
 const qcVisible = ref(false);
 const qcLoading = ref(false);
 const qc = ref<Record<string, unknown> | null>(null);
 const qcTask = ref<AlgoTask | null>(null);
+const qcGateCache = ref<Record<number, QcGateSummary>>({});
+
 async function openQuality(row: AlgoTask) {
   qcTask.value = row;
   qcVisible.value = true;
@@ -103,27 +141,49 @@ async function openQuality(row: AlgoTask) {
   try {
     const res = await fetchAlgoQualityReport(row.id);
     qc.value = res.data ?? {};
+    const summary = parseQcGate(res.data as Record<string, unknown>);
+    qcGateCache.value = { ...qcGateCache.value, [row.id]: summary };
   } catch (e) {
     qc.value = { error: e instanceof Error ? e.message : '无质量报告' };
   } finally {
     qcLoading.value = false;
   }
 }
-const qcReport = computed(() => {
-  const r = (qc.value as { report?: Record<string, unknown> } | null)?.report;
-  return r ?? (qc.value as Record<string, unknown> | null);
+
+const qcSummary = computed(() => parseQcGate(qc.value));
+const qcReport = computed(() => qcSummary.value.raw);
+
+async function prefetchGates(list: AlgoTask[]) {
+  const targets = list.slice(0, 12);
+  await Promise.all(
+    targets.map(async (t) => {
+      if (qcGateCache.value[t.id]) return;
+      try {
+        const res = await fetchAlgoQualityReport(t.id);
+        const summary = parseQcGate(res.data as Record<string, unknown>);
+        qcGateCache.value = { ...qcGateCache.value, [t.id]: summary };
+      } catch {
+        /* ignore */
+      }
+    })
+  );
+}
+
+onMounted(async () => {
+  const q = route.query;
+  const pj = Number(q.prodJobId);
+  const tid = Number(q.taskId);
+  const mid = Number(q.missionId);
+  if (Number.isFinite(pj) && pj > 0) filterProdJobId.value = pj;
+  if (Number.isFinite(tid) && tid > 0) filterTaskId.value = tid;
+  if (Number.isFinite(mid) && mid > 0) filterMissionId.value = mid;
+  await load();
+  void prefetchGates(visibleTasks.value);
+  if (filterTaskId.value != null) {
+    const hit = tasks.value.find((t) => t.id === filterTaskId.value);
+    if (hit) void openQuality(hit);
+  }
 });
-
-const statusMap: Record<string, { label: string; tag: 'primary' | 'success' | 'info' | 'warning' | 'danger' }> = {
-  PENDING: { label: '排队中', tag: 'info' },
-  RUNNING: { label: '执行中', tag: 'success' },
-  RETRYING: { label: '重试中', tag: 'warning' },
-  SUCCEEDED: { label: '已完成', tag: 'success' },
-  FAILED: { label: '失败', tag: 'danger' },
-  ABORTED: { label: '已中止', tag: 'info' }
-};
-
-onMounted(load);
 </script>
 
 <template>
@@ -164,21 +224,48 @@ onMounted(load);
       <template #header>
         <div class="admin-card-head">
           <span>算法任务</span>
-          <span class="summary">共 <b>{{ tasks.length }}</b> 项</span>
+          <span class="summary">
+            共 <b>{{ tasks.length }}</b> 项
+            <template v-if="filterProdJobId || filterTaskId || filterMissionId">
+              · 已按血缘筛选
+              <el-button link type="primary" @click="clearFilter">清除</el-button>
+            </template>
+          </span>
         </div>
       </template>
-      <el-table v-loading="loading" :data="tasks" stripe>
+      <el-table
+        v-loading="loading"
+        :data="visibleTasks"
+        stripe
+        :row-class-name="rowClassName"
+      >
         <el-table-column prop="id" label="任务ID" width="86" />
         <el-table-column label="算法" min-width="130">
           <template #default="{ row }">
             <span class="mono">{{ row.task_type || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="关联作业" width="100">
-          <template #default="{ row }">{{ row.prod_job_id ?? '—' }}</template>
+        <el-table-column label="关联作业" width="110">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.prod_job_id"
+              link
+              type="primary"
+              @click="lineage.toProduction({ jobId: row.prod_job_id })"
+            >#{{ row.prod_job_id }}</el-button>
+            <span v-else class="muted">—</span>
+          </template>
         </el-table-column>
-        <el-table-column label="关联任务" width="100">
-          <template #default="{ row }">{{ row.mission_id ?? '—' }}</template>
+        <el-table-column label="关联任务" width="110">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.mission_id"
+              link
+              type="primary"
+              @click="lineage.toMission(row.mission_id)"
+            >#{{ row.mission_id }}</el-button>
+            <span v-else class="muted">—</span>
+          </template>
         </el-table-column>
         <el-table-column label="分片进度" width="180">
           <template #default="{ row }">
@@ -193,11 +280,22 @@ onMounted(load);
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="106">
+        <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <el-tag size="small" :type="(statusMap[row.status] || { tag: 'info' }).tag" effect="light">
-              {{ (statusMap[row.status] || { label: row.status }).label }}
+            <el-tag size="small" :type="dictOf(PROD_STATUS, row.status).tag" effect="light">
+              {{ dictOf(PROD_STATUS, row.status).label }}
             </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="质检门禁" width="110">
+          <template #default="{ row }">
+            <el-tag
+              v-if="qcGateCache[row.id]"
+              size="small"
+              :type="gateTagType(qcGateCache[row.id].gate)"
+              effect="light"
+            >{{ qcGateCache[row.id].gate }}</el-tag>
+            <el-button v-else link type="primary" @click="openQuality(row)">查门禁</el-button>
           </template>
         </el-table-column>
         <el-table-column label="重试" width="66">
@@ -206,10 +304,15 @@ onMounted(load);
         <el-table-column prop="created_at" label="创建时间" min-width="160">
           <template #default="{ row }">{{ row.created_at || '—' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openShards(row)">分片</el-button>
             <el-button link type="primary" @click="openQuality(row)">质量报告</el-button>
+            <el-button
+              link
+              type="primary"
+              @click="lineage.toMagmap({ sourceTaskId: row.id })"
+            >成图</el-button>
           </template>
         </el-table-column>
         <template #empty>暂无算法任务</template>
@@ -236,38 +339,70 @@ onMounted(load);
       </el-table>
     </el-drawer>
 
-    <!-- 质量报告 -->
-    <el-dialog v-model="qcVisible" :title="`质量报告 · 任务 #${qcTask?.id ?? ''}`" width="560px">
+    <!-- 质量报告 / 门禁 -->
+    <el-dialog v-model="qcVisible" :title="`质检门禁 · 任务 #${qcTask?.id ?? ''}`" width="560px">
       <div v-loading="qcLoading" style="min-height: 120px">
-        <template v-if="qcReport">
-          <el-alert v-if="(qcReport as any).error" type="warning" :title="String((qcReport as any).error)" :closable="false" />
-          <template v-else>
-            <div class="qc-score">
-              <div class="qs-ring" :class="Number(qcReport.score) >= 80 ? 'good' : Number(qcReport.score) >= 60 ? 'mid' : 'bad'">
-                <span class="qs-num">{{ qcReport.score ?? '—' }}</span>
-                <span class="qs-unit">分</span>
-              </div>
-              <div class="qs-items">
-                <div class="qs-item"><span>坏点率</span><b>{{ qcReport.bad_point_rate ?? '—' }}</b></div>
-                <div class="qs-item"><span>RMSE</span><b>{{ qcReport.rmse ?? '—' }} nT</b></div>
-                <div class="qs-item"><span>最大残差</span><b>{{ qcReport.max_residual ?? '—' }} nT</b></div>
-                <div class="qs-item"><span>漂移拟合</span><b>{{ qcReport.drift_fit ?? '—' }}</b></div>
-              </div>
-            </div>
-            <el-descriptions :column="2" border size="small" style="margin-top: 14px">
-              <el-descriptions-item label="质检结论">
-                <el-tag size="small" :type="qcReport.gate === 'PASS' ? 'success' : qcReport.gate === 'FAIL' ? 'danger' : 'warning'">
-                  {{ qcReport.gate ?? '—' }}
-                </el-tag>
-              </el-descriptions-item>
-              <el-descriptions-item label="审核人">{{ qcReport.reviewer || '—' }}</el-descriptions-item>
-              <el-descriptions-item label="审核时间">{{ qcReport.reviewed_at || '—' }}</el-descriptions-item>
-              <el-descriptions-item label="关联作业">{{ qcReport.prod_job_id ?? '—' }}</el-descriptions-item>
-            </el-descriptions>
-          </template>
+        <template v-if="qc && (qc as any).error">
+          <el-alert type="warning" :title="String((qc as any).error)" :closable="false" />
         </template>
+        <template v-else-if="qcReport && Object.keys(qcReport).length">
+          <el-alert
+            :type="qcSummary.releaseOk ? 'success' : qcSummary.gate === 'FAIL' ? 'error' : 'warning'"
+            :title="qcSummary.label"
+            :description="qcSummary.releaseOk ? '可作为磁图发布决策依据' : '未通过门禁，磁图发布/灰度将被拒绝'"
+            :closable="false"
+            show-icon
+            style="margin-bottom: 14px"
+          />
+          <div class="qc-score">
+            <div class="qs-ring" :class="(qcSummary.score ?? 0) >= 80 ? 'good' : (qcSummary.score ?? 0) >= 60 ? 'mid' : 'bad'">
+              <span class="qs-num">{{ qcSummary.score ?? '—' }}</span>
+              <span class="qs-unit">分</span>
+            </div>
+            <div class="qs-items">
+              <div class="qs-item"><span>坏点率</span><b>{{ qcSummary.badPointRate ?? '—' }}</b></div>
+              <div class="qs-item"><span>RMSE</span><b>{{ qcSummary.rmse ?? '—' }} nT</b></div>
+              <div class="qs-item"><span>最大残差</span><b>{{ qcSummary.maxResidual ?? '—' }} nT</b></div>
+              <div class="qs-item"><span>门禁</span><b>{{ qcSummary.gate }}</b></div>
+            </div>
+          </div>
+          <el-descriptions :column="2" border size="small" style="margin-top: 14px">
+            <el-descriptions-item label="门禁结论">
+              <el-tag size="small" :type="gateTagType(qcSummary.gate)">{{ qcSummary.gate }}</el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="可发布">
+              <el-tag size="small" :type="qcSummary.releaseOk ? 'success' : 'danger'">
+                {{ qcSummary.releaseOk ? '是' : '否' }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="审核人">{{ qcSummary.reviewer || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="审核时间">{{ qcSummary.reviewedAt || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="关联作业">
+              <el-button
+                v-if="qcSummary.prodJobId || qcTask?.prod_job_id"
+                link
+                type="primary"
+                @click="lineage.toProduction({ jobId: Number(qcSummary.prodJobId ?? qcTask?.prod_job_id) })"
+              >#{{ qcSummary.prodJobId ?? qcTask?.prod_job_id }}</el-button>
+              <span v-else>—</span>
+            </el-descriptions-item>
+          </el-descriptions>
+        </template>
+        <el-empty v-else description="暂无质检报告" :image-size="64" />
       </div>
       <template #footer>
+        <el-button
+          v-if="qcTask?.prod_job_id"
+          type="primary"
+          plain
+          @click="lineage.toProduction({ jobId: qcTask.prod_job_id })"
+        >打开生产作业</el-button>
+        <el-button
+          v-if="qcTask"
+          type="primary"
+          plain
+          @click="lineage.toMagmap({ sourceTaskId: qcTask.id })"
+        >下游磁图</el-button>
         <el-button @click="qcVisible = false">关闭</el-button>
       </template>
     </el-dialog>
@@ -389,5 +524,11 @@ onMounted(load);
 }
 .qs-item b {
   color: var(--hud-text);
+}
+.muted {
+  color: var(--hud-muted);
+}
+:deep(.row-focus) > td {
+  background: rgba(0, 212, 255, 0.08) !important;
 }
 </style>

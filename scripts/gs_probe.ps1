@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 Write-Output "=== 4) processes: jetty/geoserver/war ==="
 Get-Process | Where-Object { $_.ProcessName -match 'geoserver|jetty' } | ForEach-Object {
     "  " + $_.ProcessName + " PID=" + $_.Id

@@ -21,13 +21,33 @@
     <modules>
         <module>mag-common</module>
         <module>mag-infra</module>
+        <module>mag-module-domain-api</module>
+        <module>mag-module-remote</module>
         <module>mag-security</module>
+        <module>mag-module-alarm</module>
         <module>mag-module-biz</module>
+        <module>mag-module-device</module>
+        <module>mag-module-mission</module>
+        <module>mag-module-product</module>
+        <module>mag-module-spatial</module>
         <module>mag-module-stream</module>
         <module>mag-module-openapi</module>
         <module>mag-module-system-api</module>
         <module>mag-module-system</module>
         <module>mag-boot</module>
+        <module>mag-product-worker</module>
+        <module>mag-telemetry-worker</module>
+        <module>mag-mission-service</module>
+        <module>mag-device-service</module>
+        <module>mag-spatial-service</module>
+        <module>mag-alarm-service</module>
+        <module>mag-product-service</module>
+        <module>mag-stream-service</module>
+        <module>mag-module-agent</module>
+        <module>mag-agent-service</module>
+        <module>mag-mcp-server</module>
+        <module>mag-knowledge-service</module>
+        <module>mag-model-gateway</module>
         <module>mag-module-workflow</module>
     </modules>
 
@@ -55,11 +75,37 @@
         <guava.version>33.7.1-jre</guava.version>
         <simple-http.version>1.0.5</simple-http.version>
         <tools-jackson.version>3.1.4</tools-jackson.version>
+        <!-- LangChain4j：仅 mag-agent-service / mag-knowledge-service 引用，单体 mag-boot 不引入 -->
+        <langchain4j.version>1.22.0</langchain4j.version>
+        <!-- MCP Client：langchain4j 1.22.0 行只发到 beta32，BOM 未管理，需显式定版本 -->
+        <langchain4j-mcp.version>1.22.0-beta32</langchain4j-mcp.version>
+        <!-- Agentic 多智能体：与 1.22.0 核心同发布列车的 beta 通道，BOM 未管理 -->
+        <langchain4j-agentic.version>1.22.0-beta32</langchain4j-agentic.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
-            <!-- 鑷湁妯″潡 -->
+            <!-- LangChain4j BOM -->
+            <dependency>
+                <groupId>dev.langchain4j</groupId>
+                <artifactId>langchain4j-bom</artifactId>
+                <version>${langchain4j.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- MCP Client（langchain4j 1.22.0 行只发到 beta32，BOM 未管理） -->
+            <dependency>
+                <groupId>dev.langchain4j</groupId>
+                <artifactId>langchain4j-mcp</artifactId>
+                <version>${langchain4j-mcp.version}</version>
+            </dependency>
+            <!-- Agentic 多智能体（supervisor/并行/顺序/循环/HITL，beta 通道） -->
+            <dependency>
+                <groupId>dev.langchain4j</groupId>
+                <artifactId>langchain4j-agentic</artifactId>
+                <version>${langchain4j-agentic.version}</version>
+            </dependency>
+            <!-- 鑷湁妯″潡 -->
             <dependency>
                 <groupId>org.mag</groupId>
                 <artifactId>mag-common</artifactId>
@@ -72,12 +118,97 @@
             </dependency>
             <dependency>
                 <groupId>org.mag</groupId>
+                <artifactId>mag-module-domain-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-remote</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
                 <artifactId>mag-security</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.mag</groupId>
                 <artifactId>mag-module-biz</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-device</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-mission</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-product</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-product-worker</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-telemetry-worker</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-mission-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-device-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-spatial-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-alarm</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-alarm-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-product-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-stream-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-agent</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-agent-service</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-module-spatial</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -103,6 +234,11 @@
             <dependency>
                 <groupId>org.mag</groupId>
                 <artifactId>mag-module-workflow</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mag</groupId>
+                <artifactId>mag-model-gateway</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

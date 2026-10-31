@@ -1,4 +1,6 @@
-﻿$ErrorActionPreference = 'SilentlyContinue'
+﻿$d = $PSScriptRoot; while (-not (Test-Path (Join-Path $d 'scripts\magenv.ps1'))) { $d = Split-Path $d -Parent }
+. (Join-Path $d 'scripts\magenv.ps1'); Import-MagEnv
+$ErrorActionPreference = 'SilentlyContinue'
 $ROOT = (Get-Location).Path
 $outDir = Join-Path $ROOT 'scripts\gsdata'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
@@ -7,8 +9,8 @@ $sql1 = "SELECT CONCAT('POLYGON((', lon_min, ' ', lat_min, ', ', lon_max, ' ', l
 $sql2 = "SELECT CONCAT('POINT(', gnss_lon, ' ', gnss_lat, ')') AS wkt, device_id, ts, heading FROM imu_gnss WHERE gnss_lat IS NOT NULL ORDER BY id"
 
 Write-Output "=== export coverage + track (TSV) ==="
-$t1 = docker exec ruoyi-mysql mysql -uroot -pMagDB@2026 -N -B -e $sql1 'ry-vue' 2>$null
-$t2 = docker exec ruoyi-mysql mysql -uroot -pMagDB@2026 -N -B -e $sql2 'ry-vue' 2>$null
+$t1 = docker exec ruoyi-mysql mysql -uroot "-p$env:MAG_DB_PASSWORD" -N -B -e $sql1 'ry-vue' 2>$null
+$t2 = docker exec ruoyi-mysql mysql -uroot "-p$env:MAG_DB_PASSWORD" -N -B -e $sql2 'ry-vue' 2>$null
 Write-Output ("  rows: coverage=" + @($t1).Count + " track=" + @($t2).Count)
 
 # TSV -> CSV (wkt field contains commas -> quote it; other fields numeric/timestamp, no commas)

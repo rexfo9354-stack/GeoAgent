@@ -1,8 +1,9 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $ROOT = (Get-Location).Path
 $dataDir = Join-Path $ROOT 'geoserver_data'
 $oldPass = 'geoserver123'
-$newPass = 'MagGeos@2026'
+$newPass = $env:MAG_GEOSERVER_PASSWORD
+if (-not $newPass) { throw 'MAG_GEOSERVER_PASSWORD is not set' }
 
 Write-Output '=== [1/3] recreate geoserver on 127.0.0.1:8081 ==='
 docker rm -f geoserver | Out-Null

@@ -73,15 +73,23 @@ export interface MagMapProduct {
   tenantId?: number;
   mapCode?: string;
   name?: string;
+  projectId?: number | null;
   version?: string;
   status?: string;
   resolutionM?: number;
   validFrom?: string;
   validTo?: string;
+  /** 历史 UI 字段；后端实体无此列，勿当作权威 */
   missionId?: number | null;
   coverageRatio?: number | null;
   grayRatio?: number | null;
+  objectKey?: string | null;
+  /** 产品元数据。三维起伏面读 surfaceGrid */
+  metaJson?: string | null;
+  /** 上游算法任务 ID */
+  sourceTaskId?: number | null;
   publishedAt?: string | null;
+  publishedBy?: string | null;
   createdBy?: string | null;
   createdAt?: string;
   updatedAt?: string;

@@ -32,11 +32,21 @@ service.interceptors.response.use(
     return response.data;
   },
   (error) => {
-    if (error.response?.status === 401) {
+    const status = error.response?.status as number | undefined;
+    if (status === 401) {
       clearToken();
       router.replace('/login');
     }
-    return Promise.reject(error);
+    if (status === 502 || status === 503 || status === 504) {
+      return Promise.reject(new Error('后端暂时不可用（网关无法连接 mag-server），请稍后重试'));
+    }
+    if (status && status >= 500) {
+      return Promise.reject(new Error(`服务错误 HTTP ${status}`));
+    }
+    if (!error.response && error.message === 'Network Error') {
+      return Promise.reject(new Error('网络异常或后端未就绪'));
+    }
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
   }
 );
 

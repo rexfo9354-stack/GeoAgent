@@ -1,16 +1,16 @@
 package org.mag.stream.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.mag.common.core.R;
-import org.mag.domain.entity.MagDevice;
-import org.mag.domain.entity.MagTransferJob;
-import org.mag.domain.mapper.MagDeviceMapper;
-import org.mag.domain.mapper.MagTransferJobMapper;
+import org.mag.device.api.DeviceLookup;
+import org.mag.device.api.DeviceRef;
+import org.mag.stream.domain.entity.MagTransferJob;
+import org.mag.stream.domain.mapper.MagTransferJobMapper;
 import org.mag.stream.support.GatewayAccessGuard;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,13 +22,15 @@ import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/mag/stream/transfer")
+@ConditionalOnProperty(prefix = "mag.stream", name = "api-enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class MagStreamTransferController {
 
     private final MagTransferJobMapper transferJobMapper;
-    private final MagDeviceMapper deviceMapper;
+    /** 阶段0（C2）：按 SN 换设备改为设备域查询接口，不再 import 设备 Mapper */
+    private final DeviceLookup deviceQueryService;
 
-    @Value("${mag.stream.gateway-key:}")
+    @Value("${mag.stream.ingest-key:${mag.stream.gateway-key:}}")
     private String gatewayKey;
 
     @Value("${mag.stream.ingest-allowed-ips:127.0.0.1,::1}")
@@ -46,15 +48,13 @@ public class MagStreamTransferController {
         }
         // schema 补强（旧栈同形代码为死路径：transfer_job.device_id NOT NULL FK→device，
         // 旧部署 404 从未行使；新侧必须解析 SN→device.id 方可落库）
-        MagDevice device = StringUtils.hasText(body.getDeviceId())
-            ? deviceMapper.selectOne(new LambdaQueryWrapper<MagDevice>()
-                .eq(MagDevice::getSn, body.getDeviceId())
-                .last("LIMIT 1"))
+        DeviceRef device = StringUtils.hasText(body.getDeviceId())
+            ? deviceQueryService.findBySn(body.getDeviceId()).orElse(null)
             : null;
         if (device == null) {
             return R.fail("device not found: " + body.getDeviceId());
         }
-        MagTransferJob job = transferJobMapper.selectOne(new LambdaQueryWrapper<MagTransferJob>()
+        MagTransferJob job = transferJobMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<MagTransferJob>()
             .eq(MagTransferJob::getJobCode, body.getJobCode())
             .last("LIMIT 1"));
         if (job == null) {
@@ -65,7 +65,7 @@ public class MagStreamTransferController {
             job.setCreatedAt(LocalDateTime.now());
             job.setStartedAt(LocalDateTime.now());
         }
-        job.setDeviceId(device.getId());
+        job.setDeviceId(device.id());
         job.setTotalChunks(body.getTotalChunks());
         job.setDoneChunks(body.getDoneChunks());
         job.setTotalBytes(body.getTotalBytes());

@@ -1,0 +1,15 @@
+{
+  "id": "ollama",
+  "name": "Ollama 本地",
+  "vendor": "Ollama",
+  "type": "openai",
+  "baseUrl": "http://host.docker.internal:11434/v1",
+  "defaultModel": "qwen2.5:7b",
+  "models": ["qwen2.5:7b", "qwen2.5:14b", "nomic-embed-text"],
+  "timeoutSeconds": 120,
+  "capabilities": ["chat", "embedding", "tools"],
+  "description": "本机 Ollama OpenAI 兼容口，适合离线/内网推理。",
+  "docsUrl": "https://ollama.com",
+  "icon": "🦙",
+  "sort": 20
+}

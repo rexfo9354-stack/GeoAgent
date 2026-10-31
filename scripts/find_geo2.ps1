@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 $root = (Get-Location).Path
 Get-ChildItem -Path $root -Recurse -EA SilentlyContinue |
     Where-Object { $_.Name -match 'geoserver' } |

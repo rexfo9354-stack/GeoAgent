@@ -1,7 +1,8 @@
 # 地磁采集平台(mag-v2)· 完整技术架构
 
-> 单仓全栈交付物 · 数据截至 2026-10-23 · 全部数字均实测/账本在案
-> 配套:ARCHITECTURE.md(需求落地对照)、ARCHITECTURE_REVIEW.md(评审与生产化清单)、API_INVENTORY(372 端点)
+> 单仓全栈交付物 · 数据截至 2026-10-25 · 全部数字均实测/账本在案
+> 配套:`ARCHITECTURE.md`、`ARCHITECTURE_REVIEW.md`、`API_INVENTORY.md`、`MICROSERVICE_EVOLUTION.md`、`PHASE0_NOTES.md`
+> **形态**：模块化单体 + 独立 device-gateway；非领域微服务
 
 ---
 
@@ -16,19 +17,19 @@
                     ┌────────────────────────────── 采集侧(野外) ──────────────────────────────┐
                     │  地磁采集终端 → MQTT(eclipse-mosquitto:2, 18831/TCP + 19001/WS)          │
                     └───────────────────────────────┬──────────────────────────────────────────┘
-                                                    │ 遥测(强密钥 gatewayKey + 白名单 IP + 背压)
+                                                    │ 遥测(ingest 密钥 + IP 白名单 + 背压)
                      ┌──────────────────────────────▼──────────────────────────────────────────┐
    Windows/Docker    │  device-gateway (Go 1.25 + GoFrame v2.10 + paho.mqtt)                    │
-   单机交付态         │  8000 WS/API、9090 gRPC、9100 promhttp /metrics                        │
-                     │  进程内有界队列(背压/丢弃节流) → 批量遥测转发 mag-server                     │
+   单机交付态         │  8000 HTTP/WS · 9090 gRPC(遗留) · 9100 /metrics                          │
+                     │  上行 ingest；下行 /api/mission/dispatch → MQTT mission/down               │
                      └──────────────┬───────────────────────────────────────────────────────────┘
-                                    │ HTTP+/admin-api 代理
+                                    │ HTTP（反代 / 双密钥）
         ┌───────────────────────────▼──────────────────────────────────────────────┐
-        │  mag-server(Spring Boot 3.3.5 / Java 21,多模块 Maven)                    │
-        │  8083:REST(/dev-api /admin-api 业务 + /actuator/prometheus 指标)          │
-        │  ─ 租户行级隔离(TenantLineInnerInterceptor 自动探测)                       │
-        │  ─ 数据权限(dept_id 作用域) + 导入/计划/检测业务域                          │
-        │  ─ mag-module-stream:PostGIS 同步(退避重试/断点续跑/逐单元状态)            │
+        │  mag-server(Spring Boot 3.3.5 / Java 17 · 模块化单体 · 唯一业务 JVM)        │
+        │  8083 REST + prometheus；账号 mag_app；Flyway mag_migrator                 │
+        │  ─ device/mission/product/spatial/stream + biz 聚合壳                      │
+        │  ─ 任务 Outbox；密钥三分；租户/数据权限                                     │
+        │  ─ spatial→PostGIS 同步(退避重试/断点续跑)                                 │
         └─────┬───────────────┬───────────────────────┬────────────────────────────┘
               │               │                       │
    ┌──────────▼─────┐  ┌──────▼────────┐   ┌──────────▼──────────────┐
@@ -57,10 +58,11 @@
 | 链路 | 路径 | 数据形态 |
 |---|---|---|
 | 遥测上行 | 终端→MQTT→device-gateway→mag-server(→MySQL) | 进程内有界队列、批量多值 INSERT、快速丢弃+节流告警 |
-| 空间同步 | mag-server `mag-module-stream`→PostGIS(mag_gis) | 单元级退避重试+断点续跑+逐单元状态表 |
+| 空间同步 | mag-server `mag-module-spatial`→PostGIS(mag_gis) | 单元级退避重试+断点续跑 |
 | 图层消费 | 前端 gis-map→/geoserver→GeoServer→PostGIS | WMS/WFS,CORS 关闭直连 |
 | 实时监控 | 前端监控视图→/ws→device-gateway:8000 | WebSocket,3600s 读超时 |
-| 业务 API | 前端→/dev-api(剥离)→mag-server | 全经 `/mag/*` 契约(372 端点/68 Controller 库) |
+| 业务 API | 前端→/dev-api→mag-server | /mag/* 等(见 API_INVENTORY) |
+| 任务下行 | mag-server Outbox→HTTP /api/mission/dispatch→gateway→MQTT mission/down | 非 gRPC；dispatch 密钥 |
 
 ---
 
@@ -69,7 +71,7 @@
 | 容器 | 镜像 | 宿主端口(默认 127.0.0.1 绑) | 角色/要点 |
 |---|---|---|---|
 | ruoyi-mysql | mysql:8.4 | 3306 | 业务主库 ry-vue,utf8mb4,空库+手动演进链 |
-| ruoyi-redis | redis:7-alpine | 6379 | 会话/缓存,db=8,ruoyi123 |
+| ruoyi-redis | redis:7-alpine | 6379 | 会话/缓存,db=8,<MAG_REDIS_PASSWORD，见 script/docker/.env> |
 | mqtt-broker | eclipse-mosquitto:2 | 18831/19001 | 设备遥测 broker,conf 挂载化 |
 | mag-postgis | postgis/postgis:16-3.4 | 5433 | mag_gis 时空库,mag/mag123456 |
 | geoserver | kartoza/geoserver:2.25.0 | 8081 | 空间服务发布,geoserver_data bind |
@@ -85,19 +87,20 @@
 
 ## 3. 后端架构(Spring Boot 3.3.5 / Java 21)
 
-### 3.1 Maven 多模块
+### 3.1 Maven 多模块（阶段 0 · 15 模块 · 一个可执行 jar）
 ```
-mag-boot               启动器(含 Dockerfile:JRE21 非 root + MaxRAMPercentage;build: 打镜像)
-mag-common             通用工具/常量
-mag-security           认证鉴权(RuoYi 体系延续)
-mag-infra              基础设施:MyBatis-Plus 3.5.9(jsqlparser)、mysql-connector-j、
-                       数据权限拦截链、Hikari(max 20/min idle 5)
-mag-module-system      系统/租户/用户域(+ system-api 防环拆分)
-mag-module-biz         业务域:设备/任务/计划/导入/检测
-mag-module-stream      遥测 stream:背压管线、PostGIS 同步、ingest 告警
-mag-module-openapi     对外 API 面(契约清单在 API_INVENTORY)
-mag-module-workflow    审批流(轻量)
+mag-boot               唯一 Spring Boot 启动器 → mag-server.jar（Dockerfile JRE21 非 root）
+mag-common / mag-infra / mag-security
+mag-module-system(+api)  系统/租户/用户
+mag-module-device        设备域 + MagDeviceQueryService（跨域唯一读门面）
+mag-module-mission       任务状态机 + Outbox 投递 + MagMissionReceiptController
+mag-module-product       产品/磁图/数据源/标定
+mag-module-spatial       空间/导航/覆盖 + PostGIS/GeoServer 同步
+mag-module-stream        遥测 ingest/transfer（依赖 device，不依赖 biz）
+mag-module-biz           聚合壳：alarm/audit/bootstrap/dashboard/series/infra
+mag-module-openapi / mag-module-workflow
 ```
+红线：stream↛biz；stream/mission 不 import 设备 Mapper。详见 `PHASE0_NOTES.md`。
 
 ### 3.2 关键横切机制(全部有实机证据)
 - **多租户行级隔离**:`TenantLineInnerInterceptor` + 忽略表启动自动探测(仅含 `tenant_id` 的 60 张表生效);租户取值优先级 = TenantContext → 登录态 → 默认;`verify_multi_tenant.py` 实机 **11/11**;配套单测 8/8 锁语义(含故障安全全忽略)
@@ -107,9 +110,9 @@ mag-module-workflow    审批流(轻量)
 - **DB 池**:Hikari 可经 `MAG_DB_POOL_*` 覆盖
 
 ### 3.3 数据/schema 演进现状
-- **schema 归 Flyway(2026-10-23 落地)**:V1__baseline_schema.sql = `mysqldump --no-data` 全量 141 表基线(mag-infra `db/migration/`;再生成:`backend/scripts/gen_flyway_baseline.ps1`,自动排除 `flyway_schema_history`,容器内落盘 + docker cp 保证 byte-exact);`application.yml` `spring.flyway`(`baseline-on-migrate` 兼容既有库:非空无历史只打标不改表)。**双路径已实证**:A 新库 docker 容器空库启动 → V1 全量 MIGRATE 141 表 + history 行 success=1 → `mysqldump --no-create-info` 数据重放 → 141 表按行数对账 diff=0 → 18083/18092/dev-api 三闸门 UP;B 既有库 baseline → 结构零变更、routine/trigger 0、27/27 绿
-- 业务数据初始化 = 当前库快照 data-only dump 重放(bootstrap 现行语义);后续结构演进走 V2+ 迁移脚本,不再动 `sql/` schema 链
-- 已知存量债(与 Flyway 无关,待专项):26 张表 TABLE_COMMENT 为历史导入期多层编码乱码(如 `algo_*` 族),基线如实镜像;修复需逐表 `ALTER TABLE ... COMMENT` 手工重写
+- **schema 归 Flyway**：V1 全量基线 + **V2 `mission_dispatch_item`（任务 Outbox）**；运行时 DML 用 `mag_app`，迁移用 `mag_migrator`
+- `sql/` 按域拆分（identity/mission/product/spatial/phase0/_bootstrap），见仓库 `sql/README.md`
+- 已知存量债：部分表 TABLE_COMMENT 历史乱码；领域 DB 账号已建但 mag-server 仍用 mag_app（阶段 1 随拆进程启用）
 
 ---
 
@@ -129,10 +132,12 @@ nginx 反代要点(生产容错):上游一律 **变量转发 + docker resolver 1
 ## 5. device-gateway(Go 接入网关)
 
 - Go 1.25 + GoFrame v2.10 + paho.mqtt
-- 职责:MQTT 订阅→鉴权(platform.gatewayKey 强密钥)+ IP 白名单(MAG_STREAM_INGEST_ALLOWED_IPS)→ 有界队列→批量转发 mag-server;8000 WS/console、9090 gRPC(供 Java 平台)、9100 promhttp /metrics
-- 韧性:队满快速丢弃 + 10s 节流告警 + dropped 指标暴露;P2b 重试/断点由 mag-server 承接
-- 会话保真(2026-10-23):MQTT 客户端 **CleanSession=false** + 订阅 QoS1(7 主题);broker 侧 persistence(`mqtt-data` 卷 + `max_queued_messages 1000`)——**网关停机或 broker 重启期间的 QoS1 上行不丢**;故障注入实测:停机窗口 10 条排队→回连补投 10/10,再叠 broker 重启(持久化落盘)→ 5/5 零丢失
-- 可观测(2026-10-23)::9100 promhttp 标准口(client_golang);`gw_*` 指标=MQTT 收包(按类型)/连接态、gRPC 服务位、平台 ingest 转发 sent/failed、最新值缓存写入、在线设备、WS 订阅者(+Go runtime 过程族);mag-prometheus 抓取 up 且查询命中,Grafana「device-gateway 运行总览」6 块面板自动装配
+- **上行**：MQTT 订阅 → ingest 密钥 + IP 白名单 → HTTP POST mag-server `/mag/stream/*`
+- **下行**：平台 **HTTP** `POST /api/mission/dispatch`（dispatch 密钥，空则 503）→ MQTT `mission/down`；控制命令走 `control/down`
+- **:9090 gRPC**：仍监听（遗留 TaskDispatch），**Java 侧无客户端**；平台派单以 HTTP 为准
+- `kafka.enabled=false`（默认栈不启 Kafka）
+- 会话保真：CleanSession=false + QoS1 + broker persistence（停机/重启窗口实测零丢失）
+- 可观测：`:9100/metrics`，`gw_*` 指标；Grafana「device-gateway 运行总览」
 
 ---
 
@@ -193,8 +198,9 @@ nginx 反代要点(生产容错):上游一律 **变量转发 + docker resolver 1
 ---
 
 ## 9. 已知边界与必须向上讲清的点
-1. 单点主机(Windows + Docker Desktop 单机),多副本/HA 超范围——多机是"部署通道已接通",不是"生产集群"
-2. TLS 仅留口令,未上 HTTPS 终结;secrets 未上 Vault
-3. 遥测队满丢弃策略(有告警),低 SLA 设备可接受,正式产线需书面接受或改 MQ 缓冲;离线/重启窗口已由 broker 持久会话排队兜底(QoS1,max_queued_messages 1000)
-4. schema 演进已归 Flyway(V1 基线 2026-10-23);`sql/` 累积链仅作旧 Env 回放存档,V2 起走迁移脚本
-5. 三维页 Cesium 外挂(P3)
+1. **不是微服务**：业务在一个 JVM；拆进程须有独立发布/故障隔离需求（见 MICROSERVICE_EVOLUTION 阶段 1）
+2. 单点主机,多副本/HA 超范围——多机是部署通道已接通,不是生产集群
+3. TLS：compose 入口已自签 HTTPS 终结（`:8443`）；secrets 未上 Vault；Git 历史可能残留已轮换旧密钥
+4. 遥测队满丢弃(有告警);离线窗口由 MQTT 持久会话兜底
+5. 领域 DB 账号运行时隔离未启用(故意遗留,随拆进程启用)
+6. 三维页 Cesium 仍 /pp iframe(P3)

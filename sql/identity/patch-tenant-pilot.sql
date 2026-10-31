@@ -5,7 +5,7 @@
 -- 幂等：全部语句可重复执行；不改动既有 device/mission 数据
 --       （避免影响 golden 快照形状）。
 -- 配套验证：mag-v2/backend/scripts/verify_multi_tenant.py
--- 用法：docker exec -i ruoyi-mysql mysql -uroot -pMagDB@2026 < sql/patch-tenant-pilot.sql
+-- 用法：docker exec -i ruoyi-mysql mysql -uroot -p<MAG_DB_PASSWORD，见 script/docker/.env> < sql/patch-tenant-pilot.sql
 -- ============================================================
 USE `ry-vue`;
 

@@ -1,4 +1,4 @@
-# mag-stack single-track bootstrap
+﻿# mag-stack single-track bootstrap
 # Usage: powershell -File scripts/stack_up.ps1 [-BuildUi] [-NoBuild]
 param(
     [switch]$Legacy,
@@ -19,8 +19,13 @@ if ($Legacy -or $DualTrack) {
 }
 
 $v2jar = Join-Path $ROOT 'mag-v2\backend\mag-boot\target\mag-server.jar'
-if (-not (Test-Path $v2jar)) {
-    Write-Output 'WARN: mag-server.jar missing - run scripts/build_mag_backend.ps1'
+$deviceJar = Join-Path $ROOT 'mag-v2\backend\mag-device-service\target\mag-device-service.jar'
+$spatialJar = Join-Path $ROOT 'mag-v2\backend\mag-spatial-service\target\mag-spatial-service.jar'
+$alarmJar = Join-Path $ROOT 'mag-v2\backend\mag-alarm-service\target\mag-alarm-service.jar'
+$productSvcJar = Join-Path $ROOT 'mag-v2\backend\mag-product-service\target\mag-product-service.jar'
+$streamSvcJar = Join-Path $ROOT 'mag-v2\backend\mag-stream-service\target\mag-stream-service.jar'
+if (-not (Test-Path $v2jar) -or -not (Test-Path $deviceJar) -or -not (Test-Path $spatialJar) -or -not (Test-Path $alarmJar) -or -not (Test-Path $productSvcJar) -or -not (Test-Path $streamSvcJar)) {
+    Write-Output 'WARN: mag-server or a domain service jar is missing - run scripts/build_mag_backend.ps1'
 }
 
 $magWebDir = Join-Path $ROOT 'mag-v2\web'

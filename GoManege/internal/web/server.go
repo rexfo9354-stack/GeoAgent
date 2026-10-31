@@ -50,6 +50,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/devices", s.apiDevices)
 	mux.HandleFunc("GET /api/history", s.apiHistory)
 	mux.HandleFunc("GET /api/events", s.apiEvents)
+	mux.HandleFunc("GET /api/services", s.apiServices)
 	mux.HandleFunc("GET /api/gateway/status", s.apiGatewayStatus)
 	mux.HandleFunc("GET /api/gateway/log", s.apiGatewayLog)
 	mux.HandleFunc("GET /api/go/status", s.apiGoStatus)
@@ -66,6 +67,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/gateway/restart", s.postGatewayRestart)
 	mux.HandleFunc("POST /api/java/control", s.postJavaControl)
 	mux.HandleFunc("POST /api/vue/control", s.postVueControl)
+	mux.HandleFunc("POST /api/services/start", s.postServiceStart)
 	mux.HandleFunc("POST /api/docker/control", s.postDockerControl)
 	mux.HandleFunc("POST /api/panel/restart", s.postPanelRestart)
 
@@ -508,6 +510,27 @@ func (s *Server) postVueControl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": err == nil, "action": req.Action, "error": errString(err)})
+}
+
+func (s *Server) apiServices(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, monitor.ServiceBoard())
+}
+
+func (s *Server) postServiceStart(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Container string `json:"container"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, "body 解析失败")
+		return
+	}
+	out, err := monitor.StartService(req.Container)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        err == nil,
+		"container": req.Container,
+		"output":    out,
+		"error":     errString(err),
+	})
 }
 
 func (s *Server) postDockerControl(w http.ResponseWriter, r *http.Request) {

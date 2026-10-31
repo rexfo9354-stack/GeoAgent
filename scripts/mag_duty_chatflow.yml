@@ -1,0 +1,850 @@
+app:
+  name: MAG晨间值班问询
+  description: 地磁飞行晨间值班：意图分流后查询设备/任务（MAG Agent 工具）或检索地磁知识库；下发仅引导人工确认。
+  icon: 🛰️
+  icon_background: '#E8F5E9'
+  mode: advanced-chat
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables:
+  - id: env_mag_agent_tool_key
+    name: MAG_AGENT_TOOL_KEY
+    value: ''
+    value_type: secret
+    description: 与 mag-stack MAG_AGENT_TOOL_KEY 相同，用于 X-Mag-Agent-Key
+  features:
+    opening_statement: 你好，我是 MAG 晨间值班助手。可以问：设备在线情况、最近飞行任务、某个任务详情，或地磁知识库里的方法问题。下发任务请到飞行任务页确认。
+    suggested_questions:
+    - 现在有哪些终端/设备？
+    - 最近飞行任务什么状态？
+    - 磁扰日地磁数据重构常用哪些方法？
+    suggested_questions_after_answer:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    file_upload: {}
+  graph:
+    nodes:
+    - id: start
+      type: custom
+      data:
+        type: start
+        title: 用户输入
+        desc: 晨间磁测值班问询入口
+        variables: []
+        selected: false
+      position:
+        x: 40
+        y: 320
+      positionAbsolute:
+        x: 40
+        y: 320
+      sourcePosition: right
+      targetPosition: left
+      width: 182
+      height: 97
+      selected: false
+      zIndex: 0
+    - id: classifier
+      type: custom
+      data:
+        type: question-classifier
+        title: 意图分类
+        desc: 分流：知识 / 设备 / 任务 / 详情 / 下发 / 其他
+        query_variable_selector:
+        - sys
+        - query
+        model: &id001
+          provider: langgenius/ollama/ollama
+          name: qwen3.5:9b
+          mode: chat
+          completion_params:
+            temperature: 0.2
+        classes:
+        - id: knowledge
+          name: 地磁/论文/方法等知识问答
+        - id: device
+          name: 查询终端/无人机/设备在线情况
+        - id: mission
+          name: 查询飞行任务列表或近期任务状态
+        - id: mission_detail
+          name: 查询某个具体任务详情（含任务ID或编号）
+        - id: dispatch
+          name: 要求下发/派发/执行任务
+        - id: other
+          name: 闲聊或其他无法归类问题
+        instruction: 你是 MAG 地磁飞行业务助手的意图分类器。设备/无人机/在线 → device；任务列表/最近任务 → mission；带具体任务编号的详情
+          → mission_detail；下发派发 → dispatch；磁扰、重构、深度学习、论文方法 → knowledge；其余 → other。
+        memory: null
+        vision:
+          enabled: false
+        selected: false
+      position:
+        x: 300
+        y: 300
+      positionAbsolute:
+        x: 300
+        y: 300
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 160
+      selected: false
+      zIndex: 0
+    - id: knowledge_retrieval
+      type: custom
+      data:
+        type: knowledge-retrieval
+        title: 知识检索
+        desc: ''
+        query_variable_selector:
+        - sys
+        - query
+        query_attachment_selector: []
+        dataset_ids:
+        - 54b4261d-0ee3-43a7-a707-0c72f543fec1
+        retrieval_mode: multiple
+        multiple_retrieval_config:
+          top_k: 4
+          reranking_enable: false
+          reranking_mode: weighted_score
+          weights:
+            weight_type: customized
+            vector_setting:
+              vector_weight: 0.7
+              embedding_provider_name: langgenius/ollama/ollama
+              embedding_model_name: nomic-embed-text
+            keyword_setting:
+              keyword_weight: 0.3
+        selected: false
+      position:
+        x: 620
+        y: 40
+      positionAbsolute:
+        x: 620
+        y: 40
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 69
+      selected: false
+      zIndex: 0
+    - id: http_devices
+      type: custom
+      data:
+        type: http-request
+        title: 查设备
+        desc: MAG Agent 只读工具
+        method: get
+        url: http://host.docker.internal:8083/mag/agent/tools/devices?limit=20
+        authorization:
+          type: no-auth
+        headers: X-Mag-Agent-Key:{{#env.MAG_AGENT_TOOL_KEY#}}
+        params: ''
+        body:
+          type: none
+          data: []
+        timeout:
+          max_connect_timeout: 10
+          max_read_timeout: 30
+          max_write_timeout: 30
+        retry_config:
+          retry_enabled: true
+          max_retries: 2
+          retry_interval: 1000
+        selected: false
+      position:
+        x: 620
+        y: 200
+      positionAbsolute:
+        x: 620
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 90
+      selected: false
+      zIndex: 0
+    - id: http_missions
+      type: custom
+      data:
+        type: http-request
+        title: 查任务列表
+        desc: MAG Agent 只读工具
+        method: get
+        url: http://host.docker.internal:8083/mag/agent/tools/missions?limit=20
+        authorization:
+          type: no-auth
+        headers: X-Mag-Agent-Key:{{#env.MAG_AGENT_TOOL_KEY#}}
+        params: ''
+        body:
+          type: none
+          data: []
+        timeout:
+          max_connect_timeout: 10
+          max_read_timeout: 30
+          max_write_timeout: 30
+        retry_config:
+          retry_enabled: true
+          max_retries: 2
+          retry_interval: 1000
+        selected: false
+      position:
+        x: 620
+        y: 360
+      positionAbsolute:
+        x: 620
+        y: 360
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 90
+      selected: false
+      zIndex: 0
+    - id: param_mission_id
+      type: custom
+      data:
+        type: parameter-extractor
+        title: 提取任务ID
+        desc: ''
+        model: *id001
+        query:
+        - sys
+        - query
+        parameters:
+        - name: mission_id
+          type: number
+          description: 用户提到的飞行任务数字ID
+          required: true
+        instruction: 从用户问题中提取任务 ID（纯数字）。若没有明确数字ID则不要编造。
+        reasoning_mode: prompt
+        vision:
+          enabled: false
+        selected: false
+      position:
+        x: 620
+        y: 520
+      positionAbsolute:
+        x: 620
+        y: 520
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 120
+      selected: false
+      zIndex: 0
+    - id: http_mission_one
+      type: custom
+      data:
+        type: http-request
+        title: 查任务详情
+        desc: MAG Agent 只读工具
+        method: get
+        url: http://host.docker.internal:8083/mag/agent/tools/missions/{{#param_mission_id.mission_id#}}
+        authorization:
+          type: no-auth
+        headers: X-Mag-Agent-Key:{{#env.MAG_AGENT_TOOL_KEY#}}
+        params: ''
+        body:
+          type: none
+          data: []
+        timeout:
+          max_connect_timeout: 10
+          max_read_timeout: 30
+          max_write_timeout: 30
+        retry_config:
+          retry_enabled: true
+          max_retries: 2
+          retry_interval: 1000
+        selected: false
+      position:
+        x: 900
+        y: 520
+      positionAbsolute:
+        x: 900
+        y: 520
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 90
+      selected: false
+      zIndex: 0
+    - id: llm_knowledge
+      type: custom
+      data:
+        type: llm
+        title: 知识回答
+        desc: ''
+        variables: []
+        model: *id001
+        prompt_template:
+        - id: 4837e2a7-5287-4176-b774-8d794a392dc0
+          role: system
+          text: '你是地磁业务知识助手。仅依据下列检索资料回答用户关于方法/论文/磁扰重构等问题。资料不足时明确说明无法从知识库确定，不要编造。
+
+            检索资料：
+
+            {{#context#}}'
+        context:
+          enabled: true
+          variable_selector:
+          - knowledge_retrieval
+          - result
+        memory:
+          query_prompt_template: '{{#sys.query#}}
+
+
+            {{#sys.files#}}'
+          window:
+            enabled: true
+            size: 8
+          role_prefix:
+            user: ''
+            assistant: ''
+        vision:
+          enabled: false
+        selected: false
+      position:
+        x: 900
+        y: 40
+      positionAbsolute:
+        x: 900
+        y: 40
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 108
+      selected: false
+      zIndex: 0
+    - id: llm_devices
+      type: custom
+      data:
+        type: llm
+        title: 设备摘要
+        desc: ''
+        variables: []
+        model: *id001
+        prompt_template:
+        - id: 21ee9513-374a-406f-98ce-fe5a6d8c1147
+          role: system
+          text: '你是 MAG 值班助手。根据工具返回的 JSON 用中文简洁汇报设备/终端情况（数量、关键字段如名称/状态/在线）。不要编造未出现的设备。若
+            HTTP 失败或 body 为空，说明查询失败并建议打开 /pp/devices。
+
+            工具结果：
+
+            {{#http_devices.body#}}'
+        context:
+          enabled: false
+          variable_selector: []
+        memory:
+          query_prompt_template: '{{#sys.query#}}
+
+
+            {{#sys.files#}}'
+          window:
+            enabled: true
+            size: 8
+          role_prefix:
+            user: ''
+            assistant: ''
+        vision:
+          enabled: false
+        selected: false
+      position:
+        x: 900
+        y: 200
+      positionAbsolute:
+        x: 900
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 108
+      selected: false
+      zIndex: 0
+    - id: llm_missions
+      type: custom
+      data:
+        type: llm
+        title: 任务列表摘要
+        desc: ''
+        variables: []
+        model: *id001
+        prompt_template:
+        - id: 0fd9dfcb-75a8-4ee6-975b-53124218b90d
+          role: system
+          text: '你是 MAG 值班助手。根据任务列表 JSON 汇总近期飞行任务状态，按状态归类。不要编造任务。失败时建议打开 /pp/tasks。
+
+            工具结果：
+
+            {{#http_missions.body#}}'
+        context:
+          enabled: false
+          variable_selector: []
+        memory:
+          query_prompt_template: '{{#sys.query#}}
+
+
+            {{#sys.files#}}'
+          window:
+            enabled: true
+            size: 8
+          role_prefix:
+            user: ''
+            assistant: ''
+        vision:
+          enabled: false
+        selected: false
+      position:
+        x: 900
+        y: 360
+      positionAbsolute:
+        x: 900
+        y: 360
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 108
+      selected: false
+      zIndex: 0
+    - id: llm_mission_one
+      type: custom
+      data:
+        type: llm
+        title: 任务详情摘要
+        desc: ''
+        variables: []
+        model: *id001
+        prompt_template:
+        - id: 7629fcb7-86f9-4dab-8dae-1d2c54187b92
+          role: system
+          text: '根据单个任务 JSON 用中文说明该任务关键信息与状态。若缺少 mission_id 或请求失败，请提示用户补充任务编号。
+
+            工具结果：
+
+            {{#http_mission_one.body#}}'
+        context:
+          enabled: false
+          variable_selector: []
+        memory:
+          query_prompt_template: '{{#sys.query#}}
+
+
+            {{#sys.files#}}'
+          window:
+            enabled: true
+            size: 8
+          role_prefix:
+            user: ''
+            assistant: ''
+        vision:
+          enabled: false
+        selected: false
+      position:
+        x: 1180
+        y: 520
+      positionAbsolute:
+        x: 1180
+        y: 520
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 108
+      selected: false
+      zIndex: 0
+    - id: llm_other
+      type: custom
+      data:
+        type: llm
+        title: 其他回复
+        desc: ''
+        variables: []
+        model: *id001
+        prompt_template:
+        - id: a7424942-6fea-44f1-bf18-b1aaa56652e5
+          role: system
+          text: 你是 MAG 地磁飞行智能助手。可帮助：①查设备 ②查任务 ③回答地磁知识库问题。下发任务请到飞行任务页面人工确认。简洁友好地引导用户提问。
+        context:
+          enabled: false
+          variable_selector: []
+        memory:
+          query_prompt_template: '{{#sys.query#}}
+
+
+            {{#sys.files#}}'
+          window:
+            enabled: true
+            size: 8
+          role_prefix:
+            user: ''
+            assistant: ''
+        vision:
+          enabled: false
+        selected: false
+      position:
+        x: 900
+        y: 680
+      positionAbsolute:
+        x: 900
+        y: 680
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 108
+      selected: false
+      zIndex: 0
+    - id: answer_dispatch
+      type: custom
+      data:
+        type: answer
+        title: 下发引导
+        desc: ''
+        answer: '出于安全考虑，对话侧**不直接下发任务**。
+
+
+          请到 MAG 门户 【飞行任务】页面确认后下发：http://127.0.0.1:8092/pp/tasks
+
+          或走系统两段确认（prepare → 人工确认 → execute）。
+
+
+          我可以帮你先查询任务状态，请告诉我任务编号。'
+        variables: []
+        selected: false
+      position:
+        x: 900
+        y: 820
+      positionAbsolute:
+        x: 900
+        y: 820
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 140
+      selected: false
+      zIndex: 0
+    - id: answer_knowledge
+      type: custom
+      data:
+        type: answer
+        title: 回复-知识
+        desc: ''
+        answer: '{{#llm_knowledge.text#}}'
+        variables: []
+        selected: false
+      position:
+        x: 1180
+        y: 40
+      positionAbsolute:
+        x: 1180
+        y: 40
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 100
+      selected: false
+      zIndex: 0
+    - id: answer_devices
+      type: custom
+      data:
+        type: answer
+        title: 回复-设备
+        desc: ''
+        answer: '{{#llm_devices.text#}}'
+        variables: []
+        selected: false
+      position:
+        x: 1180
+        y: 200
+      positionAbsolute:
+        x: 1180
+        y: 200
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 100
+      selected: false
+      zIndex: 0
+    - id: answer_missions
+      type: custom
+      data:
+        type: answer
+        title: 回复-任务列表
+        desc: ''
+        answer: '{{#llm_missions.text#}}'
+        variables: []
+        selected: false
+      position:
+        x: 1180
+        y: 360
+      positionAbsolute:
+        x: 1180
+        y: 360
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 100
+      selected: false
+      zIndex: 0
+    - id: answer_mission_one
+      type: custom
+      data:
+        type: answer
+        title: 回复-任务详情
+        desc: ''
+        answer: '{{#llm_mission_one.text#}}'
+        variables: []
+        selected: false
+      position:
+        x: 1460
+        y: 520
+      positionAbsolute:
+        x: 1460
+        y: 520
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 100
+      selected: false
+      zIndex: 0
+    - id: answer_other
+      type: custom
+      data:
+        type: answer
+        title: 回复-其他
+        desc: ''
+        answer: '{{#llm_other.text#}}'
+        variables: []
+        selected: false
+      position:
+        x: 1180
+        y: 680
+      positionAbsolute:
+        x: 1180
+        y: 680
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 100
+      selected: false
+      zIndex: 0
+    edges:
+    - id: start-source-classifier
+      type: custom
+      source: start
+      sourceHandle: source
+      target: classifier
+      targetHandle: target
+      data:
+        sourceType: start
+        targetType: question-classifier
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: classifier-knowledge-knowledge_retrieval
+      type: custom
+      source: classifier
+      sourceHandle: knowledge
+      target: knowledge_retrieval
+      targetHandle: target
+      data:
+        sourceType: question-classifier
+        targetType: knowledge-retrieval
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: classifier-device-http_devices
+      type: custom
+      source: classifier
+      sourceHandle: device
+      target: http_devices
+      targetHandle: target
+      data:
+        sourceType: question-classifier
+        targetType: http-request
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: classifier-mission-http_missions
+      type: custom
+      source: classifier
+      sourceHandle: mission
+      target: http_missions
+      targetHandle: target
+      data:
+        sourceType: question-classifier
+        targetType: http-request
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: classifier-mission_detail-param_mission_id
+      type: custom
+      source: classifier
+      sourceHandle: mission_detail
+      target: param_mission_id
+      targetHandle: target
+      data:
+        sourceType: question-classifier
+        targetType: parameter-extractor
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: classifier-dispatch-answer_dispatch
+      type: custom
+      source: classifier
+      sourceHandle: dispatch
+      target: answer_dispatch
+      targetHandle: target
+      data:
+        sourceType: question-classifier
+        targetType: answer
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: classifier-other-llm_other
+      type: custom
+      source: classifier
+      sourceHandle: other
+      target: llm_other
+      targetHandle: target
+      data:
+        sourceType: question-classifier
+        targetType: llm
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: knowledge_retrieval-source-llm_knowledge
+      type: custom
+      source: knowledge_retrieval
+      sourceHandle: source
+      target: llm_knowledge
+      targetHandle: target
+      data:
+        sourceType: knowledge-retrieval
+        targetType: llm
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: http_devices-source-llm_devices
+      type: custom
+      source: http_devices
+      sourceHandle: source
+      target: llm_devices
+      targetHandle: target
+      data:
+        sourceType: http-request
+        targetType: llm
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: http_missions-source-llm_missions
+      type: custom
+      source: http_missions
+      sourceHandle: source
+      target: llm_missions
+      targetHandle: target
+      data:
+        sourceType: http-request
+        targetType: llm
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: param_mission_id-source-http_mission_one
+      type: custom
+      source: param_mission_id
+      sourceHandle: source
+      target: http_mission_one
+      targetHandle: target
+      data:
+        sourceType: parameter-extractor
+        targetType: http-request
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: http_mission_one-source-llm_mission_one
+      type: custom
+      source: http_mission_one
+      sourceHandle: source
+      target: llm_mission_one
+      targetHandle: target
+      data:
+        sourceType: http-request
+        targetType: llm
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: llm_knowledge-source-answer_knowledge
+      type: custom
+      source: llm_knowledge
+      sourceHandle: source
+      target: answer_knowledge
+      targetHandle: target
+      data:
+        sourceType: llm
+        targetType: answer
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: llm_devices-source-answer_devices
+      type: custom
+      source: llm_devices
+      sourceHandle: source
+      target: answer_devices
+      targetHandle: target
+      data:
+        sourceType: llm
+        targetType: answer
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: llm_missions-source-answer_missions
+      type: custom
+      source: llm_missions
+      sourceHandle: source
+      target: answer_missions
+      targetHandle: target
+      data:
+        sourceType: llm
+        targetType: answer
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: llm_mission_one-source-answer_mission_one
+      type: custom
+      source: llm_mission_one
+      sourceHandle: source
+      target: answer_mission_one
+      targetHandle: target
+      data:
+        sourceType: llm
+        targetType: answer
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    - id: llm_other-source-answer_other
+      type: custom
+      source: llm_other
+      sourceHandle: source
+      target: answer_other
+      targetHandle: target
+      data:
+        sourceType: llm
+        targetType: answer
+        isInIteration: false
+        isInLoop: false
+      zIndex: 0
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.7

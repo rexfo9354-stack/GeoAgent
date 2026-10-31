@@ -1,0 +1,133 @@
+import request from '@/utils/request';
+import { postSse, type SseHandler } from '@/utils/sse';
+import type { ApiResult } from '@/types/api';
+
+export type AgentChatMessage = {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  source?: string;
+};
+
+export type AgentIntent = {
+  intent?: string;
+  missionId?: number | null;
+  deviceSn?: string | null;
+  timeRange?: string | null;
+  needClarify?: boolean;
+  clarifyQuestion?: string | null;
+  confidence?: number;
+  rationale?: string | null;
+};
+
+export type AgentChatResult = {
+  runId: string;
+  status: string;
+  planner: string;
+  intent?: AgentIntent;
+  plan?: {
+    rationale?: string;
+    intent?: AgentIntent;
+    steps?: Array<{ tool: string; missionId?: number; limit?: number }>;
+  };
+  observations?: Array<{ seq: number; tool: string; ok: boolean; data?: unknown; error?: string }>;
+  dify?: { status: string; note?: string; snippet?: string };
+  answer: string;
+  messages?: AgentChatMessage[];
+  durationMs?: number;
+};
+
+export type AgentRunRow = {
+  runId: string;
+  question: string;
+  status: string;
+  planner: string;
+  difyStatus: string;
+  answer?: string;
+  durationMs?: number;
+  createdAt?: string;
+  operator?: string;
+};
+
+export type DashboardChatTurn = {
+  status: string;
+  note?: string;
+  answer?: string;
+  conversationId?: string;
+};
+
+export function agentChat(question: string) {
+  return request.post<any, ApiResult<AgentChatResult>>('/mag/agent/chat', { question });
+}
+
+/** 提问（流式）：事件 meta{runId} / delta{text} / result{全量} / error{message} */
+export function agentChatStream(question: string, onEvent: SseHandler, signal?: AbortSignal) {
+  return postSse('/mag/agent/chat/stream', { question }, onEvent, signal);
+}
+
+export function dashboardChat(question: string, conversationId?: string) {
+  return request.post<any, ApiResult<DashboardChatTurn>>(
+    '/mag/agent/dashboard-chat',
+    { question, conversationId },
+    { timeout: 120000 }
+  );
+}
+
+export type GisMapContext = {
+  view?: string;
+  projectId?: number;
+  selectedId?: number | null;
+  bbox?: number[] | null;
+};
+
+export type GisSceneCommand = {
+  op: string;
+  view?: string;
+  lon?: number;
+  lat?: number;
+  height?: number;
+  bbox?: number[];
+  id?: number;
+  sn?: string;
+  layer?: string;
+  visible?: boolean;
+};
+
+export type GisAskResult = {
+  intent?: string;
+  answer?: string;
+  conversationId?: string;
+  citations?: Array<{ title?: string; source?: string; score?: number; snippet?: string; link?: string }>;
+  business?: {
+    devices?: Array<Record<string, unknown>>;
+    missions?: Array<Record<string, unknown>>;
+    observations?: unknown[];
+  };
+  sceneCommands?: GisSceneCommand[];
+  channel?: string;
+};
+
+export function gisAsk(
+  question: string,
+  opts?: { conversationId?: string; forceMode?: string; mapContext?: GisMapContext }
+) {
+  return request.post<any, ApiResult<GisAskResult>>(
+    '/mag/agent/gis-ask',
+    {
+      question,
+      conversationId: opts?.conversationId,
+      forceMode: opts?.forceMode,
+      mapContext: opts?.mapContext
+    },
+    { timeout: 120000 }
+  );
+}
+
+export function agentRecentRuns(limit = 20) {
+  return request.get<any, ApiResult<AgentRunRow[]>>('/mag/agent/runs/recent', { params: { limit } });
+}
+
+export function agentRunDetail(runId: string) {
+  return request.get<any, ApiResult<{ run: AgentRunRow; toolCalls: unknown[] }>>(
+    `/mag/agent/runs/${encodeURIComponent(runId)}`
+  );
+}

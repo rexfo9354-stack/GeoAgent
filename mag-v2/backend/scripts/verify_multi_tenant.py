@@ -17,6 +17,7 @@
 用法：python verify_multi_tenant.py
 """
 import json
+import os
 import sys
 import urllib.request
 import urllib.error
@@ -24,13 +25,14 @@ import urllib.error
 sys.stdout.reconfigure(encoding="utf-8")
 
 BASE = "http://127.0.0.1:8083"
+DEVICE = os.environ.get("MAG_DEVICE_BASE", "http://127.0.0.1:8093")
 TENANTB_TENANT = 2
 
 PASS, FAIL = 0, 0
 
 
-def call(method, path, body=None, token=None, timeout=10):
-    req = urllib.request.Request(BASE + path, method=method)
+def call(method, path, body=None, token=None, timeout=10, base=None):
+    req = urllib.request.Request((base or BASE) + path, method=method)
     req.add_header("Content-Type", "application/json")
     if body is not None:
         req.data = json.dumps(body).encode()
@@ -83,7 +85,7 @@ def main():
           f"rows={len(rows)} users={sorted(names)}")
 
     # V3/V4 业务面隔离
-    st, body = call("GET", "/mag/device/list?pageNum=1&pageSize=50", token=token)
+    st, body = call("GET", "/mag/device/list?pageNum=1&pageSize=50", token=token, base=DEVICE)
     total_d = (body.get("data") or {}).get("total")
     check("V3 设备列表租户隔离", total_d == 0, f"total={total_d}")
     st, body = call("GET", "/mag/mission/list?pageNum=1&pageSize=50", token=token)

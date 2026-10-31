@@ -28,7 +28,7 @@ if (Test-Path $d) {
 
 Write-Output ""
 Write-Output "=== 3) REST layers (admin auth) ==="
-$hdr = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('admin:MagGeos@2026')) }
+$hdr = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("admin:$env:MAG_GEOSERVER_PASSWORD")) }
 try {
     $r = Invoke-WebRequest 'http://127.0.0.1:8081/geoserver/rest/layers.xml' -Headers $hdr -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
     $names = [regex]::Matches([string]$r.Content, '<name>([^<]+)</name>') | ForEach-Object { $_.Groups[1].Value }

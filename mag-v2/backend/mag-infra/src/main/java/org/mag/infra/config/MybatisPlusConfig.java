@@ -21,7 +21,12 @@ import java.util.List;
 @Slf4j
 @Configuration
 // 全限定名作为 Mapper bean 名：项目内 Mapper 均按类型注入（无 @Qualifier/@Resource/getBean 名字查找）。
-@MapperScan(basePackages = {"org.mag.domain.mapper", "org.mag.system.mapper", "org.mag.gen.mapper", "org.mag.workflow.mapper", "org.mag.biz.mapper", "org.mag.stream.mapper", "org.mag.openapi.mapper"},
+@MapperScan(basePackages = {"org.mag.domain.mapper", "org.mag.device.mapper", "org.mag.mission.mapper",
+        "org.mag.product.mapper", "org.mag.spatial.mapper", "org.mag.stream.domain.mapper",
+        "org.mag.framework.mybatis.mapper",
+        "org.mag.system.mapper", "org.mag.gen.mapper", "org.mag.workflow.mapper", "org.mag.biz.mapper",
+        "org.mag.stream.mapper", "org.mag.openapi.mapper", "org.mag.agent.mapper",
+        "org.mag.agent.dify"},
         nameGenerator = FullyQualifiedAnnotationBeanNameGenerator.class)
 public class MybatisPlusConfig {
 

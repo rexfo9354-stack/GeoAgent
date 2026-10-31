@@ -1,6 +1,6 @@
 ﻿$ErrorActionPreference = 'SilentlyContinue'
 $u = 'http://127.0.0.1:8081/geoserver'
-$b = 'admin:MagGeos@2026'
+$b = "admin:$env:MAG_GEOSERVER_PASSWORD"
 $hdr = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($b)) }
 
 Write-Output "=== 1) version ==="

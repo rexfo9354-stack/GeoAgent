@@ -1,0 +1,32 @@
+{
+  "id": "intermagnet",
+  "name": "INTERMAGNET 台网",
+  "vendor": "INTERMAGNET",
+  "type": "library",
+  "category": "observatory",
+  "baseUrl": "https://intermagnet.github.io/",
+  "healthPath": "",
+  "timeoutSeconds": 30,
+  "auth": { "optional": false },
+  "capabilities": ["observatory", "diurnal"],
+  "tools": [
+    {
+      "name": "observatoryTimeseries",
+      "bucket": "library",
+      "description": "台站观测时序，作日变参考。数据访问通常要账号，当前未封装",
+      "sideEffect": false
+    }
+  ],
+  "runtime": {
+    "note": "观测数据不是模型场。接入前需要明确台站、采样率和授权"
+  },
+  "install": {
+    "writes": ["redis 目录登记，enabled=false"],
+    "notes": "不代理未授权的台网下载。"
+  },
+  "description": "地磁台站观测时序，用来对照日变。不是参考场模型，也还没有 HTTP/@Tool 封装。",
+  "docsUrl": "https://intermagnet.github.io/",
+  "icon": "📡",
+  "sort": 80,
+  "status": "catalog"
+}

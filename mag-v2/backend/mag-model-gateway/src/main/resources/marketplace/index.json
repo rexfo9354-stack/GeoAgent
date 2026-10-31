@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "title": "MAG 模型供应商市场",
+  "description": "本地目录 catalog；安装 = 写入 model_provider，不含 API Key"
+}

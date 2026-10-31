@@ -5,20 +5,24 @@
 
 用法：python e2e_single_stack.py
 环境：MAG_E2E_BASE（默认 http://127.0.0.1:8083）
-      MAG_STREAM_GATEWAY_KEY（默认与 application.yml 一致）
+      MAG_DEVICE_BASE（默认 http://127.0.0.1:8093，设备写面）
+      MAG_GW_INGEST_KEY（来自 script/docker/.env）
       MAG_DP_USER/MAG_DP_PWD（非超管验收账号，默认 test/666666，data_scope=本部门及以下）
       MAG_DP_NOPERM_USER/MAG_DP_NOPERM_PWD（无 system 权限账号，默认 test1/666666）
 """
 import json
 import os
 import sys
+from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
 from golden_diff import NEW, http, login_new
 
 BASE = os.environ.get("MAG_E2E_BASE", NEW)
-GW_KEY = os.environ.get(
-    "MAG_STREAM_GATEWAY_KEY", "mag-gw-2026-7f3c9a1e5b2d4c60a9e1"
-)
+DEVICE = os.environ.get("MAG_DEVICE_BASE", "http://127.0.0.1:8093")
+GW_KEY = require("MAG_GW_INGEST_KEY")
 # 数据权限验收账号（种子：test→role test1 data_scope=4 本部门及以下；test1→role test2 无 system 权限）
 DP_USER = os.environ.get("MAG_DP_USER", "test")
 DP_PWD = os.environ.get("MAG_DP_PWD", "666666")
@@ -92,7 +96,8 @@ def main():
         ("GET", "/mag/infra/postgis/sync-status"),
     ]
     for method, path in paths:
-        st, raw = http(method, BASE + path, auth)
+        target = DEVICE if path.startswith("/mag/device/") else BASE
+        st, raw = http(method, target + path, auth)
         body = json.loads(raw) if raw else {}
         check(path, st == 200 and body.get("code") == 200, f"st={st} code={body.get('code')}")
 

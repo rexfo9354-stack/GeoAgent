@@ -7,6 +7,7 @@ import org.mag.stream.model.IngestRequest;
 import org.mag.stream.service.MagStreamIngestService;
 import org.mag.stream.support.GatewayAccessGuard;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,12 +28,13 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/mag/stream")
+@ConditionalOnProperty(prefix = "mag.stream", name = "api-enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class MagStreamIngestController {
 
     private final MagStreamIngestService ingestService;
 
-    @Value("${mag.stream.gateway-key:}")
+    @Value("${mag.stream.ingest-key:${mag.stream.gateway-key:}}")
     private String gatewayKey;
 
     @Value("${mag.stream.ingest-allowed-ips:127.0.0.1,::1}")

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 try {
     $r = Invoke-WebRequest 'http://127.0.0.1:8080/geoserver/' -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
     Write-Output ([int]$r.StatusCode)

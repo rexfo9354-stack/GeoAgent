@@ -4,8 +4,36 @@
   "code": 200,
   "msg": "操作成功",
   "data": {
-   "total": 27,
+   "total": 29,
    "rows": [
+    {
+     "id": 57,
+     "tenantId": 1,
+     "operator": "admin",
+     "subjectType": "alarm",
+     "action": "alarm.update",
+     "resource": "alarm:1",
+     "detail": "{\"title\": \"告警确认\"}",
+     "ip": "172.26.0.1",
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+     "ts": "2026-10-22 21:50:51",
+     "prevHash": "1403745e8d27d36ec07cc0dd63b658886951c2bc62dd9e4f7c134bb3df39a27d",
+     "hash": "29327363aa56f4d49d46bf472f2cc5d59b90ecab3be9c913d7b32730b7565372"
+    },
+    {
+     "id": 56,
+     "tenantId": 1,
+     "operator": "admin",
+     "subjectType": "alarm",
+     "action": "alarm.update",
+     "resource": "alarm:3",
+     "detail": "{\"title\": \"告警确认\"}",
+     "ip": "172.17.0.1",
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+     "ts": "2026-10-11 13:23:11",
+     "prevHash": "ca233fb2e44cc3374d471391795498f5459eb49fc74784b3f06de1009be106a6",
+     "hash": "1403745e8d27d36ec07cc0dd63b658886951c2bc62dd9e4f7c134bb3df39a27d"
+    },
     {
      "id": 55,
      "tenantId": 1,

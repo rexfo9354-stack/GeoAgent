@@ -1,0 +1,15 @@
+{
+  "id": "qwen",
+  "name": "通义千问",
+  "vendor": "Alibaba DashScope",
+  "type": "openai",
+  "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  "defaultModel": "qwen-plus",
+  "models": ["qwen-plus", "qwen-turbo", "qwen-max"],
+  "timeoutSeconds": 120,
+  "capabilities": ["chat", "tools"],
+  "description": "阿里云百炼 / DashScope OpenAI 兼容模式。",
+  "docsUrl": "https://help.aliyun.com/zh/model-studio/",
+  "icon": "☁️",
+  "sort": 30
+}

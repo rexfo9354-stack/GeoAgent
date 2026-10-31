@@ -21,6 +21,9 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -29,7 +32,7 @@ OLD = "http://127.0.0.1:8080"
 NEW = "http://127.0.0.1:8083"
 GEO = "http://127.0.0.1:8081"
 REDIS_CONTAINER = "ruoyi-redis"
-REDIS_PASS = "ruoyi123"
+REDIS_PASS = require("MAG_REDIS_PASSWORD")
 CLIENT_ID = "e5cd7e4891bf95d1d19206ce24a7b32e"
 REPORT = Path(__file__).with_name("probe_front_report.json")
 

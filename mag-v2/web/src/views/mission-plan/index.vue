@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHead from '@/components/PageHead.vue';
 import LineChart from '@/components/LineChart.vue';
+import RouteEditor from '@/components/RouteEditor.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import {
   listPlans,
@@ -15,6 +16,7 @@ import {
 } from '@/api/mag/plan';
 import type { MagPlan } from '@/api/mag/types';
 import { PLAN_STATUS, MISSION_TYPE, dictOf, textOf } from '@/config/biz-dict';
+import TaskGisScene, { type GisSceneItem } from '../tasks/TaskGisScene.vue';
 
 const { loading, rows, total, query, load, search, reset } = usePagedList<MagPlan>(listPlans, {
   planName: undefined,
@@ -25,6 +27,53 @@ const { loading, rows, total, query, load, search, reset } = usePagedList<MagPla
 });
 
 const selected = ref<MagPlan[]>([]);
+const activeId = ref<number | null>(null);
+
+function planHasRoute(row: MagPlan) {
+  if (!row.routeJson) return false;
+  try {
+    const parsed = JSON.parse(row.routeJson) as { type?: string; coordinates?: unknown[] };
+    return parsed.type === 'LineString' && Array.isArray(parsed.coordinates) && parsed.coordinates.length >= 2;
+  } catch {
+    return false;
+  }
+}
+
+watch(rows, (list) => {
+  if (activeId.value != null && list.some((row) => row.id === activeId.value)) return;
+  const hit = list.find(planHasRoute) ?? list[0];
+  activeId.value = hit?.id ?? null;
+});
+
+function pickPlan(row: MagPlan) {
+  activeId.value = row.id;
+}
+
+function planMeta(row: MagPlan) {
+  const check = row.routeValid === true ? '校验通过' : row.routeValid === false ? '校验未过' : '未校验';
+  const overlap = row.overlapPct != null ? `${row.overlapPct}%` : '—';
+  const nfz = row.nfzConflict ? ' · 禁飞冲突' : '';
+  return `航点 ${row.waypoints ?? '—'} · 重叠 ${overlap} · ${check}${nfz}`;
+}
+
+const sceneItems = computed<GisSceneItem[]>(() =>
+  rows.value.map((row) => ({
+    id: row.id,
+    title: row.planName || '未命名规划',
+    code: row.scanPattern || '—',
+    status: row.status,
+    statusLabel: dictOf(PLAN_STATUS, row.status).label,
+    statusTag: dictOf(PLAN_STATUS, row.status).tag,
+    typeLabel: textOf(MISSION_TYPE, row.missionType),
+    heightLayer: row.heightLayer,
+    route: row.routeJson,
+    meta: planMeta(row),
+    color: row.routeValid === false || row.status === 'INVALID' ? '#f85149' : undefined,
+    missionId: row.missionId
+  }))
+);
+
+const activePlan = computed(() => rows.value.find((row) => row.id === activeId.value) ?? null);
 
 const stats = computed(() => {
   let valid = 0;
@@ -199,6 +248,42 @@ async function runAction(row: MagPlan, label: string, fn: (id: number) => Promis
 }
 
 onMounted(load);
+
+/* ---------------- 航线编辑（航点增删拖动 / 高度 / 导入导出） ---------------- */
+const routeEditorVisible = ref(false);
+const routeEditorPlan = ref<MagPlan | null>(null);
+const routeSaving = ref(false);
+
+function openRouteEditor(row: MagPlan) {
+  routeEditorPlan.value = row;
+  routeEditorVisible.value = true;
+}
+
+async function saveRoute(payload: { routeJson: string; waypoints: number }) {
+  const target = routeEditorPlan.value;
+  if (!target) return;
+  routeSaving.value = true;
+  try {
+    await updatePlan({ id: target.id, routeJson: payload.routeJson, waypoints: payload.waypoints });
+    ElMessage.success(`航线已保存（${payload.waypoints} 个航点）`);
+    routeEditorVisible.value = false;
+    await load();
+    if (detail.value?.id === target.id) {
+      detail.value = rows.value.find((r) => r.id === target.id) ?? detail.value;
+    }
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '保存航线失败');
+  } finally {
+    routeSaving.value = false;
+  }
+}
+
+function openRouteFromDetail() {
+  const id = detail.value?.id;
+  if (id == null) return;
+  const fresh = rows.value.find((r) => r.id === id) ?? detail.value;
+  if (fresh) openRouteEditor(fresh);
+}
 </script>
 
 <template>
@@ -232,15 +317,25 @@ onMounted(load);
       </el-form>
     </el-card>
 
-    <el-card shadow="never">
+    <div class="task-split">
+    <el-card shadow="never" class="task-list">
       <template #header>
         <div class="admin-card-head">
           <span>规划清单</span>
-          <span class="summary">共 <b>{{ total }}</b> 项</span>
+          <span class="summary">共 <b>{{ total }}</b> 项 · 点一行，场景定位航线</span>
         </div>
       </template>
 
-      <el-table v-loading="loading" :data="rows" stripe @selection-change="(v: MagPlan[]) => (selected = v)">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        stripe
+        row-key="id"
+        highlight-current-row
+        :current-row-key="activeId ?? undefined"
+        @selection-change="(v: MagPlan[]) => (selected = v)"
+        @row-click="pickPlan"
+      >
         <el-table-column type="selection" width="44" />
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column prop="planName" label="规划名称" min-width="180" />
@@ -300,6 +395,29 @@ onMounted(load);
         />
       </div>
     </el-card>
+    <TaskGisScene
+      class="task-scene"
+      :items="sceneItems"
+      :selected-id="activeId"
+      title="规划场景"
+      empty-text="点左侧规划，或点地图上的航线。生成航线后，二维和三维会画出这条航线。"
+      @select="activeId = $event"
+    >
+      <template #actions>
+        <el-button size="small" :disabled="!activePlan" @click="activePlan && openDetail(activePlan)">详情</el-button>
+        <el-button size="small" type="primary" plain :disabled="!activePlan" @click="activePlan && openRouteEditor(activePlan)">编辑航线</el-button>
+        <el-button size="small" :disabled="!activePlan" :loading="acting === activePlan?.id" @click="activePlan && runAction(activePlan, '生成航线', generateRoute)">生成航线</el-button>
+        <el-button size="small" :disabled="!activePlan" :loading="acting === activePlan?.id" @click="activePlan && runAction(activePlan, '校验', validatePlan)">校验</el-button>
+        <el-button
+          v-if="activePlan && !activePlan.missionId"
+          size="small"
+          type="success"
+          :loading="acting === activePlan.id"
+          @click="runAction(activePlan, '提交', submitPlan, '提交后将转为飞行任务，确定继续？')"
+        >提交</el-button>
+      </template>
+    </TaskGisScene>
+    </div>
 
     <!-- 详情抽屉 -->
     <el-drawer v-model="drawer" title="规划详情" size="560px">
@@ -341,6 +459,10 @@ onMounted(load);
             </el-tag>
           </div>
         </div>
+      </template>
+      <template #footer>
+        <el-button @click="drawer = false">关闭</el-button>
+        <el-button type="primary" @click="openRouteFromDetail">编辑航线</el-button>
       </template>
     </el-drawer>
 
@@ -385,10 +507,52 @@ onMounted(load);
         <el-button type="primary" :loading="saving" @click="submitForm">保存</el-button>
       </template>
     </el-dialog>
+
+    <!-- 航线编辑：航点增删/拖动/高度 + KML/GeoJSON/CSV 导入导出 -->
+    <el-dialog
+      v-model="routeEditorVisible"
+      title="航线编辑（航点 / 高度 / 导入导出）"
+      width="1120px"
+      top="5vh"
+      destroy-on-close
+    >
+      <RouteEditor
+        v-if="routeEditorPlan"
+        :initial-route="routeEditorPlan.routeJson"
+        :height-layer="routeEditorPlan.heightLayer"
+        :speed-ms="routeEditorPlan.speedMs"
+        :saving="routeSaving"
+        @save="saveRoute"
+        @cancel="routeEditorVisible = false"
+      />
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
+.task-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(420px, 0.9fr);
+  gap: 8px;
+  min-height: calc(100vh - 250px);
+  align-items: stretch;
+}
+.task-list {
+  min-width: 0;
+  min-height: 0;
+}
+.task-scene {
+  height: calc(100vh - 250px);
+  min-height: 640px;
+}
+@media (max-width: 1200px) {
+  .task-split {
+    grid-template-columns: 1fr;
+  }
+  .task-scene {
+    min-height: 720px;
+  }
+}
 .summary {
   font-size: 12px;
   color: var(--el-text-color-secondary);

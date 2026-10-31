@@ -1,0 +1,70 @@
+server:
+  port: ${SERVER_PORT:8085}
+
+spring:
+  application:
+    name: mag-product-worker
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/mag_prod?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${SPRING_DATASOURCE_USERNAME:mag_prod_w}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      pool-name: mag-prod-worker-hikari
+      maximum-pool-size: ${MAG_DB_POOL_MAX:5}
+      minimum-idle: 1
+      connection-timeout: 30000
+  # 迁移只由 mag-server（mag_migrator）执行
+  flyway:
+    enabled: false
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      database: ${SPRING_DATA_REDIS_DATABASE:8}
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+mag:
+  reliability:
+    outbox-metrics-enabled: false
+  captcha:
+    enabled: false
+  tenant:
+    enabled: ${MAG_TENANT_ENABLED:true}
+    default-tenant-id: ${MAG_TENANT_DEFAULT_ID:1}
+    ignore-tables: ${MAG_TENANT_IGNORE_TABLES:}
+  product:
+    worker:
+      enabled: true
+      id: ${MAG_PRODUCT_WORKER_ID:}
+      poll-ms: ${MAG_PRODUCT_WORKER_POLL_MS:3000}
+      poll-batch: ${MAG_PRODUCT_WORKER_BATCH:10}
+      lease-ms: ${MAG_PRODUCT_WORKER_LEASE_MS:60000}
+      max-retries: ${MAG_PRODUCT_WORKER_MAX_RETRIES:3}
+      retry-backoff-ms: ${MAG_PRODUCT_WORKER_BACKOFF_MS:10000}
+      simulate-step-ms: ${MAG_PRODUCT_WORKER_SIM_MS:200}
+    algo:
+      endpoint: ${MAG_PRODUCT_ALGO_ENDPOINT:}
+      timeout-step-ms: ${MAG_PRODUCT_ALGO_STEP_MS:50}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name:mag-product-worker}
+
+logging:
+  level:
+    org.mag: info

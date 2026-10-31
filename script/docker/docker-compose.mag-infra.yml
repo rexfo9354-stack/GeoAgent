@@ -49,7 +49,7 @@ services:
     container_name: mag-postgis
     environment:
       POSTGRES_USER: mag
-      POSTGRES_PASSWORD: mag123456
+      POSTGRES_PASSWORD: ${MAG_POSTGIS_PASSWORD:?MAG_POSTGIS_PASSWORD 未配置（见 script/docker/.env）}
       POSTGRES_DB: mag_gis
     ports:
       - "127.0.0.1:5433:5432"

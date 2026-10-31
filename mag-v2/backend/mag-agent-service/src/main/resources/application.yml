@@ -1,0 +1,145 @@
+server:
+  port: ${SERVER_PORT:8088}
+
+spring:
+  application:
+    name: mag-agent-service
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      database: ${SPRING_DATA_REDIS_DATABASE:9}
+      timeout: 2s
+
+mag:
+  agent:
+    tool-key: ${MAG_AGENT_TOOL_KEY:}
+    platform-base-url: ${MAG_AGENT_PLATFORM_BASE_URL:http://127.0.0.1:8083}
+    max-tool-calls-per-run: ${MAG_AGENT_MAX_TOOL_CALLS:30}
+    # 编排模式：生产默认 local（LC4j）；platform=转发 mag-server 旧链路（含 Dify 知识与 AI 审计，仅灾备）
+    mode: ${MAG_AGENT_MODE:local}
+    # 应用级小时配额默认值；0=不限制（可被 agent_app.quota_per_hour 覆盖）
+    max-calls-per-app-per-hour: ${MAG_AGENT_MAX_CALLS_PER_APP_PER_HOUR:0}
+    # LangChain4j（OpenAI 兼容口，默认宿主 Ollama）；enabled=false 时不装配 LLM/记忆/工具 bean
+    ai:
+      enabled: ${MAG_AGENT_AI_ENABLED:false}
+      base-url: ${MAG_AGENT_AI_BASE_URL:http://127.0.0.1:11434/v1}
+      api-key: ${MAG_AGENT_AI_API_KEY:ollama}
+      model: ${MAG_AGENT_AI_MODEL:qwen2.5:7b}
+      timeout-seconds: ${MAG_AGENT_AI_TIMEOUT:60}
+      temperature: 0.2
+      # 阶段3：经 model-gateway 转发（非空时启用，与 base-url 互斥）
+      gateway-url: ${MAG_AGENT_AI_GATEWAY_URL:}
+      gateway-key: ${MAG_AGENT_AI_GATEWAY_KEY:}
+      # 阶段7：流式输出（/agent/v1/chat/stream）。流式不经网关（网关 chat 为同步口），直连 Ollama
+      stream-enabled: ${MAG_AGENT_AI_STREAM_ENABLED:true}
+      stream-base-url: ${MAG_AGENT_AI_STREAM_BASE_URL:http://127.0.0.1:11434/v1}
+    memory:
+      max-messages: 20
+      ttl-hours: 24
+    # 对话侧多轮意图状态机（Redis；与 HITL/Outbox 正交）
+    dialog:
+      enabled: ${MAG_AGENT_DIALOG_ENABLED:true}
+      ttl-hours: ${MAG_AGENT_DIALOG_TTL_HOURS:24}
+    # Agent 环瞬态失败退避重试（LLM / 平台工具 / 知识检索）
+    retry:
+      enabled: ${MAG_AGENT_RETRY_ENABLED:true}
+      llm-max-attempts: ${MAG_AGENT_RETRY_LLM_MAX:3}
+      llm-backoff-ms: ${MAG_AGENT_RETRY_LLM_BACKOFF_MS:400}
+      llm-backoff-multiplier: 2.0
+      llm-max-backoff-ms: 4000
+      tool-max-attempts: ${MAG_AGENT_RETRY_TOOL_MAX:2}
+      tool-backoff-ms: ${MAG_AGENT_RETRY_TOOL_BACKOFF_MS:200}
+      tool-backoff-multiplier: 2.0
+      tool-max-backoff-ms: 2000
+    knowledge:
+      # 阶段2：local 模式 @Tool knowledgeSearch 直调 mag-knowledge-service；未配置则工具降级返回
+      base-url: ${MAG_AGENT_KNOWLEDGE_BASE_URL:}
+      key: ${MAG_AGENT_KNOWLEDGE_KEY:}
+      # local 模式无会话租户上下文：单租户部署默认 1；多租户检索走 platform 链路
+      tenant-id: ${MAG_AGENT_KNOWLEDGE_TENANT_ID:1}
+      top-k: ${MAG_AGENT_KNOWLEDGE_TOP_K:5}
+      connect-timeout-ms: 3000
+      read-timeout-ms: 10000
+      # 检索模式默认 hybrid（dense+bm25+sparse RRF）
+      mode: ${MAG_AGENT_KNOWLEDGE_MODE:hybrid}
+      # LLM 重排（召回 candidate-k → 打分 → final-k）
+      rerank-enabled: ${MAG_AGENT_KNOWLEDGE_RERANK:true}
+      rerank-candidate-k: ${MAG_AGENT_KNOWLEDGE_RERANK_CANDIDATES:20}
+      rerank-final-k: ${MAG_AGENT_KNOWLEDGE_RERANK_FINAL_K:5}
+      # Query 改写 / 多查询扩展 / HyDE（需 ChatModel；失败 fail-open）
+      query-rewrite: ${MAG_AGENT_KNOWLEDGE_QUERY_REWRITE:true}
+      multi-query: ${MAG_AGENT_KNOWLEDGE_MULTI_QUERY:true}
+      multi-query-n: ${MAG_AGENT_KNOWLEDGE_MULTI_QUERY_N:3}
+      hyde: ${MAG_AGENT_KNOWLEDGE_HYDE:true}
+      # 图扩展：同文档邻接 + 同 parent 兄弟
+      graph-expand: ${MAG_AGENT_KNOWLEDGE_GRAPH_EXPAND:true}
+      # 强制引用校验：knowledge 命中后回答必须含 [n]；否则拦截
+      citation-guard: ${MAG_AGENT_KNOWLEDGE_CITATION_GUARD:true}
+    # IGRF 参考场（marketplace/tools/ppigrf-reference → mag-algo-ppigrf）
+    geomag:
+      base-url: ${MAG_AGENT_GEOMAG_BASE_URL:}
+      key: ${MAG_AGENT_GEOMAG_KEY:}
+      connect-timeout-ms: ${MAG_AGENT_GEOMAG_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${MAG_AGENT_GEOMAG_READ_TIMEOUT_MS:60000}
+    # 工具市场目录（compose 挂载 /app/marketplace；空则 classpath marketplace/tools）
+    marketplace-dir: ${MAG_AGENT_MARKETPLACE_DIR:}
+    # NOAA NGDC 计算器（marketplace/tools/noaa-ngdc）。key 优先用安装时写入 Redis 的 apiKey
+    ngdc:
+      base-url: ${MAG_AGENT_NGDC_BASE_URL:https://www.ngdc.noaa.gov}
+      key: ${MAG_AGENT_NGDC_KEY:}
+      connect-timeout-ms: ${MAG_AGENT_NGDC_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${MAG_AGENT_NGDC_READ_TIMEOUT_MS:15000}
+    # NOAA SWPC 公开 JSON（marketplace/tools/noaa-swpc），无密钥
+    swpc:
+      base-url: ${MAG_AGENT_SWPC_BASE_URL:https://services.swpc.noaa.gov}
+      connect-timeout-ms: ${MAG_AGENT_SWPC_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${MAG_AGENT_SWPC_READ_TIMEOUT_MS:8000}
+    http:
+      connect-timeout-ms: 3000
+      read-timeout-ms: 10000
+    # 阶段7：多智能体值班简报（4 个领域采集 agent 并行 + 1 个汇总 agent）
+    duty:
+      limit: ${MAG_AGENT_DUTY_LIMIT:10}
+    # 阶段7：HITL 派发审批（环内人工确认，超时自动拒绝）
+    dispatch:
+      confirm-timeout-sec: ${MAG_AGENT_DISPATCH_CONFIRM_TIMEOUT_SEC:300}
+    # 阶段4-D：MCP Client 接入 mag-mcp-server（Streamable HTTP /mcp）。默认关闭，连不上只 warn 不阻断启动
+    mcp:
+      enabled: ${MAG_AGENT_MCP_ENABLED:false}
+      connect-timeout-ms: ${MAG_AGENT_MCP_CONNECT_TIMEOUT_MS:5000}
+      # MCP 工具可能回源 mag-server 查库，读超时放宽
+      read-timeout-ms: ${MAG_AGENT_MCP_READ_TIMEOUT_MS:60000}
+      fail-if-one-server-fails: ${MAG_AGENT_MCP_FAIL_IF_ONE_SERVER_FAILS:false}
+      # MCP URL 主机白名单（fail-closed）；生产至少含 mag-mcp-server
+      allowed-hosts: ${MAG_AGENT_MCP_ALLOWED_HOSTS:mag-mcp-server,localhost,127.0.0.1}
+      servers[0]:
+        name: ${MAG_AGENT_MCP_SERVER_NAME:mag-mcp-server}
+        url: ${MAG_AGENT_MCP_SERVER_URL:http://mag-mcp-server:8090/mcp}
+        enabled: ${MAG_AGENT_MCP_SERVER_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name:mag-agent-service}
+    distribution:
+      # AI SLO：http_server_requests 直方图 → Prometheus histogram_quantile p95
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,250ms,500ms,1s,2s,5s,15s,30s,60s
+
+logging:
+  level:
+    org.mag: info

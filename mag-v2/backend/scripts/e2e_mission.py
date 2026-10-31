@@ -22,6 +22,10 @@ import json
 import subprocess
 import sys
 import time
+from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
 from golden_diff import OLD, NEW, http, login_old, login_new
 
@@ -29,7 +33,7 @@ FAILS = []
 TOTAL = 0
 ACTIONS = ["approve", "reject", "publish", "dispatch", "ack", "pause", "resume", "cancel"]
 MYSQL_CONTAINER = "ruoyi-mysql"
-MYSQL_PASS = "MagDB@2026"
+MYSQL_PASS = require("MAG_DB_PASSWORD")
 
 
 def check(tag, name, ok, detail=""):
@@ -94,9 +98,13 @@ def db_cleanup():
     """清除本 E2E 建的任务；mission_review FK 为 NO ACTION，
     被审核过的任务无法经 /mag/mission 物理删除（旧源码同为裸 deleteByIds），
     故收尾用 DB 直删（旧栈铁律不变量：不改代码，仅清测试残留）。"""
+    # 覆盖全部 E2E 前缀（e2e_mission 的 E2E-MISSION-* 与 outbox 探针的 E2E-OUTBOX-*）；
+    # mission_dispatch_item 有 FK，必须先于 mission 删除
     sql = ("DELETE FROM mission_review WHERE mission_id IN "
-           "(SELECT id FROM mission WHERE name LIKE 'E2E-MISSION-%');"
-           "DELETE FROM mission WHERE name LIKE 'E2E-MISSION-%';")
+           "(SELECT id FROM mission WHERE name LIKE 'E2E-%');"
+           "DELETE FROM mission_dispatch_item WHERE mission_id IN "
+           "(SELECT id FROM mission WHERE name LIKE 'E2E-%');"
+           "DELETE FROM mission WHERE name LIKE 'E2E-%';")
     subprocess.run(
         ["docker", "exec", MYSQL_CONTAINER, "mysql", "-uroot", f"-p{MYSQL_PASS}",
          "-D", "ry-vue", "-e", sql],

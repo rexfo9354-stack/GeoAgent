@@ -1,0 +1,51 @@
+{
+  "id": "noaa-swpc",
+  "name": "NOAA SWPC 空间天气",
+  "vendor": "NOAA / SWPC",
+  "type": "http-api",
+  "category": "space-weather",
+  "baseUrl": "https://services.swpc.noaa.gov",
+  "healthPath": "",
+  "timeoutSeconds": 15,
+  "auth": { "optional": true },
+  "capabilities": ["kp", "forecast", "noaa-scales"],
+  "tools": [
+    {
+      "name": "swpcPlanetaryKp",
+      "bucket": "space-weather",
+      "description": "近端行星 K 指数（约 7 日、3 小时）。Kp≥5 为磁暴窗口。只解释日变/磁暴，不解释地壳磁异常",
+      "http": { "method": "GET", "path": "/products/noaa-planetary-k-index.json" },
+      "sideEffect": false
+    },
+    {
+      "name": "swpcKpForecast",
+      "bucket": "space-weather",
+      "description": "行星 K 指数预报。用于作业窗口，不是实测总场",
+      "http": { "method": "GET", "path": "/products/noaa-planetary-k-index-forecast.json" },
+      "sideEffect": false
+    },
+    {
+      "name": "swpcNoaaScales",
+      "bucket": "space-weather",
+      "description": "当前 NOAA 空间天气等级（R 射电 / S 太阳辐射 / G 地磁暴）",
+      "http": { "method": "GET", "path": "/products/noaa-scales.json" },
+      "sideEffect": false
+    }
+  ],
+  "endpoints": [
+    { "id": "kp", "method": "GET", "path": "/products/noaa-planetary-k-index.json" },
+    { "id": "kp-forecast", "method": "GET", "path": "/products/noaa-planetary-k-index-forecast.json" },
+    { "id": "scales", "method": "GET", "path": "/products/noaa-scales.json" }
+  ],
+  "runtime": { "auth": "none" },
+  "install": {
+    "writes": ["redis binding（无密钥）"],
+    "appToolsExample": ["swpcPlanetaryKp", "swpcKpForecast", "swpcNoaaScales"],
+    "notes": "公开 JSON，无需注册。返回裁到最近若干条，避免把整文件塞进对话。"
+  },
+  "description": "空间天气、Kp、地磁活动等级。辅助判断日变和磁暴窗口，不能用来解释地壳磁异常或代替磁力仪。",
+  "docsUrl": "https://www.swpc.noaa.gov/content/data-access",
+  "icon": "☀",
+  "sort": 40,
+  "status": "ready"
+}

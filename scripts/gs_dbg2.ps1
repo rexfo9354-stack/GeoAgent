@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 Write-Output "=== A) raw mysql query (with stderr) ==="
 docker exec ruoyi-mysql mysql -N -B -e "SELECT COUNT(*) FROM mag_coverage_cell" 'ry-vue' 2>&1 | ForEach-Object { "  $_" }
 Write-Output "--- with CONCAT ---"

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 
 Write-Output "=== 1) served map-ol.js points at local GeoServer ==="
 try {

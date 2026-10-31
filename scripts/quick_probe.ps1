@@ -1,4 +1,4 @@
-# quick_probe.ps1 - map current architecture against GeoServer feasibility
+﻿# quick_probe.ps1 - map current architecture against GeoServer feasibility
 $ErrorActionPreference = 'SilentlyContinue'
 
 Write-Output "=== 1) ports in use (conflict check 8080/8081/8082/8090/8084/8888/9000/9001) ==="

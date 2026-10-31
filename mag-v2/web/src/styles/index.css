@@ -54,3 +54,301 @@ body,
 .el-table .cell .el-link {
   font-size: 13px;
 }
+
+/* ================= Dify 风格通用版式 ================= */
+
+/* 顶部页头：标题 + 描述 + 右侧动作 */
+.dif-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.dif-head-main {
+  min-width: 0;
+}
+.dif-title {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.dif-desc {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.6;
+}
+.dif-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+/* 卡片网格 */
+.dif-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+.dif-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-bg-color-overlay);
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.dif-card.is-clickable {
+  cursor: pointer;
+}
+.dif-card.is-clickable:hover {
+  border-color: var(--el-color-primary);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  transform: translateY(-1px);
+}
+.dif-card.is-active {
+  border-color: var(--el-color-primary);
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+.dif-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dif-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 17px;
+  background: var(--el-fill-color);
+  flex-shrink: 0;
+}
+.dif-card-name {
+  font-weight: 600;
+  font-size: 14px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dif-card-sub {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dif-card-body {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.6;
+  min-height: 34px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dif-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.dif-card-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* 左右工作区（左配置 / 右调试） */
+.dif-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 1440px) {
+  .dif-work {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+@media (max-width: 1200px) {
+  .dif-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dif-work-aside {
+  position: sticky;
+  top: 12px;
+}
+
+/* 调试面板 */
+.dif-debug {
+  display: flex;
+  flex-direction: column;
+  min-height: 420px;
+  max-height: calc(100vh - 180px);
+}
+.dif-debug-body {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dif-msg {
+  max-width: 92%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.dif-msg.is-user {
+  align-self: flex-end;
+  background: var(--el-color-primary);
+  color: #fff;
+  border-bottom-right-radius: 3px;
+}
+.dif-msg.is-ai {
+  align-self: flex-start;
+  background: var(--el-fill-color-light);
+  border-bottom-left-radius: 3px;
+}
+.dif-msg.is-err {
+  align-self: flex-start;
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+}
+.dif-msg-meta {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+.dif-debug-input {
+  margin-top: 10px;
+}
+.dif-debug-tip {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+/* 指标卡 */
+.dif-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.dif-stat {
+  padding: 12px 16px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-bg-color-overlay);
+}
+.dif-stat-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.dif-stat-value {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.dif-stat-ext {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+/* 工具栏 / 分段 */
+.dif-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dif-bar .spacer {
+  flex: 1;
+}
+
+/* 纯 CSS 柱状趋势（无第三方图表依赖） */
+.dif-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 140px;
+  padding: 8px 0;
+}
+.dif-bar-item {
+  flex: 1;
+  min-width: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+  position: relative;
+}
+.dif-bar-fill {
+  background: linear-gradient(180deg, var(--el-color-primary), var(--el-color-primary-light-5));
+  border-radius: 3px 3px 0 0;
+  min-height: 2px;
+  transition: height 0.2s;
+}
+.dif-bar-item:hover .dif-bar-fill {
+  background: var(--el-color-primary-dark-2);
+}
+.dif-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+/* 变量高亮 */
+.dif-var {
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--el-color-warning-light-8);
+  color: var(--el-color-warning-dark-2);
+  border: 1px solid var(--el-color-warning-light-5);
+}
+.dif-code {
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.7;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  max-height: 320px;
+  overflow: auto;
+}
+
+/* 空态 */
+.dif-empty {
+  padding: 32px 0;
+  text-align: center;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}

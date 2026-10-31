@@ -25,6 +25,8 @@ param(
     [switch]$ResetDinD,
     [int]$HealthTimeout = 240
 )
+$d = $PSScriptRoot; while (-not (Test-Path (Join-Path $d 'scripts\magenv.ps1'))) { $d = Split-Path $d -Parent }
+. (Join-Path $d 'scripts\magenv.ps1'); Import-MagEnv
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
@@ -188,8 +190,9 @@ try {
         foreach ($line in (Get-Content $envFilePath | Where-Object { $_ -match '^(\w+)=(.*)$' })) {
             $envVals[$Matches[1]] = $Matches[2].Trim()
         }
-        $dbPass = if ($envVals['MAG_DB_PASSWORD']) { $envVals['MAG_DB_PASSWORD'] } else { 'MagDB@2026' }
-        $pgPass = if ($envVals['MAG_POSTGIS_PASSWORD']) { $envVals['MAG_POSTGIS_PASSWORD'] } else { 'mag123456' }
+        $dbPass = if ($envVals['MAG_DB_PASSWORD']) { $envVals['MAG_DB_PASSWORD'] } else { $env:MAG_DB_PASSWORD }; if (-not $dbPass) { throw 'MAG_DB_PASSWORD is not set (see script/docker/.env)' }
+        $pgPass = if ($envVals['MAG_POSTGIS_PASSWORD']) { $envVals['MAG_POSTGIS_PASSWORD'] } else { $env:MAG_POSTGIS_PASSWORD }
+        if (-not $pgPass) { throw 'MAG_POSTGIS_PASSWORD is not set (see script/docker/.env)' }
         Write-Host '→ 重放数据快照(mysql byte-exact, utf8mb4)…' -ForegroundColor Cyan
         docker cp "$staging\ry-vue.sql" ruoyi-mysql:/tmp/ry-vue.sql
         docker exec ruoyi-mysql sh -c "mysql --default-character-set=utf8mb4 -uroot -p'$dbPass' ry-vue < /tmp/ry-vue.sql"

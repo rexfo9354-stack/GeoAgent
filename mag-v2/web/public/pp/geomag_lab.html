@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GEOMAG LAB · 地磁科学计算与可视化</title>
+<style>
+:root{--bg:#0a0e14;--panel:#111923;--panel2:#151f2c;--line:#263647;--text:#e6edf5;--muted:#91a2b7;--cyan:#55d8e8;--blue:#5a91ff;--orange:#ffb45e;--red:#ff667a;--green:#65e0a3}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.45 Inter,"Segoe UI",Arial,sans-serif}button,input,select{font:inherit}button{cursor:pointer;color:var(--text);background:#1a2938;border:1px solid #30465a;border-radius:6px;padding:7px 10px}button:hover{border-color:var(--cyan);background:#203649}button.primary{background:#0e6171;border-color:#2bb9ce}button.active{border-color:var(--cyan);color:var(--cyan)}input,select{width:100%;background:#0b121a;color:var(--text);border:1px solid #2a3a4b;border-radius:5px;padding:7px;outline:none}input[type=range]{padding:0;accent-color:var(--cyan)}label{color:#b7c5d6;font-size:12px;display:block;margin-bottom:5px}.app{height:100%;display:grid;grid-template-rows:58px 1fr 28px;min-height:650px}.top{display:flex;align-items:center;gap:22px;padding:0 18px;background:#0d131b;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:10px;min-width:250px}.logo{width:32px;height:32px;border:1px solid #2e8c9c;border-radius:9px;display:grid;place-items:center;color:var(--cyan);font-weight:800;font-size:17px;box-shadow:0 0 20px #1a819322}.brand strong{font-size:14px;letter-spacing:1.4px}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:.5px}.topstat{border-left:1px solid #263646;padding-left:18px;min-width:110px}.topstat span{display:block;color:var(--muted);font-size:10px}.topstat b{font-size:13px;font-weight:600}.topright{margin-left:auto;display:flex;align-items:center;gap:9px}.pill{border:1px solid #34505e;border-radius:30px;padding:5px 9px;color:var(--cyan);font-size:11px}.layout{display:grid;grid-template-columns:280px minmax(300px,1fr) 300px;min-height:0}.left,.right{background:var(--panel);overflow:auto;min-height:0}.left{border-right:1px solid var(--line);padding:14px}.right{border-left:1px solid var(--line);padding:14px}.center{min-width:0;display:grid;grid-template-rows:minmax(360px,1fr) 220px;min-height:0;background:#080d13}.viewport{position:relative;overflow:hidden;min-height:360px;background:radial-gradient(ellipse at 48% 42%,#0b1a2c 0%,#050a12 55%,#03060c 100%)}#scene{width:100%;height:100%;display:block;touch-action:none}.overlay{position:absolute;pointer-events:none;inset:12px 13px auto;display:flex;justify-content:space-between;gap:8px}.tag{background:#0c151edc;border:1px solid #263e51;border-radius:5px;padding:6px 9px;color:#b8c9d9;font-size:11px}.overlay .tag b{color:var(--cyan)}.viewbuttons{position:absolute;right:13px;top:54px;display:flex;gap:5px}.viewbuttons button{font-size:11px;padding:5px 8px}.hint{position:absolute;bottom:12px;left:14px;max-width:340px;color:#8fa3b7;background:#0a121bd9;border:1px solid #243547;border-radius:5px;padding:7px 9px;font-size:10px;pointer-events:none}.chartarea{border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;min-height:0}.chartbox{position:relative;min-width:0;padding:10px 13px 8px}.chartbox+ .chartbox{border-left:1px solid var(--line)}.charthead{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:650;margin-bottom:3px}.charthead small{color:var(--muted);font-weight:400}.chart{width:100%;height:174px;display:block}.section{margin-bottom:18px}.sectionhead{display:flex;align-items:center;justify-content:space-between;margin:2px 0 11px;font-size:12px;font-weight:700;letter-spacing:.4px}.sectionhead span{color:var(--muted);font-weight:400;font-size:10px}.field{margin-bottom:11px}.twocol{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rangehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}.rangehead output{font-variant-numeric:tabular-nums;color:var(--cyan);font-size:11px}.radio-row{display:flex;gap:6px}.radio-row button{flex:1;font-size:11px;padding:6px 3px}.divider{height:1px;background:var(--line);margin:14px 0}.checkrow{display:flex;align-items:center;gap:8px;color:#b7c5d6;margin:8px 0;font-size:12px}.checkrow input{width:auto;accent-color:var(--cyan)}.metric{padding:10px;background:#0c141d;border:1px solid #233647;border-radius:7px;margin-bottom:8px}.metric .name{color:var(--muted);font-size:10px}.metric .value{font-size:20px;font-weight:650;letter-spacing:-.4px;margin-top:2px}.metric .unit{font-size:10px;color:#93a9bc;margin-left:4px;font-weight:400}.metric .sub{font-size:10px;color:#8ca2b6;margin-top:2px}.metricgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}.smallbtns{display:flex;gap:6px;flex-wrap:wrap}.smallbtns button{font-size:11px}.note{font-size:10px;color:#8ea1b5;line-height:1.55}.statusline{display:flex;align-items:center;gap:7px;color:#9db0c3;font-size:10px}.dot{width:6px;height:6px;background:var(--green);border-radius:50%;display:inline-block}.warning{border:1px solid #77552c;background:#2a2115;color:#f0c58a;border-radius:6px;padding:9px;font-size:10px;line-height:1.5;margin-top:10px}.footer{display:flex;align-items:center;justify-content:space-between;padding:0 13px;border-top:1px solid var(--line);background:#0b1118;color:#70859b;font-size:10px}.footer strong{color:#a7bdcf;font-weight:500}.legend{display:flex;gap:10px;align-items:center}.swatch{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:#152736;border:1px solid #357084;color:#c6f8ff;border-radius:6px;padding:8px 12px;opacity:0;transition:opacity .2s;pointer-events:none}.toast.show{opacity:1}
+@media(max-width:1120px){.layout{grid-template-columns:250px minmax(300px,1fr)}.right{display:none}.brand{min-width:210px}.topstat:nth-of-type(4){display:none}}
+@media(max-width:760px){.app{height:auto;min-height:100%;grid-template-rows:auto 1fr auto}.top{flex-wrap:wrap;padding:10px;gap:10px}.topstat{display:none}.layout{display:flex;flex-direction:column}.left{order:2;border:0;border-top:1px solid var(--line)}.center{order:1;grid-template-rows:420px 380px}.chartarea{grid-template-columns:1fr;grid-template-rows:190px 190px}.chartbox+.chartbox{border-left:0;border-top:1px solid var(--line)}.viewport{min-height:420px}.footer{padding:8px;gap:8px;flex-wrap:wrap}.left{overflow:visible}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top">
+  <div class="brand"><div class="logo">G</div><div><strong>GEOMAG LAB</strong><small>SCIENTIFIC COMPUTING · WEBGL</small></div></div>
+  <div class="topstat"><span>计算模式</span><b id="modeBadge">偶极子近似</b></div>
+  <div class="topstat"><span>场强总值</span><b id="topField">48,200 nT</b></div>
+  <div class="topstat"><span>渲染状态</span><b><span class="dot"></span> WebGL 视口</b></div>
+  <div class="topright"><span class="pill" id="enginePill">DIPOLE PREVIEW</span><button id="resetBtn">重置实验</button></div>
+</header>
+<div class="layout">
+<aside class="left">
+  <div class="section">
+    <div class="sectionhead">计算模型 <span>MODEL</span></div>
+    <div class="radio-row">
+      <button class="active" data-model="dipole">地球偶极子</button>
+      <button data-model="igrf">IGRF-14</button>
+      <button data-model="anomaly">异常体</button>
+    </div>
+    <div id="modelDescription" class="note" style="margin-top:8px">使用倾斜磁偶极子近似地球主磁场。该模型可执行，但不等价于 IGRF/WMM 标准预测。</div>
+  </div>
+  <div class="divider"></div>
+  <div class="section" id="igrfPanel" style="display:none">
+    <div class="sectionhead">IGRF-14 输入 <span>GEODETIC</span></div>
+    <div class="twocol">
+      <div class="field"><label for="igrfLat">纬度 (°)</label><input id="igrfLat" type="number" min="-90" max="90" step="0.01" value="39.90"></div>
+      <div class="field"><label for="igrfLon">经度 (°)</label><input id="igrfLon" type="number" min="-180" max="180" step="0.01" value="116.40"></div>
+    </div>
+    <div class="twocol">
+      <div class="field"><label for="igrfAlt">高度 (km)</label><input id="igrfAlt" type="number" step="0.1" value="0.05"></div>
+      <div class="field"><label for="igrfDate">日期</label><input id="igrfDate" type="date" value="2025-01-01"></div>
+    </div>
+    <div class="note">高度为 WGS84 椭球高。输出 X/Y/Z 为北/东/下（nT）。三维流线仍为偶极预览。</div>
+  </div>
+  <div class="section" id="dipolePanel">
+    <div class="sectionhead">地球主磁场 <span>BACKGROUND FIELD</span></div>
+    <div class="field">
+      <div class="rangehead"><label for="mainStrength">偶极矩比例</label><output id="mainStrengthOut">1.00×</output></div>
+      <input id="mainStrength" type="range" min="0.4" max="1.6" step="0.05" value="1">
+    </div>
+    <div class="field">
+      <div class="rangehead"><label for="tilt">磁轴倾角</label><output id="tiltOut">11.0°</output></div>
+      <input id="tilt" type="range" min="0" max="30" step="0.5" value="11">
+    </div>
+    <div class="field">
+      <div class="rangehead"><label for="fieldLines">磁力线种子数</label><output id="fieldLinesOut">18</output></div>
+      <input id="fieldLines" type="range" min="6" max="36" step="1" value="18">
+    </div>
+  </div>
+  <div class="divider"></div>
+  <div class="section" id="anomalyPanel">
+    <div class="sectionhead">局部磁异常体 <span>LOCAL ANOMALY</span></div>
+    <label class="checkrow"><input id="anomalyEnabled" type="checkbox" checked>启用局部异常叠加</label>
+    <div class="field">
+      <div class="rangehead"><label for="anomalyMoment">等效磁矩</label><output id="anomalyMomentOut">0.35×</output></div>
+      <input id="anomalyMoment" type="range" min="-1.5" max="1.5" step="0.05" value="0.35">
+    </div>
+    <div class="twocol">
+      <div class="field"><label for="ax">异常体 X (km)</label><input id="ax" type="number" min="-6000" max="6000" value="1800"></div>
+      <div class="field"><label for="ay">异常体 Y (km)</label><input id="ay" type="number" min="-6000" max="6000" value="-700"></div>
+    </div>
+    <div class="twocol">
+      <div class="field"><label for="az">异常体 Z (km)</label><input id="az" type="number" min="-6000" max="6000" value="500"></div>
+      <div class="field"><label for="anomSize">显示尺寸 (km)</label><input id="anomSize" type="number" min="100" max="1800" value="500"></div>
+    </div>
+    <div class="note">异常体以局部理想磁偶极子表示。位置与磁矩是演示参数，不代表真实矿体反演结果。</div>
+  </div>
+  <div class="divider"></div>
+  <div class="section" id="dataPanel">
+    <div class="sectionhead">实测改正 <span>ΔT / CSV</span></div>
+    <div class="field">
+      <label for="csvFile">导入 CSV（需 lat/lon + 磁场）</label>
+      <input id="csvFile" type="file" accept=".csv,text/csv">
+    </div>
+    <div class="field">
+      <label for="frameSelect">分量约定</label>
+      <select id="frameSelect">
+        <option value="total">总场 ΔT = F − F_IGRF</option>
+        <option value="ned">NED 矢量残差 + ΔT</option>
+      </select>
+    </div>
+    <div class="smallbtns">
+      <button id="runAnomalyBtn" class="primary">IGRF 主场改正</button>
+      <button id="loadSampleCsv">加载示例</button>
+      <button id="exportAnomalyCsv">导出 ΔT CSV</button>
+    </div>
+    <div class="metric" style="margin-top:10px">
+      <div class="name">改正统计</div>
+      <div class="sub" id="anomalyStats">尚未导入测点</div>
+    </div>
+    <div class="note">改正后自动：左侧 ΔT 沿程曲线 + 球体 ΔT 着色点云。默认 NED；日变/载体未做。也可由上层页面推送测点。</div>
+  </div>
+  <div class="divider"></div>
+  <div class="section" id="hefeiGridPanel">
+    <div class="sectionhead">合肥主场网格 <span>IAGA</span></div>
+    <div class="smallbtns">
+      <button id="loadHefeiIgrfGrid" class="primary">加载合肥 IGRF-14（1 km）</button>
+    </div>
+    <div class="metric" style="margin-top:10px">
+      <div class="name">网格统计</div>
+      <div class="sub" id="igrfGridStats">尚未加载合肥网格</div>
+    </div>
+    <div class="note">数据来自 IAGA 流水线成品（逐点 DEM 高程 · 历元 2025.0 · data_type=model）。球体按 F 着色；非地壳异常。</div>
+  </div>
+  <div class="divider"></div>
+  <div class="section">
+    <div class="sectionhead">视图图层 <span>LAYERS</span></div>
+    <label class="checkrow"><input id="showEarth" type="checkbox" checked>地球表面</label>
+    <label class="checkrow"><input id="showLines" type="checkbox" checked>磁力线流线（偶极预览）</label>
+    <label class="checkrow"><input id="showVectors" type="checkbox">表面矢量（IGRF 模式=真实 NED）</label>
+    <label class="checkrow"><input id="showDtCloud" type="checkbox" checked>ΔT 测点上球</label>
+    <label class="checkrow"><input id="showIgrfGrid" type="checkbox" checked>合肥 IGRF 网格上球</label>
+    <label class="checkrow"><input id="showGrid" type="checkbox">参考网格（经纬线）</label>
+    <label class="checkrow"><input id="showAnom" type="checkbox" checked>异常体标记</label>
+    <div class="smallbtns"><button id="cameraReset">重置视角</button><button id="exportCsv">导出剖面 CSV</button></div>
+  </div>
+</aside>
+<main class="center">
+  <section class="viewport" id="viewport">
+    <canvas id="scene" aria-label="三维地磁场 WebGL 视口"></canvas>
+    <div class="overlay">
+      <div class="tag">3D FIELD VIEW / <b id="sceneMode">DIPOLE + ANOMALY</b></div>
+      <div class="tag">坐标系：地心笛卡尔 · km</div>
+    </div>
+    <div class="viewbuttons"><button id="viewXY">XY 俯视</button><button id="viewXZ">XZ 侧视</button><button id="view3D" class="active">3D 视角</button></div>
+    <div class="hint">拖动旋转 · 滚轮缩放 · Shift 平移。球体为程序化地表 + 日照/大气；磁力线仍为偶极预览。IGRF 表面矢量与 ΔT 点云可在左侧图层开关。</div>
+    <div class="toast" id="toast"></div>
+  </section>
+  <section class="chartarea">
+    <div class="chartbox"><div class="charthead"><span id="profileChartHead">沿 X 轴磁场剖面</span> <small id="profileInfo">Z = 0 km · 81 个采样点</small></div><canvas class="chart" id="profileChart"></canvas></div>
+    <div class="chartbox"><div class="charthead"><span id="componentChartHead">磁场分量</span> <small>采样点 / nT</small></div><canvas class="chart" id="componentChart"></canvas></div>
+  </section>
+</main>
+<aside class="right">
+  <div class="sectionhead">计算结果 <span>OUTPUT</span></div>
+  <div class="metric"><div class="name">总磁场强度 |B|</div><div class="value" id="bTotal">48,200<span class="unit">nT</span></div><div class="sub">当前采样点 · 模型计算值</div></div>
+  <div class="metricgrid">
+    <div class="metric"><div class="name">北向分量 X</div><div class="value" id="bX">22,100<span class="unit">nT</span></div></div>
+    <div class="metric"><div class="name">东向分量 Y</div><div class="value" id="bY">1,200<span class="unit">nT</span></div></div>
+    <div class="metric"><div class="name">垂直分量 Z↓</div><div class="value" id="bZ">42,800<span class="unit">nT</span></div></div>
+    <div class="metric"><div class="name">水平强度 H</div><div class="value" id="bH">—<span class="unit">nT</span></div></div>
+    <div class="metric"><div class="name">磁偏角 D</div><div class="value" id="declination">3.1<span class="unit">°</span></div></div>
+    <div class="metric"><div class="name">磁倾角 I</div><div class="value" id="inclination">—<span class="unit">°</span></div></div>
+  </div>
+  <div class="metric"><div class="name">模型元数据</div><div class="sub" id="modelMeta">—</div></div>
+  <div class="divider"></div>
+  <div class="sectionhead" id="sampleHead">采样点设置 <span>SAMPLING</span></div>
+  <div id="dipoleSample">
+  <div class="twocol">
+    <div class="field"><label for="sx">X (km)</label><input id="sx" type="number" value="6371" step="100"></div>
+    <div class="field"><label for="sy">Y (km)</label><input id="sy" type="number" value="0" step="100"></div>
+  </div>
+  <div class="twocol">
+    <div class="field"><label for="sz">Z (km)</label><input id="sz" type="number" value="0" step="100"></div>
+    <div class="field"><label for="profileSpan">剖面半宽 (km)</label><input id="profileSpan" type="number" value="2500" min="100" max="8000" step="100"></div>
+  </div>
+  </div>
+  <div id="igrfSampleNote" class="note" style="display:none;margin-bottom:10px">IGRF 采样点使用左侧大地坐标；剖面为固定纬度下经度扫描。</div>
+  <button class="primary" id="calculateBtn" style="width:100%">重新计算并刷新视图</button>
+  <div class="divider"></div>
+  <div class="sectionhead">模型状态 <span>VALIDATION</span></div>
+  <div class="metric"><div class="statusline"><span class="dot"></span><b id="modelStatus">偶极子近似已计算</b></div><div class="sub" id="calculationTime">等待计算…</div></div>
+  <div class="note" id="validationNote">当前结果由本地数学模型生成。</div>
+  <div class="warning" id="scienceWarning"><b>科学性提示</b><br>偶极/异常模式为理想化演示。切换 IGRF-14 后数值面板使用官方系数球谐计算；地壳磁性与人工干扰不在主场模型内，不能替代正式地磁产品。</div>
+  <div class="divider"></div>
+  <div class="sectionhead">实验操作 <span>WORKSPACE</span></div>
+  <div class="smallbtns"><button id="saveConfig">下载实验配置 JSON</button><button id="randomAnomaly">随机异常体</button></div>
+</aside>
+</div>
+<footer class="footer"><span><strong>GEOMAG LAB</strong> · IGRF-14 + 合肥网格 + ΔT</span><span class="legend"><span><i class="swatch" style="background:#56dbe8"></i>IGRF/矢量</span><span><i class="swatch" style="background:#3a7cff"></i>ΔT− / F低</span><span><i class="swatch" style="background:#ffb45e"></i>ΔT+ / F高</span><span><i class="swatch" style="background:#a28bff"></i>偶极流线</span></span><span id="footerStatus">Ready · 本地计算</span></footer>
+</div>
+<script type="module" src="./geomag/lab-app.js"></script>
+</body>
+</html>

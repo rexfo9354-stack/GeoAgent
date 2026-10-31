@@ -2,21 +2,20 @@
 'use strict';
 
 const cesiumRegistry = {};
-const CESIUM_LOCAL = './node_modules/cesium/Build/Cesium/';
+const CESIUM_LOCAL = '/cesium/';
 const CESIUM_CANDIDATE_BASES = [
-  '/pp/node_modules/cesium/Build/Cesium/',
   '/cesium/',
+  '/pp/node_modules/cesium/Build/Cesium/',
   './node_modules/cesium/Build/Cesium/',
 ];
 const CESIUM_PROBE_ASSETS = ['Cesium.js', 'Workers/createGeometry.js'];
 
 function getCesiumBaseUrl() {
   const configured = window.CESIUM_BASE_URL;
-  if (configured) return configured.endsWith('/') ? configured : configured + '/';
-  if (typeof location !== 'undefined' && String(location.pathname || '').indexOf('/pp') >= 0) {
-    return '/pp/node_modules/cesium/Build/Cesium/';
+  if (configured && configured.indexOf('node_modules') < 0) {
+    return configured.endsWith('/') ? configured : configured + '/';
   }
-  return CESIUM_LOCAL.endsWith('/') ? CESIUM_LOCAL : CESIUM_LOCAL + '/';
+  return '/cesium/';
 }
 
 function configureCesium() {
@@ -94,7 +93,29 @@ function probeCesiumBaseUrl(done) {
   tryNext();
 }
 
+function loadCesiumGlobal() {
+  if (typeof Cesium !== 'undefined') return Promise.resolve(true);
+  if (window.__CESIUM_SCRIPT_P__) return window.__CESIUM_SCRIPT_P__;
+  window.CESIUM_BASE_URL = '/cesium/';
+  window.__CESIUM_SCRIPT_P__ = new Promise(function (resolve) {
+    const s = document.createElement('script');
+    s.src = '/cesium/Cesium.js';
+    s.async = false;
+    s.onload = function () { resolve(typeof Cesium !== 'undefined'); };
+    s.onerror = function () { resolve(false); };
+    document.head.appendChild(s);
+  });
+  return window.__CESIUM_SCRIPT_P__;
+}
+
 function ensureCesiumReady() {
+  return loadCesiumGlobal().then(function (ok) {
+    if (!ok) return Promise.reject(new Error('Cesium 未加载'));
+    return ensureCesiumReadyAfterLoad();
+  });
+}
+
+function ensureCesiumReadyAfterLoad() {
   if (typeof Cesium === 'undefined') {
     return Promise.reject(new Error('Cesium 未加载'));
   }
@@ -1059,7 +1080,10 @@ function initCesiumMap(containerId) {
     return null;
   }
   if (typeof Cesium === 'undefined') {
-    if (typeof toast === 'function') toast('Cesium 未加载，请在 public/pp 目录执行 npm install', 'warn');
+    loadCesiumGlobal().then(function (ok) {
+      if (ok) initCesiumMap(containerId);
+      else if (typeof toast === 'function') toast('Cesium 资源未就绪（/cesium/）', 'warn');
+    });
     return null;
   }
   if (!configureCesium()) return null;
@@ -1432,8 +1456,13 @@ function showCesiumMap(containerId, show) {
 
   if (show) {
     if (typeof Cesium === 'undefined') {
-      if (typeof toast === 'function') toast('Cesium 未加载，请在 public/pp 目录执行 npm install 后刷新', 'warn');
-      if (typeof resetMapViewModeOnFail === 'function') resetMapViewModeOnFail(containerId);
+      loadCesiumGlobal().then(function (ok) {
+        if (ok) showCesiumMap(containerId, true);
+        else {
+          if (typeof toast === 'function') toast('Cesium 资源未就绪（/cesium/）', 'warn');
+          if (typeof resetMapViewModeOnFail === 'function') resetMapViewModeOnFail(containerId);
+        }
+      });
       return false;
     }
 

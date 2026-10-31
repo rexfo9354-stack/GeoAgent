@@ -19,7 +19,7 @@ Write-Output ""
 Write-Output "=== 4) probe REST status codes ==="
 foreach ($u in 'http://127.0.0.1:8081/geoserver/rest/about/version.xml','http://127.0.0.1:8081/geoserver/rest/workspaces.xml') {
     try {
-        $r = Invoke-WebRequest $u -Headers @{Authorization='Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('admin:MagGeos@2026'))} -UseBasicParsing -TimeoutSec 6 -ErrorAction Stop
+        $r = Invoke-WebRequest $u -Headers @{Authorization='Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("admin:$env:MAG_GEOSERVER_PASSWORD"))} -UseBasicParsing -TimeoutSec 6 -ErrorAction Stop
         "  $u => HTTP " + [int]$r.StatusCode + " type=" + $r.Headers['Content-Type']
     } catch {
         $resp = $_.Exception.Response

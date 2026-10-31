@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.mag</groupId>
+        <artifactId>mag-v2</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>mag-module-device</artifactId>
+    <name>mag-module-device</name>
+    <description>设备域：device / device_cert / device_group / gw_connection 实体与 CRUD + MagDeviceQueryService 对外查询门面（阶段0自 mag-module-biz 划出）</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.mag</groupId>
+            <artifactId>mag-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.mag</groupId>
+            <artifactId>mag-module-domain-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.mag</groupId>
+            <artifactId>mag-infra</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.mag</groupId>
+            <artifactId>mag-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+</project>

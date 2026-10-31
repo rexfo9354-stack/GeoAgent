@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 
 Write-Output "=== 1) WSL vhdx locations + size (docker data disk) ==="
 $dirs = @(

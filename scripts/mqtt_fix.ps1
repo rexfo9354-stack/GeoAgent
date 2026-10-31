@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 $ROOT = (Get-Location).Path
 $log = Join-Path $ROOT 'logs'
 

@@ -1,6 +1,8 @@
 package org.mag.stream.service;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
@@ -19,12 +21,14 @@ import java.util.Map;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
+@ConditionalOnProperty(prefix = "mag.stream", name = "api-enabled", havingValue = "true", matchIfMissing = true)
 public class MagGatewayMetricsProxyService {
 
     /** 旧栈 MagStreamProperties.gatewayBaseUrl 默认值（quirk 对齐）。 */
     private static final String GATEWAY_BASE_URL = "http://127.0.0.1:8000";
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
 
     @SuppressWarnings("unchecked")
     public Map<String, Object> fetchGatewayMetrics() {

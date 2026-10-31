@@ -1,13 +1,8 @@
 {
  "http_status": 200,
  "body": {
-  "code": 200,
-  "msg": "操作成功",
-  "data": {
-   "spatial": 15,
-   "coverage": 96,
-   "track": 600,
-   "geoserverReload": true
-  }
+  "code": 500,
+  "msg": "PostGIS 未启用，请设置 mag.stream.postgis-enabled=true",
+  "data": null
  }
 }

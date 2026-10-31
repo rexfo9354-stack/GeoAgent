@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "title": "MAG Agent 工具市场",
+  "description": "本地目录 catalog。可调用：ppigrf-reference、noaa-ngdc、noaa-swpc；MCP：almanac-wmm（HTTP 端点另填）、mag-mcp-server（内置不安装）。库与网格产品只登记，不挂 @Tool。"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "deepseek",
+  "name": "深度求索",
+  "vendor": "DeepSeek",
+  "type": "openai",
+  "baseUrl": "https://api.deepseek.com/v1",
+  "defaultModel": "deepseek-chat",
+  "models": ["deepseek-chat", "deepseek-reasoner"],
+  "timeoutSeconds": 120,
+  "capabilities": ["chat", "reasoning", "tools"],
+  "description": "DeepSeek 官方模型，支持推理、工具调用；OpenAI 兼容接口。",
+  "docsUrl": "https://api-docs.deepseek.com",
+  "icon": "🐋",
+  "sort": 10
+}

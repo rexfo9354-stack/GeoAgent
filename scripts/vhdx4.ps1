@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 Write-Output "=== 1) E:\DockerData tree ==="
 Get-ChildItem "E:\DockerData" -Recurse -Depth 4 | ForEach-Object {
     if ($_.PSIsContainer) {

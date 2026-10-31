@@ -27,4 +27,4 @@ python (Join-Path $ROOT 'scripts\gs_publish_spatial_shp.py')
 
 Write-Output ""
 Write-Output "=== reload GeoServer ==="
-python -c "import base64,urllib.request; h={'Authorization':'Basic '+base64.b64encode(b'admin:MagGeos@2026').decode()}; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8081/geoserver/rest/reload',data=b'',method='POST',headers=h))"
+python -c "import base64,os,urllib.request; p=os.environ['MAG_GEOSERVER_PASSWORD']; h={'Authorization':'Basic '+base64.b64encode(('admin:'+p).encode()).decode()}; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8081/geoserver/rest/reload',data=b'',method='POST',headers=h))"

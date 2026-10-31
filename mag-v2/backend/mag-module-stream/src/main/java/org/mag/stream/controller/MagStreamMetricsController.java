@@ -3,6 +3,7 @@ package org.mag.stream.controller;
 import lombok.RequiredArgsConstructor;
 import org.mag.common.core.R;
 import org.mag.stream.service.MagStreamIngestService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,6 +19,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/mag/monitor")
+@ConditionalOnProperty(prefix = "mag.stream", name = "api-enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class MagStreamMetricsController {
 

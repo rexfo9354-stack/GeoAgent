@@ -1,4 +1,4 @@
-# 一键注册 mag 数据备份定时任务（需以管理员运行一次）。
+﻿# 一键注册 mag 数据备份定时任务（需以管理员运行一次）。
 # 用法：右键 PowerShell "以管理员身份运行" 后执行
 #   powershell -ExecutionPolicy Bypass -File scripts\install_backup_task.ps1
 # 任务：每日 03:00 调 scripts/backup_data.ps1（MySQL + PostGIS 备份 + 旋转）。

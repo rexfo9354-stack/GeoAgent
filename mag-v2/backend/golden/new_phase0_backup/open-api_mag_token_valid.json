@@ -1,0 +1,20 @@
+{
+ "http_status": 200,
+ "body": {
+  "code": 200,
+  "msg": "操作成功",
+  "data": {
+   "clientId": "mag-demo-client",
+   "tenantId": 1,
+   "scopes": "mag:read,mag:write",
+   "rateLimitRpm": 600,
+   "signAlgo": "SHA256",
+   "signPayload": "clientId\\ntimestamp\\nMETHOD\\npath\\nclientSecret",
+   "headers": {
+    "X-Mag-Client-Id": "客户端 ID",
+    "X-Mag-Signature": "SHA256 签名",
+    "X-Mag-Timestamp": "毫秒时间戳"
+   }
+  }
+ }
+}

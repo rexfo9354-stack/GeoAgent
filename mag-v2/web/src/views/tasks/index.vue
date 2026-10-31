@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHead from '@/components/PageHead.vue';
 import { usePagedList } from '@/composables/usePagedList';
@@ -18,7 +18,11 @@ import {
   cancelMission
 } from '@/api/mag/mission';
 import type { MagMission } from '@/api/mag/types';
-import { MISSION_STATUS, MISSION_TYPE, PRIORITY, dictOf, textOf } from '@/config/biz-dict';
+import { MISSION_STATUS, MISSION_TYPE, MISSION_TYPE_CREATABLE, PRIORITY, dictOf, textOf } from '@/config/biz-dict';
+import TaskGisScene, { type GisSceneItem } from './TaskGisScene.vue';
+import { useVehicleLineage } from '@/composables/useVehicleLineage';
+
+const vehicleLineage = useVehicleLineage();
 
 const { loading, rows, total, query, load, search, reset } = usePagedList<MagMission>(listMissions, {
   name: undefined,
@@ -30,6 +34,47 @@ const { loading, rows, total, query, load, search, reset } = usePagedList<MagMis
 });
 
 const selected = ref<MagMission[]>([]);
+const activeId = ref<number | null>(null);
+
+function missionHasRoute(row: MagMission) {
+  if (!row.route) return false;
+  try {
+    const parsed = JSON.parse(row.route) as { type?: string; coordinates?: unknown[]; geometry?: { type?: string } };
+    const type = parsed.type || parsed.geometry?.type;
+    const coords = parsed.type === 'LineString' ? parsed.coordinates : undefined;
+    return type === 'LineString' && Array.isArray(coords) && coords.length >= 2;
+  } catch {
+    return false;
+  }
+}
+
+watch(rows, (list) => {
+  if (activeId.value != null && list.some((row) => row.id === activeId.value)) return;
+  const hit = list.find(missionHasRoute) ?? list[0];
+  activeId.value = hit?.id ?? null;
+});
+
+function pickMission(row: MagMission) {
+  activeId.value = row.id;
+}
+
+const sceneItems = computed<GisSceneItem[]>(() =>
+  rows.value.map((row) => ({
+    id: row.id,
+    title: row.name || '未命名任务',
+    code: row.code || '—',
+    status: row.status,
+    statusLabel: dictOf(MISSION_STATUS, row.status).label,
+    statusTag: dictOf(MISSION_STATUS, row.status).tag,
+    typeLabel: textOf(MISSION_TYPE, row.missionType),
+    heightLayer: row.heightLayer,
+    route: row.route,
+    meta: `进度 ${row.progress ?? 0}%`,
+    missionId: row.id
+  }))
+);
+
+const activeMission = computed(() => rows.value.find((row) => row.id === activeId.value) ?? null);
 
 const stats = computed(() => {
   let exec = 0;
@@ -71,10 +116,17 @@ const formVisible = ref(false);
 const formMode = ref<'add' | 'edit'>('add');
 const formRef = ref();
 const saving = ref(false);
+const PROJECTS = [
+  { id: 1, name: '华东试验场' },
+  { id: 2, name: '西北管廊区' },
+  { id: 3, name: '演示项目' }
+];
+
 const form = reactive<Partial<MagMission>>({
   name: '',
   code: '',
   missionType: 'mapping',
+  projectId: 1,
   priority: 'normal',
   heightLayer: '100m',
   status: 'DRAFT'
@@ -82,8 +134,15 @@ const form = reactive<Partial<MagMission>>({
 
 const rules = {
   name: [{ required: true, message: '请输入任务名称', trigger: 'blur' }],
-  missionType: [{ required: true, message: '请选择任务类型', trigger: 'change' }]
+  missionType: [{ required: true, message: '请选择任务类型', trigger: 'change' }],
+  projectId: [{ required: true, message: '请选择所属项目', trigger: 'change' }]
 };
+
+function genMissionCode(missionType?: string) {
+  const prefix = missionType === 'calibration' ? 'CAL' : missionType === 'recheck' ? 'CHK' : missionType === 'gnss_denied_nav' ? 'GNSS' : 'MAP';
+  const n = Math.floor(1000 + Math.random() * 9000);
+  return `${prefix}-${new Date().getFullYear()}-${n}`;
+}
 
 function openAdd() {
   formMode.value = 'add';
@@ -92,6 +151,7 @@ function openAdd() {
     name: '',
     code: '',
     missionType: 'mapping',
+    projectId: 1,
     priority: 'normal',
     heightLayer: '100m',
     status: 'DRAFT'
@@ -105,6 +165,7 @@ function openEdit(row: MagMission) {
     name: row.name,
     code: row.code,
     missionType: row.missionType,
+    projectId: row.projectId ?? 1,
     priority: row.priority,
     heightLayer: row.heightLayer,
     status: row.status
@@ -118,7 +179,11 @@ async function submitForm() {
   saving.value = true;
   try {
     if (formMode.value === 'add') {
-      await addMission({ ...form });
+      await addMission({
+        ...form,
+        projectId: form.projectId ?? 1,
+        code: form.code?.trim() || genMissionCode(form.missionType)
+      });
       ElMessage.success('任务已创建');
     } else {
       await updateMission({ ...form });
@@ -277,6 +342,7 @@ onMounted(load);
   <div class="admin-page">
     <PageHead :stats="stats">
       <template #actions>
+        <el-button @click="vehicleLineage.toLedger()">载具专题</el-button>
         <el-button v-if="selected.length" type="danger" plain @click="removeBatch">
           批量删除（{{ selected.length }}）
         </el-button>
@@ -309,15 +375,25 @@ onMounted(load);
       </el-form>
     </el-card>
 
-    <el-card shadow="never">
+    <div class="task-split">
+    <el-card shadow="never" class="task-list">
       <template #header>
         <div class="admin-card-head">
           <span>任务清单</span>
-          <span class="summary">共 <b>{{ total }}</b> 项</span>
+          <span class="summary">共 <b>{{ total }}</b> 项 · 点一行，场景定位航线</span>
         </div>
       </template>
 
-      <el-table v-loading="loading" :data="rows" stripe @selection-change="(v: MagMission[]) => (selected = v)">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        stripe
+        row-key="id"
+        highlight-current-row
+        :current-row-key="activeId ?? undefined"
+        @selection-change="(v: MagMission[]) => (selected = v)"
+        @row-click="pickMission"
+      >
         <el-table-column type="selection" width="44" />
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column label="任务名称 / 编码" min-width="220">
@@ -395,6 +471,20 @@ onMounted(load);
         />
       </div>
     </el-card>
+    <TaskGisScene
+      class="task-scene"
+      :items="sceneItems"
+      :selected-id="activeId"
+      title="任务场景"
+      empty-text="点左侧任务，或点地图上的航线，二维和三维会一起飞到该任务。"
+      @select="activeId = $event"
+    >
+      <template #actions>
+        <el-button size="small" :disabled="!activeMission" @click="activeMission && openDetail(activeMission)">详情</el-button>
+        <el-button size="small" :disabled="!activeMission" @click="activeMission && openValidate(activeMission)">校验航线</el-button>
+      </template>
+    </TaskGisScene>
+    </div>
 
     <!-- 详情抽屉 -->
     <el-drawer v-model="drawer" title="任务详情" size="480px">
@@ -452,9 +542,14 @@ onMounted(load);
         <el-form-item label="任务编码">
           <el-input v-model="form.code" placeholder="留空则自动生成" />
         </el-form-item>
+        <el-form-item label="所属项目" prop="projectId">
+          <el-select v-model="form.projectId" style="width: 100%">
+            <el-option v-for="p in PROJECTS" :key="p.id" :label="p.name" :value="p.id" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="任务类型" prop="missionType">
           <el-select v-model="form.missionType" style="width: 100%">
-            <el-option v-for="(v, k) in MISSION_TYPE" :key="k" :label="v" :value="k" />
+            <el-option v-for="k in MISSION_TYPE_CREATABLE" :key="k" :label="MISSION_TYPE[k]" :value="k" />
           </el-select>
         </el-form-item>
         <el-form-item label="优先级">
@@ -531,6 +626,32 @@ onMounted(load);
 </template>
 
 <style scoped>
+.task-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(420px, 0.9fr);
+  gap: 8px;
+  min-height: calc(100vh - 250px);
+  align-items: stretch;
+}
+.task-list {
+  min-width: 0;
+  min-height: 0;
+}
+.task-list :deep(.el-card__body) {
+  min-height: 0;
+}
+.task-scene {
+  height: calc(100vh - 250px);
+  min-height: 640px;
+}
+@media (max-width: 1200px) {
+  .task-split {
+    grid-template-columns: 1fr;
+  }
+  .task-scene {
+    min-height: 720px;
+  }
+}
 .cell-main {
   font-weight: 500;
   color: var(--hud-text);

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 Write-Output "=== 1) wsl distros ==="
 wsl.exe -l -v 2>&1 | Out-String | ForEach-Object { $_ -replace "`0", "" }
 

@@ -4,16 +4,19 @@
 mqttTypes:
   magnetic:
     points:
+      - { code: mission-id, name: mission, jsonPath: missionId, unit: "" }
       - { code: mag-bx, name: 磁场Bx, jsonPath: bx, unit: nT, upperLimit: 80000, lowerLimit: -80000 }
       - { code: mag-by, name: 磁场By, jsonPath: by, unit: nT, upperLimit: 80000, lowerLimit: -80000 }
       - { code: mag-bz, name: 磁场Bz, jsonPath: bz, unit: nT, upperLimit: 80000, lowerLimit: -80000 }
       - { code: mag-|b|, name: 总磁场, jsonPath: magnitude, unit: nT, upperLimit: 100000 }
   gnss:
     points:
+      - { code: mission-id, name: mission, jsonPath: missionId, unit: "" }
       - { code: gnss-lat, name: 纬度, jsonPath: lat, unit: deg }
       - { code: gnss-lon, name: 经度, jsonPath: lon, unit: deg }
       - { code: gnss-alt, name: 高度, jsonPath: alt, unit: m }
       - { code: gnss-hdg, name: 航向, jsonPath: hdg, unit: deg }
+      - { code: gnss-fix, name: fix, jsonPath: fix, unit: "" }
   telemetry:
     points:
       - { code: battery, name: 电量, jsonPath: battery, unit: "%", lowerLimit: 15 }

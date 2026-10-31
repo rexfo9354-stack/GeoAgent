@@ -1,15 +1,10 @@
 package org.mag.biz.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
+import org.mag.biz.support.Jsons;
 import org.mag.common.core.StringUtils;
-import org.mag.domain.entity.MagDevice;
-import org.mag.domain.entity.MagMission;
-import org.mag.domain.entity.MagNavResult;
-import org.mag.domain.mapper.MagDeviceMapper;
-import org.mag.domain.mapper.MagMissionMapper;
-import org.mag.domain.mapper.MagNavResultMapper;
-import org.mag.domain.mapper.MagPageMapper;
+import org.mag.remote.DomainReadClient;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -19,18 +14,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 时序曲线 / 回放（移植旧栈 MagController 的 telemetry/series、replay/meta、replay/nav 语义）。
+ * 时序曲线 / 回放。
  *
- * @author mag-v2
+ * <p>任务、设备和航迹向领域进程查询。曲线和回放事件向遥测进程查询。</p>
  */
 @Service
 @RequiredArgsConstructor
 public class MagSeriesService {
 
-    private final MagPageMapper pageMapper;
-    private final MagMissionMapper missionMapper;
-    private final MagDeviceMapper deviceMapper;
-    private final MagNavResultMapper navResultMapper;
+    private final DomainReadClient reads;
 
     public Map<String, Object> curveSeries(Long missionId, Long taskId, String missionCode, Long deviceId,
                                            String deviceSn, String type, LocalDateTime from, LocalDateTime to, int downsample) {
@@ -42,53 +34,52 @@ public class MagSeriesService {
         vo.put("taskId", mid);
         vo.put("deviceId", did);
         String seriesType = StringUtils.isBlank(type) ? "all" : type;
+        Map<String, Object> seriesArgs = Jsons.args(
+            "missionId", mid, "deviceId", did,
+            "from", from == null ? null : from.toString(),
+            "to", to == null ? null : to.toString(),
+            "limit", fetchLimit);
         if ("all".equals(seriesType) || "mag".equals(seriesType)) {
-            List<Map<String, Object>> magRows = downsampleRows(pageMapper.selectMagSeries(mid, did, from, to, fetchLimit), downsample);
+            List<Map<String, Object>> magRows = downsampleRows(rows(reads.list("stream", "listMagSeries", seriesArgs)), downsample);
             vo.put("mag", magRows);
             Map<String, Object> telemetry = buildTelemetrySeries(magRows, "mag");
             vo.put("timestamps", telemetry.get("timestamps"));
             vo.put("series", telemetry.get("series"));
         }
         if ("all".equals(seriesType) || "imu".equals(seriesType)) {
-            vo.put("imu", downsampleRows(pageMapper.selectImuSeries(mid, did, from, to, fetchLimit), downsample));
+            vo.put("imu", downsampleRows(rows(reads.list("stream", "listImuSeries", seriesArgs)), downsample));
         }
         if ("all".equals(seriesType) || "gnss".equals(seriesType)) {
-            vo.put("gnss", downsampleRows(pageMapper.selectGnssSeries(mid, did, from, to, fetchLimit), downsample));
+            vo.put("gnss", downsampleRows(rows(reads.list("stream", "listGnssSeries", seriesArgs)), downsample));
         }
         return vo;
     }
 
     public Map<String, Object> replayMeta(Long missionId, String missionCode) {
         Long mid = resolveMissionId(missionId, missionCode);
-        MagMission mission = missionMapper.selectScopedById(mid);
+        JsonNode mission = reads.one("mission", "findScopedById", Jsons.args("id", mid));
         Map<String, Object> vo = new LinkedHashMap<>();
         vo.put("missionId", mid);
-        if (mission != null) {
-            vo.put("missionCode", mission.getCode());
-            vo.put("missionName", mission.getName());
-            vo.put("status", mission.getStatus());
+        if (mission != null && mission.isObject()) {
+            vo.put("missionCode", Jsons.text(mission, "code"));
+            vo.put("missionName", Jsons.text(mission, "name"));
+            vo.put("status", Jsons.text(mission, "status"));
         }
-        vo.put("events", pageMapper.selectReplayEventsByMission(mid));
-        Long navCount = navResultMapper.selectCount(new LambdaQueryWrapper<MagNavResult>().eq(MagNavResult::getTaskId, mid));
-        vo.put("navPointCount", navCount);
+        vo.put("events", rows(reads.list("stream", "listReplayEventsByMission", Jsons.args("missionId", mid))));
+        vo.put("navPointCount", reads.longValue("spatial", "countNavByTaskId", Jsons.args("taskId", mid)));
         return vo;
     }
 
     public Map<String, Object> replayNav(Long missionId, String missionCode,
                                          LocalDateTime from, LocalDateTime to, int limit) {
         Long mid = resolveMissionId(missionId, missionCode);
-        LambdaQueryWrapper<MagNavResult> qw = new LambdaQueryWrapper<MagNavResult>()
-            .eq(MagNavResult::getTaskId, mid).orderByAsc(MagNavResult::getTs);
-        if (from != null) {
-            qw.ge(MagNavResult::getTs, from);
-        }
-        if (to != null) {
-            qw.le(MagNavResult::getTs, to);
-        }
-        qw.last("LIMIT " + Math.min(Math.max(limit, 1), 2000));
         Map<String, Object> vo = new LinkedHashMap<>();
         vo.put("missionId", mid);
-        vo.put("navResults", navResultMapper.selectList(qw));
+        vo.put("navResults", reads.list("spatial", "listNavByTask", Jsons.args(
+            "taskId", mid,
+            "from", from == null ? null : from.toString(),
+            "to", to == null ? null : to.toString(),
+            "limit", Math.min(Math.max(limit, 1), 2000))));
         return vo;
     }
 
@@ -96,34 +87,41 @@ public class MagSeriesService {
         if (missionId != null) {
             return missionId;
         }
-        if (StringUtils.isNotBlank(missionCode)) {
-            MagMission exact = missionMapper.selectScopedOne(new LambdaQueryWrapper<MagMission>()
-                .eq(MagMission::getCode, missionCode).last("LIMIT 1"));
-            if (exact != null) {
-                return exact.getId();
-            }
-            MagMission fuzzy = missionMapper.selectScopedOne(new LambdaQueryWrapper<MagMission>()
-                .like(MagMission::getCode, missionCode.replace("MAP-", "MAP-2026-"))
-                .last("LIMIT 1"));
-            if (fuzzy != null) {
-                return fuzzy.getId();
-            }
+        JsonNode mission = reads.one("mission", "resolveScopedByCode", Jsons.args("missionCode", missionCode));
+        Long id = Jsons.lng(mission, "id");
+        return id == null ? 1002L : id;
+    }
+
+    private static List<Map<String, Object>> rows(List<JsonNode> nodes) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (nodes == null) {
+            return out;
         }
-        return 1002L;
+        for (JsonNode node : nodes) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            node.fields().forEachRemaining(entry -> {
+                JsonNode value = entry.getValue();
+                if (value == null || value.isNull()) {
+                    row.put(entry.getKey(), null);
+                } else if (value.isNumber()) {
+                    row.put(entry.getKey(), value.numberValue());
+                } else if (value.isBoolean()) {
+                    row.put(entry.getKey(), value.booleanValue());
+                } else {
+                    row.put(entry.getKey(), value.asText());
+                }
+            });
+            out.add(row);
+        }
+        return out;
     }
 
     private Long resolveDeviceId(Long deviceId, String deviceSn) {
         if (deviceId != null) {
             return deviceId;
         }
-        if (StringUtils.isNotBlank(deviceSn)) {
-            MagDevice dev = deviceMapper.selectScopedOne(new LambdaQueryWrapper<MagDevice>()
-                .eq(MagDevice::getSn, deviceSn).last("LIMIT 1"));
-            if (dev != null) {
-                return dev.getId();
-            }
-        }
-        return null;
+        JsonNode device = reads.one("device", "findScopedBySn", Jsons.args("sn", deviceSn));
+        return Jsons.lng(device, "id");
     }
 
     private List<Map<String, Object>> downsampleRows(List<Map<String, Object>> rows, int maxPoints) {

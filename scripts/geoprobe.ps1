@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 $root = (Get-Location).Path
 # check /geoserver on 8080 (RuoYi)
 try {

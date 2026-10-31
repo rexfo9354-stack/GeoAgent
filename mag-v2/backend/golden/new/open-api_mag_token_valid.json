@@ -11,9 +11,9 @@
    "signAlgo": "SHA256",
    "signPayload": "clientId\\ntimestamp\\nMETHOD\\npath\\nclientSecret",
    "headers": {
-    "X-Mag-Timestamp": "毫秒时间戳",
+    "X-Mag-Signature": "SHA256 签名",
     "X-Mag-Client-Id": "客户端 ID",
-    "X-Mag-Signature": "SHA256 签名"
+    "X-Mag-Timestamp": "毫秒时间戳"
    }
   }
  }

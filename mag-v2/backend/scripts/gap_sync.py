@@ -12,6 +12,9 @@
 import subprocess
 import sys
 from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
 sys.stdout.reconfigure(encoding="utf-8")
 HERE = Path(__file__).resolve().parents[2]     # mag-v2
@@ -27,7 +30,7 @@ USE `ry-vue`;
 
 
 def fetch_rows():
-    cmd = ["docker", "exec", "ruoyi-mysql", "mysql", "-uroot", "-pMagDB@2026",
+    cmd = ["docker", "exec", "ruoyi-mysql", "mysql", "-uroot", "-p" + require("MAG_DB_PASSWORD"),
            "-D", "ry-vue", "-N", "-B", "--raw", "-e",
            "SELECT id,module,name,priority,demo_view,fn_name,status,sort_no "
            "FROM gap_checklist ORDER BY sort_no, id"]

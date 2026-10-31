@@ -23,13 +23,17 @@ import json
 import subprocess
 import sys
 import time
+from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
-from golden_diff import OLD, NEW, http, login_old, login_new
+from golden_diff import DEVICE, SPATIAL, OLD, NEW, http, login_old, login_new
 
 FAILS = []
 TOTAL = 0
 MYSQL_CONTAINER = "ruoyi-mysql"
-MYSQL_PASS = "MagDB@2026"
+MYSQL_PASS = require("MAG_DB_PASSWORD")
 MP_ACTIONS = ["publish", "gray", "deprecate", "retest"]
 
 
@@ -348,12 +352,14 @@ def flow_datasource(base, auth, tag, ts):
 
 def flow(base, auth, tag, is_old):
     ts = str(int(time.time()))
-    did, sn = flow_device(base, auth, tag, ts)
+    device_base = DEVICE if base == NEW else base
+    spatial_base = SPATIAL if base == NEW else base
+    did, sn = flow_device(device_base, auth, tag, ts)
     if did is not None:
-        flow_group(base, auth, tag, ts, did, sn)
-        flow_nav(base, auth, tag, ts, did)
+        flow_group(device_base, auth, tag, ts, did, sn)
+        flow_nav(spatial_base, auth, tag, ts, did)
     flow_mapprod(base, auth, tag, ts, is_old)
-    flow_coverage(base, auth, tag)
+    flow_coverage(spatial_base, auth, tag)
     flow_datasource(base, auth, tag, ts)
 
 

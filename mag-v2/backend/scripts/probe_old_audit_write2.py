@@ -14,12 +14,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import golden_diff as g  # noqa: E402
 
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
+
+DB_PASS = require("MAG_DB_PASSWORD")
 NAME = "E2E-GIS-LOGPROBE2"
 
 
 def mysql_raw(args):
     return subprocess.run(["docker", "exec", "ruoyi-mysql", "mysql",
-                           "-uroot", "-pMagDB@2026"] + args,
+                           "-uroot", "-p" + DB_PASS] + args,
                           capture_output=True, text=True, timeout=30)
 
 

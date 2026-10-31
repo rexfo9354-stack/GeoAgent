@@ -16,6 +16,7 @@ import (
 
 	"device-gateway/internal/consts"
 	"device-gateway/internal/model"
+	"device-gateway/internal/gwconfig"
 	svcmetrics "device-gateway/internal/service/metrics"
 	"device-gateway/internal/service/cache"
 	"device-gateway/internal/service/forward"
@@ -182,7 +183,7 @@ func (s *Service) handleHeartbeat(ctx context.Context, deviceID string, payload 
 }
 
 func (s *Service) handleTelemetry(ctx context.Context, deviceID, dataType string, payload []byte) {
-	ts := time.Now().UnixMilli()
+	ts := deviceSampleTs(ctx, deviceID, payload)
 	msg := &model.TelemetryMessage{
 		DeviceID:  deviceID,
 		DataType:  dataType,
@@ -206,7 +207,7 @@ func (s *Service) handleMissionUp(ctx context.Context, deviceID string, payload 
 	if url == "" {
 		url = "http://127.0.0.1:8083/mag/stream/mission/reply"
 	}
-	key := g.Cfg().MustGet(ctx, "platform.gatewayKey").String()
+	key := gwconfig.IngestKey(g.Cfg().MustGet(ctx, "platform.gatewayKey").String())
 	body := payload
 	if len(body) == 0 {
 		body = []byte(`{"deviceId":"` + deviceID + `","missionId":"","status":0}`)
@@ -220,6 +221,21 @@ func (s *Service) handleFileUpload(ctx context.Context, deviceID string, payload
 
 func (s *Service) handleFileProgress(ctx context.Context, deviceID string, payload []byte) {
 	upload.HandleChunk(ctx, deviceID, payload)
+}
+
+// deviceSampleTs 优先采用设备上报的采样时间 ts（毫秒 UTC）；缺失或不合理时回退到网关接收时间。
+// 与接收时间偏差超过 5 分钟时告警，便于排查设备时钟或时间基准问题。
+func deviceSampleTs(ctx context.Context, deviceID string, payload []byte) int64 {
+	now := time.Now().UnixMilli()
+	if j := gjson.New(payload); !j.IsNil() {
+		if v := j.Get("ts").Int64(); v >= 1_000_000_000_000 {
+			if skew := now - v; skew > 300_000 || skew < -300_000 {
+				g.Log().Warningf(ctx, "device clock skew device=%s ts=%d recv=%d skewMs=%d", deviceID, v, now, now-v)
+			}
+			return v
+		}
+	}
+	return now
 }
 
 func applyMqttTLS(ctx context.Context, opts *mqtt.ClientOptions) {

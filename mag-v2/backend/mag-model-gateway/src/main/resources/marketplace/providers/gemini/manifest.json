@@ -1,0 +1,15 @@
+{
+  "id": "gemini",
+  "name": "Google Gemini",
+  "vendor": "Google",
+  "type": "openai",
+  "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai/",
+  "defaultModel": "gemini-2.0-flash",
+  "models": ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-pro"],
+  "timeoutSeconds": 120,
+  "capabilities": ["chat", "tools", "vision"],
+  "description": "Google Gemini 官方 OpenAI 兼容端点（Generative Language API）。",
+  "docsUrl": "https://ai.google.dev/gemini-api/docs/openai",
+  "icon": "✦",
+  "sort": 15
+}

@@ -11,12 +11,12 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $files = @(
-  "schema.sql",
-  "schema_v2.sql",
-  "seed.sql",
-  "seed_v3.sql",
-  "seed_v6_pages.sql",
-  "fix-mag-data.sql"
+  "_bootstrap\schema.sql",
+  "_bootstrap\schema_v2.sql",
+  "_bootstrap\seed.sql",
+  "_bootstrap\seed_v3.sql",
+  "_bootstrap\seed_v6_pages.sql",
+  "_bootstrap\fix-mag-data.sql"
 )
 
 $mysql = Get-Command mysql -ErrorAction SilentlyContinue

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 $u = 'http://127.0.0.1:8080/geoserver/'
 $cli = New-Object System.Net.WebClient
 try {

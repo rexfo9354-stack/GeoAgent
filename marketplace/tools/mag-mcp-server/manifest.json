@@ -1,0 +1,39 @@
+{
+  "id": "mag-mcp-server",
+  "name": "本仓 mag-mcp-server",
+  "vendor": "MAG",
+  "type": "builtin-mcp",
+  "category": "platform",
+  "baseUrl": "http://mag-mcp-server:8090/mcp",
+  "healthPath": "",
+  "timeoutSeconds": 60,
+  "auth": { "optional": true },
+  "capabilities": ["devices", "missions", "alarms", "kpi", "dispatch-prepare", "duty"],
+  "tools": [
+    { "name": "kpi_snapshot", "bucket": "mcp", "description": "值班 KPI：在线设备、执行中任务、待审核、未处理告警", "sideEffect": false },
+    { "name": "device_list", "bucket": "mcp", "description": "地磁终端列表", "sideEffect": false },
+    { "name": "mission_list", "bucket": "mcp", "description": "最近飞行任务", "sideEffect": false },
+    { "name": "mission_get", "bucket": "mcp", "description": "任务详情", "sideEffect": false },
+    { "name": "alarm_list", "bucket": "mcp", "description": "未处理告警", "sideEffect": false },
+    { "name": "mission_dispatch_prepare", "bucket": "mcp", "description": "任务下发确认单，只准备不执行", "sideEffect": true },
+    { "name": "duty_briefing", "bucket": "mcp", "description": "值班研判快照", "sideEffect": false },
+    { "name": "device_inspect", "bucket": "mcp", "description": "单台设备研判", "sideEffect": false }
+  ],
+  "endpoints": [
+    { "id": "mcp", "method": "POST", "path": "/mcp", "summary": "Streamable HTTP MCP" }
+  ],
+  "runtime": {
+    "composeService": "mag-mcp-server",
+    "note": "业务工具，不是第三方市场插件。连接由 mag.agent.mcp 配置，不靠本卡片安装"
+  },
+  "install": {
+    "writes": [],
+    "appToolsExample": ["mcp:device_list", "mcp:duty_briefing"],
+    "notes": "在应用管理的 MCP 白名单勾选。任务下发的 execute 不在 MCP 暴露。"
+  },
+  "description": "设备、任务、告警、KPI、任务下发确认、值班简报。compose 已挂到 Agent MCP 客户端；此卡片只说明能力，不重复安装。",
+  "docsUrl": "",
+  "icon": "🛰️",
+  "sort": 50,
+  "status": "builtin"
+}

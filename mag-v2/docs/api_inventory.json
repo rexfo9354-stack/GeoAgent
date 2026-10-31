@@ -57,34 +57,6 @@
  },
  {
   "module": "mag-module-biz",
-  "class": "MagAlgoController",
-  "method": "bootstrap",
-  "verb": "GET",
-  "path": "/mag/algo/bootstrap"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagAlgoController",
-  "method": "taskList",
-  "verb": "GET",
-  "path": "/mag/algo/task/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagAlgoController",
-  "method": "taskShards",
-  "verb": "GET",
-  "path": "/mag/algo/task/{id}/shards"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagAlgoController",
-  "method": "taskQualityReport",
-  "verb": "GET",
-  "path": "/mag/algo/task/{id}/quality-report"
- },
- {
-  "module": "mag-module-biz",
   "class": "MagAuditController",
   "method": "list",
   "verb": "GET",
@@ -218,97 +190,6 @@
  },
  {
   "module": "mag-module-biz",
-  "class": "MagCalibController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/calib/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCalibController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/calib/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCalibController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/calib"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCalibController",
-  "method": "edit",
-  "verb": "PUT",
-  "path": "/mag/calib"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCalibController",
-  "method": "remove",
-  "verb": "DELETE",
-  "path": "/mag/calib/{ids}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCertController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/cert/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCertController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/cert/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCertController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/cert"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCertController",
-  "method": "edit",
-  "verb": "PUT",
-  "path": "/mag/cert"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCertController",
-  "method": "remove",
-  "verb": "DELETE",
-  "path": "/mag/cert/{ids}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCertController",
-  "method": "revoke",
-  "verb": "POST",
-  "path": "/mag/cert/{ids}/revoke"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCoverageController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/coverage/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagCoverageController",
-  "method": "byMap",
-  "verb": "GET",
-  "path": "/mag/coverage/{magMapId}"
- },
- {
-  "module": "mag-module-biz",
   "class": "MagCurvesController",
   "method": "series",
   "verb": "GET",
@@ -337,185 +218,10 @@
  },
  {
   "module": "mag-module-biz",
-  "class": "MagDataController",
-  "method": "search",
-  "verb": "GET",
-  "path": "/mag/data/search"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDataSourceController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/datasource/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDataSourceController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/datasource/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDataSourceController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/datasource"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDataSourceController",
-  "method": "edit",
-  "verb": "PUT",
-  "path": "/mag/datasource"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDataSourceController",
-  "method": "remove",
-  "verb": "DELETE",
-  "path": "/mag/datasource/{ids}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDeviceController",
+  "class": "MagDeviceBootstrapController",
   "method": "bootstrap",
   "verb": "GET",
   "path": "/mag/device/bootstrap"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDeviceController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/device/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDeviceController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/device/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDeviceController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/device"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDeviceController",
-  "method": "edit",
-  "verb": "PUT",
-  "path": "/mag/device"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDeviceController",
-  "method": "remove",
-  "verb": "DELETE",
-  "path": "/mag/device/{ids}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDeviceGroupController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/group/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDeviceGroupController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/group/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDeviceGroupController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/group"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDeviceGroupController",
-  "method": "edit",
-  "verb": "PUT",
-  "path": "/mag/group"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagDeviceGroupController",
-  "method": "remove",
-  "verb": "DELETE",
-  "path": "/mag/group/{ids}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagGisController",
-  "method": "tree",
-  "verb": "GET",
-  "path": "/mag/gis/tree"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagGisController",
-  "method": "types",
-  "verb": "GET",
-  "path": "/mag/gis/types"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagGisController",
-  "method": "syncDict",
-  "verb": "POST",
-  "path": "/mag/gis/types/sync-dict"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagGisController",
-  "method": "gisBootstrap",
-  "verb": "GET",
-  "path": "/mag/gis/bootstrap"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagGwController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/gw/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagGwController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/gw/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagGwController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/gw"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagGwController",
-  "method": "edit",
-  "verb": "PUT",
-  "path": "/mag/gw"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagGwController",
-  "method": "remove",
-  "verb": "DELETE",
-  "path": "/mag/gw/{ids}"
  },
  {
   "module": "mag-module-biz",
@@ -547,328 +253,6 @@
  },
  {
   "module": "mag-module-biz",
-  "class": "MagMapProdController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/mapprod/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMapProdController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/mapprod/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMapProdController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/mapprod"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMapProdController",
-  "method": "edit",
-  "verb": "PUT",
-  "path": "/mag/mapprod"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMapProdController",
-  "method": "remove",
-  "verb": "DELETE",
-  "path": "/mag/mapprod/{ids}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMapProdController",
-  "method": "publish",
-  "verb": "POST",
-  "path": "/mag/mapprod/{id}/publish"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMapProdController",
-  "method": "gray",
-  "verb": "POST",
-  "path": "/mag/mapprod/{id}/gray"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMapProdController",
-  "method": "deprecate",
-  "verb": "POST",
-  "path": "/mag/mapprod/{id}/deprecate"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMapProdController",
-  "method": "retest",
-  "verb": "POST",
-  "path": "/mag/mapprod/{id}/retest"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/mission/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/mission/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/mission"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "edit",
-  "verb": "PUT",
-  "path": "/mag/mission"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "remove",
-  "verb": "DELETE",
-  "path": "/mag/mission/{ids}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "approve",
-  "verb": "POST",
-  "path": "/mag/mission/{id}/approve"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "reject",
-  "verb": "POST",
-  "path": "/mag/mission/{id}/reject"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "publish",
-  "verb": "POST",
-  "path": "/mag/mission/{id}/publish"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "dispatch",
-  "verb": "POST",
-  "path": "/mag/mission/{id}/dispatch"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "ack",
-  "verb": "POST",
-  "path": "/mag/mission/{id}/ack"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "pause",
-  "verb": "POST",
-  "path": "/mag/mission/{id}/pause"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "resume",
-  "verb": "POST",
-  "path": "/mag/mission/{id}/resume"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "cancel",
-  "verb": "POST",
-  "path": "/mag/mission/{id}/cancel"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "validateRoute",
-  "verb": "POST",
-  "path": "/mag/mission/validate-route"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagMissionController",
-  "method": "saveDraft",
-  "verb": "POST",
-  "path": "/mag/mission/draft"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagNavController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/nav/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagNavController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/nav/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagNavController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/nav"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagPlanController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/plan/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagPlanController",
-  "method": "latest",
-  "verb": "GET",
-  "path": "/mag/plan/latest"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagPlanController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/plan/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagPlanController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/plan"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagPlanController",
-  "method": "edit",
-  "verb": "PUT",
-  "path": "/mag/plan"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagPlanController",
-  "method": "remove",
-  "verb": "DELETE",
-  "path": "/mag/plan/{ids}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagPlanController",
-  "method": "generateRoute",
-  "verb": "POST",
-  "path": "/mag/plan/{id}/generate-route"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagPlanController",
-  "method": "validate",
-  "verb": "POST",
-  "path": "/mag/plan/{id}/validate"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagPlanController",
-  "method": "submit",
-  "verb": "POST",
-  "path": "/mag/plan/{id}/submit"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagProdController",
-  "method": "jobList",
-  "verb": "GET",
-  "path": "/mag/prod/job/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagProdController",
-  "method": "jobAdd",
-  "verb": "POST",
-  "path": "/mag/prod/job"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagProdController",
-  "method": "jobRetry",
-  "verb": "POST",
-  "path": "/mag/prod/job/{id}/retry"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagProdController",
-  "method": "jobAbort",
-  "verb": "POST",
-  "path": "/mag/prod/job/{id}/abort"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagProdController",
-  "method": "nodes",
-  "verb": "GET",
-  "path": "/mag/prod/nodes"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagProdJobController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/prodjob/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagProdJobController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/prodjob/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagProdJobController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/prodjob"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagProdJobController",
-  "method": "edit",
-  "verb": "PUT",
-  "path": "/mag/prodjob"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagProdJobController",
-  "method": "remove",
-  "verb": "DELETE",
-  "path": "/mag/prodjob/{ids}"
- },
- {
-  "module": "mag-module-biz",
   "class": "MagReplayController",
   "method": "meta",
   "verb": "GET",
@@ -890,115 +274,332 @@
  },
  {
   "module": "mag-module-biz",
-  "class": "MagSpatialController",
-  "method": "list",
-  "verb": "GET",
-  "path": "/mag/spatial/list"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagSpatialController",
-  "method": "info",
-  "verb": "GET",
-  "path": "/mag/spatial/{id}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagSpatialController",
-  "method": "audits",
-  "verb": "GET",
-  "path": "/mag/spatial/{id}/audits"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagSpatialController",
-  "method": "add",
-  "verb": "POST",
-  "path": "/mag/spatial"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagSpatialController",
-  "method": "edit",
-  "verb": "PUT",
-  "path": "/mag/spatial"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagSpatialController",
-  "method": "remove",
-  "verb": "DELETE",
-  "path": "/mag/spatial/{ids}"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagSpatialController",
-  "method": "hide",
-  "verb": "POST",
-  "path": "/mag/spatial/{id}/hide"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagSpatialController",
-  "method": "conflictCheck",
-  "verb": "POST",
-  "path": "/mag/spatial/conflict-check"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagSpatialController",
-  "method": "spatialImport",
-  "verb": "POST",
-  "path": "/mag/spatial/import"
- },
- {
-  "module": "mag-module-biz",
-  "class": "MagSpatialController",
-  "method": "spatialExport",
-  "verb": "GET",
-  "path": "/mag/spatial/export"
- },
- {
-  "module": "mag-module-biz",
   "class": "MagTelemetryController",
   "method": "series",
   "verb": "GET",
   "path": "/mag/telemetry/series"
  },
  {
-  "module": "mag-module-biz",
-  "class": "MagTransferController",
+  "module": "other",
+  "class": "MagCertController",
   "method": "list",
   "verb": "GET",
-  "path": "/mag/transfer/list"
+  "path": "/mag/cert/list"
  },
  {
-  "module": "mag-module-biz",
-  "class": "MagTransferController",
+  "module": "other",
+  "class": "MagCertController",
   "method": "info",
   "verb": "GET",
-  "path": "/mag/transfer/{id}"
+  "path": "/mag/cert/{id}"
  },
  {
-  "module": "mag-module-biz",
-  "class": "MagTransferController",
+  "module": "other",
+  "class": "MagCertController",
   "method": "add",
   "verb": "POST",
-  "path": "/mag/transfer"
+  "path": "/mag/cert"
  },
  {
-  "module": "mag-module-biz",
-  "class": "MagTransferController",
+  "module": "other",
+  "class": "MagCertController",
   "method": "edit",
   "verb": "PUT",
-  "path": "/mag/transfer"
+  "path": "/mag/cert"
  },
  {
-  "module": "mag-module-biz",
-  "class": "MagTransferController",
+  "module": "other",
+  "class": "MagCertController",
   "method": "remove",
   "verb": "DELETE",
-  "path": "/mag/transfer/{ids}"
+  "path": "/mag/cert/{ids}"
+ },
+ {
+  "module": "other",
+  "class": "MagCertController",
+  "method": "revoke",
+  "verb": "POST",
+  "path": "/mag/cert/{ids}/revoke"
+ },
+ {
+  "module": "other",
+  "class": "MagDeviceController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/device/list"
+ },
+ {
+  "module": "other",
+  "class": "MagDeviceController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/device/{id}"
+ },
+ {
+  "module": "other",
+  "class": "MagDeviceController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/device"
+ },
+ {
+  "module": "other",
+  "class": "MagDeviceController",
+  "method": "edit",
+  "verb": "PUT",
+  "path": "/mag/device"
+ },
+ {
+  "module": "other",
+  "class": "MagDeviceController",
+  "method": "remove",
+  "verb": "DELETE",
+  "path": "/mag/device/{ids}"
+ },
+ {
+  "module": "other",
+  "class": "MagDeviceGroupController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/group/list"
+ },
+ {
+  "module": "other",
+  "class": "MagDeviceGroupController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/group/{id}"
+ },
+ {
+  "module": "other",
+  "class": "MagDeviceGroupController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/group"
+ },
+ {
+  "module": "other",
+  "class": "MagDeviceGroupController",
+  "method": "edit",
+  "verb": "PUT",
+  "path": "/mag/group"
+ },
+ {
+  "module": "other",
+  "class": "MagDeviceGroupController",
+  "method": "remove",
+  "verb": "DELETE",
+  "path": "/mag/group/{ids}"
+ },
+ {
+  "module": "other",
+  "class": "MagGwController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/gw/list"
+ },
+ {
+  "module": "other",
+  "class": "MagGwController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/gw/{id}"
+ },
+ {
+  "module": "other",
+  "class": "MagGwController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/gw"
+ },
+ {
+  "module": "other",
+  "class": "MagGwController",
+  "method": "edit",
+  "verb": "PUT",
+  "path": "/mag/gw"
+ },
+ {
+  "module": "other",
+  "class": "MagGwController",
+  "method": "remove",
+  "verb": "DELETE",
+  "path": "/mag/gw/{ids}"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/mission/list"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/mission/{id}"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/mission"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "edit",
+  "verb": "PUT",
+  "path": "/mag/mission"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "remove",
+  "verb": "DELETE",
+  "path": "/mag/mission/{ids}"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "approve",
+  "verb": "POST",
+  "path": "/mag/mission/{id}/approve"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "reject",
+  "verb": "POST",
+  "path": "/mag/mission/{id}/reject"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "publish",
+  "verb": "POST",
+  "path": "/mag/mission/{id}/publish"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "dispatch",
+  "verb": "POST",
+  "path": "/mag/mission/{id}/dispatch"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "ack",
+  "verb": "POST",
+  "path": "/mag/mission/{id}/ack"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "pause",
+  "verb": "POST",
+  "path": "/mag/mission/{id}/pause"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "resume",
+  "verb": "POST",
+  "path": "/mag/mission/{id}/resume"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "cancel",
+  "verb": "POST",
+  "path": "/mag/mission/{id}/cancel"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "validateRoute",
+  "verb": "POST",
+  "path": "/mag/mission/validate-route"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionController",
+  "method": "saveDraft",
+  "verb": "POST",
+  "path": "/mag/mission/draft"
+ },
+ {
+  "module": "other",
+  "class": "MagMissionReceiptController",
+  "method": "reply",
+  "verb": "POST",
+  "path": "/mag/stream/mission/reply"
+ },
+ {
+  "module": "other",
+  "class": "MagPlanController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/plan/list"
+ },
+ {
+  "module": "other",
+  "class": "MagPlanController",
+  "method": "latest",
+  "verb": "GET",
+  "path": "/mag/plan/latest"
+ },
+ {
+  "module": "other",
+  "class": "MagPlanController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/plan/{id}"
+ },
+ {
+  "module": "other",
+  "class": "MagPlanController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/plan"
+ },
+ {
+  "module": "other",
+  "class": "MagPlanController",
+  "method": "edit",
+  "verb": "PUT",
+  "path": "/mag/plan"
+ },
+ {
+  "module": "other",
+  "class": "MagPlanController",
+  "method": "remove",
+  "verb": "DELETE",
+  "path": "/mag/plan/{ids}"
+ },
+ {
+  "module": "other",
+  "class": "MagPlanController",
+  "method": "generateRoute",
+  "verb": "POST",
+  "path": "/mag/plan/{id}/generate-route"
+ },
+ {
+  "module": "other",
+  "class": "MagPlanController",
+  "method": "validate",
+  "verb": "POST",
+  "path": "/mag/plan/{id}/validate"
+ },
+ {
+  "module": "other",
+  "class": "MagPlanController",
+  "method": "submit",
+  "verb": "POST",
+  "path": "/mag/plan/{id}/submit"
  },
  {
   "module": "mag-module-openapi",
@@ -1013,6 +614,377 @@
   "method": "bootstrap",
   "verb": "GET",
   "path": "/open-api/mag/bootstrap"
+ },
+ {
+  "module": "other",
+  "class": "MagAlgoController",
+  "method": "bootstrap",
+  "verb": "GET",
+  "path": "/mag/algo/bootstrap"
+ },
+ {
+  "module": "other",
+  "class": "MagAlgoController",
+  "method": "taskList",
+  "verb": "GET",
+  "path": "/mag/algo/task/list"
+ },
+ {
+  "module": "other",
+  "class": "MagAlgoController",
+  "method": "taskShards",
+  "verb": "GET",
+  "path": "/mag/algo/task/{id}/shards"
+ },
+ {
+  "module": "other",
+  "class": "MagAlgoController",
+  "method": "taskQualityReport",
+  "verb": "GET",
+  "path": "/mag/algo/task/{id}/quality-report"
+ },
+ {
+  "module": "other",
+  "class": "MagCalibController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/calib/list"
+ },
+ {
+  "module": "other",
+  "class": "MagCalibController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/calib/{id}"
+ },
+ {
+  "module": "other",
+  "class": "MagCalibController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/calib"
+ },
+ {
+  "module": "other",
+  "class": "MagCalibController",
+  "method": "edit",
+  "verb": "PUT",
+  "path": "/mag/calib"
+ },
+ {
+  "module": "other",
+  "class": "MagCalibController",
+  "method": "remove",
+  "verb": "DELETE",
+  "path": "/mag/calib/{ids}"
+ },
+ {
+  "module": "other",
+  "class": "MagDataController",
+  "method": "search",
+  "verb": "GET",
+  "path": "/mag/data/search"
+ },
+ {
+  "module": "other",
+  "class": "MagDataSourceController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/datasource/list"
+ },
+ {
+  "module": "other",
+  "class": "MagDataSourceController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/datasource/{id}"
+ },
+ {
+  "module": "other",
+  "class": "MagDataSourceController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/datasource"
+ },
+ {
+  "module": "other",
+  "class": "MagDataSourceController",
+  "method": "edit",
+  "verb": "PUT",
+  "path": "/mag/datasource"
+ },
+ {
+  "module": "other",
+  "class": "MagDataSourceController",
+  "method": "remove",
+  "verb": "DELETE",
+  "path": "/mag/datasource/{ids}"
+ },
+ {
+  "module": "other",
+  "class": "MagMapProdController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/mapprod/list"
+ },
+ {
+  "module": "other",
+  "class": "MagMapProdController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/mapprod/{id}"
+ },
+ {
+  "module": "other",
+  "class": "MagMapProdController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/mapprod"
+ },
+ {
+  "module": "other",
+  "class": "MagMapProdController",
+  "method": "edit",
+  "verb": "PUT",
+  "path": "/mag/mapprod"
+ },
+ {
+  "module": "other",
+  "class": "MagMapProdController",
+  "method": "remove",
+  "verb": "DELETE",
+  "path": "/mag/mapprod/{ids}"
+ },
+ {
+  "module": "other",
+  "class": "MagMapProdController",
+  "method": "publish",
+  "verb": "POST",
+  "path": "/mag/mapprod/{id}/publish"
+ },
+ {
+  "module": "other",
+  "class": "MagMapProdController",
+  "method": "gray",
+  "verb": "POST",
+  "path": "/mag/mapprod/{id}/gray"
+ },
+ {
+  "module": "other",
+  "class": "MagMapProdController",
+  "method": "deprecate",
+  "verb": "POST",
+  "path": "/mag/mapprod/{id}/deprecate"
+ },
+ {
+  "module": "other",
+  "class": "MagMapProdController",
+  "method": "retest",
+  "verb": "POST",
+  "path": "/mag/mapprod/{id}/retest"
+ },
+ {
+  "module": "other",
+  "class": "MagProdController",
+  "method": "jobList",
+  "verb": "GET",
+  "path": "/mag/prod/job/list"
+ },
+ {
+  "module": "other",
+  "class": "MagProdController",
+  "method": "jobAdd",
+  "verb": "POST",
+  "path": "/mag/prod/job"
+ },
+ {
+  "module": "other",
+  "class": "MagProdController",
+  "method": "jobRetry",
+  "verb": "POST",
+  "path": "/mag/prod/job/{id}/retry"
+ },
+ {
+  "module": "other",
+  "class": "MagProdController",
+  "method": "jobAbort",
+  "verb": "POST",
+  "path": "/mag/prod/job/{id}/abort"
+ },
+ {
+  "module": "other",
+  "class": "MagProdController",
+  "method": "nodes",
+  "verb": "GET",
+  "path": "/mag/prod/nodes"
+ },
+ {
+  "module": "other",
+  "class": "MagProdJobController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/prodjob/list"
+ },
+ {
+  "module": "other",
+  "class": "MagProdJobController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/prodjob/{id}"
+ },
+ {
+  "module": "other",
+  "class": "MagProdJobController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/prodjob"
+ },
+ {
+  "module": "other",
+  "class": "MagProdJobController",
+  "method": "edit",
+  "verb": "PUT",
+  "path": "/mag/prodjob"
+ },
+ {
+  "module": "other",
+  "class": "MagProdJobController",
+  "method": "remove",
+  "verb": "DELETE",
+  "path": "/mag/prodjob/{ids}"
+ },
+ {
+  "module": "other",
+  "class": "MagCoverageController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/coverage/list"
+ },
+ {
+  "module": "other",
+  "class": "MagCoverageController",
+  "method": "byMap",
+  "verb": "GET",
+  "path": "/mag/coverage/{magMapId}"
+ },
+ {
+  "module": "other",
+  "class": "MagGisController",
+  "method": "tree",
+  "verb": "GET",
+  "path": "/mag/gis/tree"
+ },
+ {
+  "module": "other",
+  "class": "MagGisController",
+  "method": "types",
+  "verb": "GET",
+  "path": "/mag/gis/types"
+ },
+ {
+  "module": "other",
+  "class": "MagGisController",
+  "method": "syncDict",
+  "verb": "POST",
+  "path": "/mag/gis/types/sync-dict"
+ },
+ {
+  "module": "other",
+  "class": "MagGisController",
+  "method": "gisBootstrap",
+  "verb": "GET",
+  "path": "/mag/gis/bootstrap"
+ },
+ {
+  "module": "other",
+  "class": "MagNavController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/nav/list"
+ },
+ {
+  "module": "other",
+  "class": "MagNavController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/nav/{id}"
+ },
+ {
+  "module": "other",
+  "class": "MagNavController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/nav"
+ },
+ {
+  "module": "other",
+  "class": "MagSpatialController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/spatial/list"
+ },
+ {
+  "module": "other",
+  "class": "MagSpatialController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/spatial/{id}"
+ },
+ {
+  "module": "other",
+  "class": "MagSpatialController",
+  "method": "audits",
+  "verb": "GET",
+  "path": "/mag/spatial/{id}/audits"
+ },
+ {
+  "module": "other",
+  "class": "MagSpatialController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/spatial"
+ },
+ {
+  "module": "other",
+  "class": "MagSpatialController",
+  "method": "edit",
+  "verb": "PUT",
+  "path": "/mag/spatial"
+ },
+ {
+  "module": "other",
+  "class": "MagSpatialController",
+  "method": "remove",
+  "verb": "DELETE",
+  "path": "/mag/spatial/{ids}"
+ },
+ {
+  "module": "other",
+  "class": "MagSpatialController",
+  "method": "hide",
+  "verb": "POST",
+  "path": "/mag/spatial/{id}/hide"
+ },
+ {
+  "module": "other",
+  "class": "MagSpatialController",
+  "method": "conflictCheck",
+  "verb": "POST",
+  "path": "/mag/spatial/conflict-check"
+ },
+ {
+  "module": "other",
+  "class": "MagSpatialController",
+  "method": "spatialImport",
+  "verb": "POST",
+  "path": "/mag/spatial/import"
+ },
+ {
+  "module": "other",
+  "class": "MagSpatialController",
+  "method": "spatialExport",
+  "verb": "GET",
+  "path": "/mag/spatial/export"
  },
  {
   "module": "mag-module-stream",
@@ -1093,13 +1065,6 @@
  },
  {
   "module": "mag-module-stream",
-  "class": "MagStreamMissionReplyController",
-  "method": "reply",
-  "verb": "POST",
-  "path": "/mag/stream/mission/reply"
- },
- {
-  "module": "mag-module-stream",
   "class": "MagStreamSnapshotController",
   "method": "snapshot",
   "verb": "GET",
@@ -1111,6 +1076,41 @@
   "method": "progress",
   "verb": "POST",
   "path": "/mag/stream/transfer/progress"
+ },
+ {
+  "module": "mag-module-stream",
+  "class": "MagTransferController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/transfer/list"
+ },
+ {
+  "module": "mag-module-stream",
+  "class": "MagTransferController",
+  "method": "info",
+  "verb": "GET",
+  "path": "/mag/transfer/{id}"
+ },
+ {
+  "module": "mag-module-stream",
+  "class": "MagTransferController",
+  "method": "add",
+  "verb": "POST",
+  "path": "/mag/transfer"
+ },
+ {
+  "module": "mag-module-stream",
+  "class": "MagTransferController",
+  "method": "edit",
+  "verb": "PUT",
+  "path": "/mag/transfer"
+ },
+ {
+  "module": "mag-module-stream",
+  "class": "MagTransferController",
+  "method": "remove",
+  "verb": "DELETE",
+  "path": "/mag/transfer/{ids}"
  },
  {
   "module": "mag-module-system",

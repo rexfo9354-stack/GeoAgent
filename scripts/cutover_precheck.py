@@ -13,8 +13,13 @@
 """
 import json
 import subprocess
+import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
 STACKS = {
     "OLD": {
@@ -32,6 +37,7 @@ STACKS = {
 }
 USER = "admin"
 PWD = "admin123"
+REDIS_PASS = require("MAG_REDIS_PASSWORD")
 
 PROBES = [
     "/getInfo",
@@ -73,7 +79,7 @@ def http(url, method="GET", headers=None, payload=None, timeout=10):
 
 def redis_get(key):
     p = subprocess.run(
-        ["docker", "exec", "ruoyi-redis", "redis-cli", "-a", "ruoyi123",
+        ["docker", "exec", "ruoyi-redis", "redis-cli", "-a", REDIS_PASS,
          "--no-auth-warning", "GET", key],
         capture_output=True, text=True,
     )

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 Write-Output "=== go toolchain locations ==="
 $cands = @(
     'C:\Program Files\Go\bin\go.exe',

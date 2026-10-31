@@ -1,5 +1,7 @@
 # Start/Stop mag-server (dev) on 127.0.0.1:8083
 param([switch]$Stop)
+$d = $PSScriptRoot; while (-not (Test-Path (Join-Path $d 'scripts\magenv.ps1'))) { $d = Split-Path $d -Parent }
+. (Join-Path $d 'scripts\magenv.ps1'); Import-MagEnv
 $ErrorActionPreference = 'Stop'
 $backend = Split-Path $PSScriptRoot -Parent
 $jar = Join-Path $backend 'mag-boot\target\mag-server.jar'
@@ -19,10 +21,10 @@ if ($Stop) {
 
 $env:SPRING_DATASOURCE_URL = 'jdbc:mysql://127.0.0.1:3306/ry-vue?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true'
 $env:SPRING_DATASOURCE_USERNAME = 'root'
-$env:SPRING_DATASOURCE_PASSWORD = 'MagDB@2026'
+$env:SPRING_DATASOURCE_PASSWORD = $env:MAG_DB_PASSWORD
 $env:SPRING_DATA_REDIS_HOST = '127.0.0.1'
 $env:SPRING_DATA_REDIS_PORT = '6379'
-$env:SPRING_DATA_REDIS_PASSWORD = 'ruoyi123'
+$env:SPRING_DATA_REDIS_PASSWORD = $env:MAG_REDIS_PASSWORD
 $env:SPRING_DATA_REDIS_DATABASE = '8'
 
 $proc = Start-Process -FilePath 'java' -ArgumentList '-Djava.awt.headless=true', '-jar', $jar -PassThru -WindowStyle Hidden

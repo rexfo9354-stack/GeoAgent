@@ -1,4 +1,4 @@
-# 停止 mag-stack（不删数据卷）
+﻿# 停止 mag-stack（不删数据卷）
 #   -Legacy 同时停止已废弃的旧栈服务（ruoyi-server :8080 / mag-proxy :81，profile=legacy）
 param([switch]$Legacy, [switch]$DualTrack)
 

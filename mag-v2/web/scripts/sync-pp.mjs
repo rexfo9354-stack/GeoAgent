@@ -24,3 +24,6 @@ if (!existsSync(ppDir)) {
 }
 
 console.log('[sync-pp] ok: public/pp 已自持，无需外部同步');
+
+// Bundle IGRF / field engine for geomag_lab.html
+await import('./sync-geomag.mjs');

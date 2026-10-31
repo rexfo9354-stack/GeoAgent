@@ -1,0 +1,20 @@
+{
+  "id": "siliconflow",
+  "name": "硅基流动",
+  "vendor": "SiliconFlow",
+  "type": "openai",
+  "baseUrl": "https://api.siliconflow.cn/v1",
+  "defaultModel": "deepseek-ai/DeepSeek-V3",
+  "models": [
+    "deepseek-ai/DeepSeek-V3",
+    "deepseek-ai/DeepSeek-R1",
+    "Qwen/Qwen2.5-72B-Instruct",
+    "Qwen/Qwen3-8B"
+  ],
+  "timeoutSeconds": 120,
+  "capabilities": ["chat", "reasoning", "tools", "embedding"],
+  "description": "硅基流动聚合多开源模型，OpenAI 兼容；适合按量调用 DeepSeek / Qwen 等。",
+  "docsUrl": "https://docs.siliconflow.cn",
+  "icon": "◇",
+  "sort": 35
+}

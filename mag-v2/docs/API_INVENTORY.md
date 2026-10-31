@@ -5,7 +5,7 @@
 ## 1. 总量与分布
 | 维度 | 数据 |
 |---|---|
-| Controller | 68 个 |
+| Controller | 69 个 |
 | 端点总数 | **372** |
 | HTTP 动词 | GET 179 · POST 99 · PUT 50 · DELETE 44 |
 
@@ -14,12 +14,13 @@
 | 模块 | 端点数 |
 |---|---|
 | `mag-infra` | 1 |
-| `mag-module-biz` | 142 |
+| `mag-module-biz` | 39 |
 | `mag-module-openapi` | 2 |
-| `mag-module-stream` | 14 |
+| `mag-module-stream` | 18 |
 | `mag-module-system` | 146 |
 | `mag-module-workflow` | 61 |
 | `mag-security` | 6 |
+| `other` | 99 |
 
 **按路径前缀 TOP：**
 
@@ -34,8 +35,8 @@ workflow/instance                            13
 resource/oss                                 12
 tool/gen                                     12
 mag/spatial                                  10
-mag/mapprod                                   9
 mag/plan                                      9
+mag/mapprod                                   9
 ```
 
 ## 2. RESTful 风格画像（脚本口径：静态可判部分）
@@ -53,7 +54,7 @@ mag/plan                                      9
 | 路径 | 用途 | 实测 |
 |---|---|---|
 | `/auth/login` `/auth/logout` `/auth/code` | 登录面 | 正常 |
-| `/mag/stream/ingest` `/mag/stream/mission/reply` `/mag/stream/transfer/progress` | 设备侧遥测上报（device-gateway 专用） | ✅ 有参数校验（空 body → code 400） |
+| `/mag/stream/ingest` `/mag/stream/mission/reply`（及别名 `/mag/mission/receipt`）`/mag/stream/transfer/progress` | 网关回传（ingest 密钥）；回执由 `MagMissionReceiptController`（mission 模块） | ✅ 空 body → code 400 |
 | `/open-api/mag/**` | 开放 API（独立签名鉴权，token 端点另放行） | — |
 | `/resource/oss/file/**` | 本地 OSS 文件读取（**通配符**） | 无此文件时 404 |
 | `/actuator/**` | 健康检查 | ✅ 仅暴露 health/info（实测确认） |
@@ -75,7 +76,7 @@ mag/plan                                      9
 |---|---|---|
 | GET | `/resource/oss/file/**` | LocalOssFileController.get |
 
-### `mag-module-biz`（142）
+### `mag-module-biz`（39）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
@@ -87,140 +88,37 @@ mag/plan                                      9
 | POST | `/mag/alarm/{id}/ack` | MagAlarmController.ack |
 | POST | `/mag/alarm/{id}/assign` | MagAlarmController.assign |
 | GET | `/mag/alerts/bootstrap` | MagBootstrapController.alertsPageBootstrap |
-| GET | `/mag/algo/bootstrap` | MagAlgoController.bootstrap |
-| GET | `/mag/algo/task/list` | MagAlgoController.taskList |
-| GET | `/mag/algo/task/{id}/quality-report` | MagAlgoController.taskQualityReport |
-| GET | `/mag/algo/task/{id}/shards` | MagAlgoController.taskShards |
 | GET | `/mag/api/bootstrap` | MagBootstrapController.apiPageBootstrap |
 | POST | `/mag/audit` | MagAuditController.add |
 | GET | `/mag/audit/bootstrap` | MagBootstrapController.auditPageBootstrap |
 | GET | `/mag/audit/list` | MagAuditController.list |
 | GET | `/mag/bootstrap` | MagBootstrapController.bootstrap |
-| POST | `/mag/calib` | MagCalibController.add |
-| PUT | `/mag/calib` | MagCalibController.edit |
-| GET | `/mag/calib/list` | MagCalibController.list |
-| DELETE | `/mag/calib/{ids}` | MagCalibController.remove |
-| GET | `/mag/calib/{id}` | MagCalibController.info |
-| POST | `/mag/cert` | MagCertController.add |
-| PUT | `/mag/cert` | MagCertController.edit |
-| GET | `/mag/cert/list` | MagCertController.list |
-| DELETE | `/mag/cert/{ids}` | MagCertController.remove |
-| POST | `/mag/cert/{ids}/revoke` | MagCertController.revoke |
-| GET | `/mag/cert/{id}` | MagCertController.info |
-| GET | `/mag/coverage/list` | MagCoverageController.list |
-| GET | `/mag/coverage/{magMapId}` | MagCoverageController.byMap |
 | GET | `/mag/curves/bootstrap` | MagBootstrapController.curvesPageBootstrap |
 | GET | `/mag/curves/series` | MagCurvesController.series |
 | GET | `/mag/dashboard/kpi` | MagDashboardController.kpi |
 | GET | `/mag/dashboard/map-overlay` | MagDashboardController.mapOverlay |
 | GET | `/mag/dashboard/todos` | MagDashboardController.todos |
 | GET | `/mag/data/bootstrap` | MagBootstrapController.dataPageBootstrap |
-| GET | `/mag/data/search` | MagDataController.search |
-| POST | `/mag/datasource` | MagDataSourceController.add |
-| PUT | `/mag/datasource` | MagDataSourceController.edit |
 | GET | `/mag/datasource/bootstrap` | MagBootstrapController.datasourcePageBootstrap |
-| GET | `/mag/datasource/list` | MagDataSourceController.list |
-| DELETE | `/mag/datasource/{ids}` | MagDataSourceController.remove |
-| GET | `/mag/datasource/{id}` | MagDataSourceController.info |
-| POST | `/mag/device` | MagDeviceController.add |
-| PUT | `/mag/device` | MagDeviceController.edit |
-| GET | `/mag/device/bootstrap` | MagDeviceController.bootstrap |
-| GET | `/mag/device/list` | MagDeviceController.list |
-| DELETE | `/mag/device/{ids}` | MagDeviceController.remove |
-| GET | `/mag/device/{id}` | MagDeviceController.info |
+| GET | `/mag/device/bootstrap` | MagDeviceBootstrapController.bootstrap |
 | GET | `/mag/gaps/bootstrap` | MagBootstrapController.gapsPageBootstrap |
 | POST | `/mag/gaps/checklist/{id}/status` | MagBootstrapController.gapChecklistStatus |
 | GET | `/mag/gateway/bootstrap` | MagBootstrapController.gatewayPageBootstrap |
-| GET | `/mag/gis/bootstrap` | MagGisController.gisBootstrap |
-| GET | `/mag/gis/tree` | MagGisController.tree |
-| GET | `/mag/gis/types` | MagGisController.types |
-| POST | `/mag/gis/types/sync-dict` | MagGisController.syncDict |
-| POST | `/mag/group` | MagDeviceGroupController.add |
-| PUT | `/mag/group` | MagDeviceGroupController.edit |
-| GET | `/mag/group/list` | MagDeviceGroupController.list |
-| DELETE | `/mag/group/{ids}` | MagDeviceGroupController.remove |
-| GET | `/mag/group/{id}` | MagDeviceGroupController.info |
-| POST | `/mag/gw` | MagGwController.add |
-| PUT | `/mag/gw` | MagGwController.edit |
-| GET | `/mag/gw/list` | MagGwController.list |
-| DELETE | `/mag/gw/{ids}` | MagGwController.remove |
-| GET | `/mag/gw/{id}` | MagGwController.info |
 | POST | `/mag/infra/geoserver/sync` | MagInfraController.geoserverSync |
 | POST | `/mag/infra/postgis/sync-resume` | MagInfraController.postgisSyncResume |
 | GET | `/mag/infra/postgis/sync-status` | MagInfraController.postgisSyncStatus |
 | GET | `/mag/infra/status` | MagInfraController.status |
 | GET | `/mag/magmap/bootstrap` | MagBootstrapController.magmapPageBootstrap |
-| POST | `/mag/mapprod` | MagMapProdController.add |
-| PUT | `/mag/mapprod` | MagMapProdController.edit |
-| GET | `/mag/mapprod/list` | MagMapProdController.list |
-| DELETE | `/mag/mapprod/{ids}` | MagMapProdController.remove |
-| GET | `/mag/mapprod/{id}` | MagMapProdController.info |
-| POST | `/mag/mapprod/{id}/deprecate` | MagMapProdController.deprecate |
-| POST | `/mag/mapprod/{id}/gray` | MagMapProdController.gray |
-| POST | `/mag/mapprod/{id}/publish` | MagMapProdController.publish |
-| POST | `/mag/mapprod/{id}/retest` | MagMapProdController.retest |
-| POST | `/mag/mission` | MagMissionController.add |
-| PUT | `/mag/mission` | MagMissionController.edit |
-| POST | `/mag/mission/draft` | MagMissionController.saveDraft |
-| GET | `/mag/mission/list` | MagMissionController.list |
-| POST | `/mag/mission/validate-route` | MagMissionController.validateRoute |
-| DELETE | `/mag/mission/{ids}` | MagMissionController.remove |
-| GET | `/mag/mission/{id}` | MagMissionController.info |
-| POST | `/mag/mission/{id}/ack` | MagMissionController.ack |
-| POST | `/mag/mission/{id}/approve` | MagMissionController.approve |
-| POST | `/mag/mission/{id}/cancel` | MagMissionController.cancel |
-| POST | `/mag/mission/{id}/dispatch` | MagMissionController.dispatch |
-| POST | `/mag/mission/{id}/pause` | MagMissionController.pause |
-| POST | `/mag/mission/{id}/publish` | MagMissionController.publish |
-| POST | `/mag/mission/{id}/reject` | MagMissionController.reject |
-| POST | `/mag/mission/{id}/resume` | MagMissionController.resume |
 | GET | `/mag/monitor/bootstrap` | MagBootstrapController.monitorPageBootstrap |
-| POST | `/mag/nav` | MagNavController.add |
-| GET | `/mag/nav/list` | MagNavController.list |
-| GET | `/mag/nav/{id}` | MagNavController.info |
 | GET | `/mag/ops/bootstrap` | MagBootstrapController.opsPageBootstrap |
-| POST | `/mag/plan` | MagPlanController.add |
-| PUT | `/mag/plan` | MagPlanController.edit |
-| GET | `/mag/plan/latest` | MagPlanController.latest |
-| GET | `/mag/plan/list` | MagPlanController.list |
-| DELETE | `/mag/plan/{ids}` | MagPlanController.remove |
-| GET | `/mag/plan/{id}` | MagPlanController.info |
-| POST | `/mag/plan/{id}/generate-route` | MagPlanController.generateRoute |
-| POST | `/mag/plan/{id}/submit` | MagPlanController.submit |
-| POST | `/mag/plan/{id}/validate` | MagPlanController.validate |
-| POST | `/mag/prod/job` | MagProdController.jobAdd |
-| GET | `/mag/prod/job/list` | MagProdController.jobList |
-| POST | `/mag/prod/job/{id}/abort` | MagProdController.jobAbort |
-| POST | `/mag/prod/job/{id}/retry` | MagProdController.jobRetry |
-| GET | `/mag/prod/nodes` | MagProdController.nodes |
-| POST | `/mag/prodjob` | MagProdJobController.add |
-| PUT | `/mag/prodjob` | MagProdJobController.edit |
-| GET | `/mag/prodjob/list` | MagProdJobController.list |
-| DELETE | `/mag/prodjob/{ids}` | MagProdJobController.remove |
-| GET | `/mag/prodjob/{id}` | MagProdJobController.info |
 | GET | `/mag/production/bootstrap` | MagBootstrapController.productionPageBootstrap |
 | GET | `/mag/python/bootstrap` | MagBootstrapController.pythonPageBootstrap |
 | GET | `/mag/replay/bootstrap` | MagBootstrapController.replayPageBootstrap |
 | GET | `/mag/replay/meta` | MagReplayController.meta |
 | GET | `/mag/replay/nav` | MagReplayController.nav |
 | GET | `/mag/replay/series` | MagReplayController.series |
-| POST | `/mag/spatial` | MagSpatialController.add |
-| PUT | `/mag/spatial` | MagSpatialController.edit |
-| POST | `/mag/spatial/conflict-check` | MagSpatialController.conflictCheck |
-| GET | `/mag/spatial/export` | MagSpatialController.spatialExport |
-| POST | `/mag/spatial/import` | MagSpatialController.spatialImport |
-| GET | `/mag/spatial/list` | MagSpatialController.list |
-| DELETE | `/mag/spatial/{ids}` | MagSpatialController.remove |
-| GET | `/mag/spatial/{id}` | MagSpatialController.info |
-| GET | `/mag/spatial/{id}/audits` | MagSpatialController.audits |
-| POST | `/mag/spatial/{id}/hide` | MagSpatialController.hide |
 | GET | `/mag/system/bootstrap` | MagBootstrapController.systemPageBootstrap |
 | GET | `/mag/telemetry/series` | MagTelemetryController.series |
-| POST | `/mag/transfer` | MagTransferController.add |
-| PUT | `/mag/transfer` | MagTransferController.edit |
-| GET | `/mag/transfer/list` | MagTransferController.list |
-| DELETE | `/mag/transfer/{ids}` | MagTransferController.remove |
-| GET | `/mag/transfer/{id}` | MagTransferController.info |
 
 ### `mag-module-openapi`（2）
 
@@ -229,7 +127,7 @@ mag/plan                                      9
 | GET | `/open-api/mag/bootstrap` | MagOpenApiProxyController.bootstrap |
 | POST | `/open-api/mag/token` | MagOpenApiController.token |
 
-### `mag-module-stream`（14）
+### `mag-module-stream`（18）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
@@ -245,8 +143,12 @@ mag/plan                                      9
 | GET | `/mag/monitor/telemetry/recent` | MagLiveDataController.monitorTelemetryRecent |
 | POST | `/mag/monitor/trace/send` | MagLiveDataController.traceSend |
 | POST | `/mag/stream/ingest` | MagStreamIngestController.ingest |
-| POST | `/mag/stream/mission/reply` | MagStreamMissionReplyController.reply |
 | POST | `/mag/stream/transfer/progress` | MagStreamTransferController.progress |
+| POST | `/mag/transfer` | MagTransferController.add |
+| PUT | `/mag/transfer` | MagTransferController.edit |
+| GET | `/mag/transfer/list` | MagTransferController.list |
+| DELETE | `/mag/transfer/{ids}` | MagTransferController.remove |
+| GET | `/mag/transfer/{id}` | MagTransferController.info |
 
 ### `mag-module-system`（146）
 
@@ -475,3 +377,107 @@ mag/plan                                      9
 | GET | `/auth/me` | AuthController.me |
 | POST | `/auth/switch-tenant` | AuthController.switchTenant |
 | GET | `/auth/tenants` | AuthController.tenants |
+
+### `other`（99）
+
+| 动词 | 路径 | Controller.method |
+|---|---|---|
+| GET | `/mag/algo/bootstrap` | MagAlgoController.bootstrap |
+| GET | `/mag/algo/task/list` | MagAlgoController.taskList |
+| GET | `/mag/algo/task/{id}/quality-report` | MagAlgoController.taskQualityReport |
+| GET | `/mag/algo/task/{id}/shards` | MagAlgoController.taskShards |
+| POST | `/mag/calib` | MagCalibController.add |
+| PUT | `/mag/calib` | MagCalibController.edit |
+| GET | `/mag/calib/list` | MagCalibController.list |
+| DELETE | `/mag/calib/{ids}` | MagCalibController.remove |
+| GET | `/mag/calib/{id}` | MagCalibController.info |
+| POST | `/mag/cert` | MagCertController.add |
+| PUT | `/mag/cert` | MagCertController.edit |
+| GET | `/mag/cert/list` | MagCertController.list |
+| DELETE | `/mag/cert/{ids}` | MagCertController.remove |
+| POST | `/mag/cert/{ids}/revoke` | MagCertController.revoke |
+| GET | `/mag/cert/{id}` | MagCertController.info |
+| GET | `/mag/coverage/list` | MagCoverageController.list |
+| GET | `/mag/coverage/{magMapId}` | MagCoverageController.byMap |
+| GET | `/mag/data/search` | MagDataController.search |
+| POST | `/mag/datasource` | MagDataSourceController.add |
+| PUT | `/mag/datasource` | MagDataSourceController.edit |
+| GET | `/mag/datasource/list` | MagDataSourceController.list |
+| DELETE | `/mag/datasource/{ids}` | MagDataSourceController.remove |
+| GET | `/mag/datasource/{id}` | MagDataSourceController.info |
+| POST | `/mag/device` | MagDeviceController.add |
+| PUT | `/mag/device` | MagDeviceController.edit |
+| GET | `/mag/device/list` | MagDeviceController.list |
+| DELETE | `/mag/device/{ids}` | MagDeviceController.remove |
+| GET | `/mag/device/{id}` | MagDeviceController.info |
+| GET | `/mag/gis/bootstrap` | MagGisController.gisBootstrap |
+| GET | `/mag/gis/tree` | MagGisController.tree |
+| GET | `/mag/gis/types` | MagGisController.types |
+| POST | `/mag/gis/types/sync-dict` | MagGisController.syncDict |
+| POST | `/mag/group` | MagDeviceGroupController.add |
+| PUT | `/mag/group` | MagDeviceGroupController.edit |
+| GET | `/mag/group/list` | MagDeviceGroupController.list |
+| DELETE | `/mag/group/{ids}` | MagDeviceGroupController.remove |
+| GET | `/mag/group/{id}` | MagDeviceGroupController.info |
+| POST | `/mag/gw` | MagGwController.add |
+| PUT | `/mag/gw` | MagGwController.edit |
+| GET | `/mag/gw/list` | MagGwController.list |
+| DELETE | `/mag/gw/{ids}` | MagGwController.remove |
+| GET | `/mag/gw/{id}` | MagGwController.info |
+| POST | `/mag/mapprod` | MagMapProdController.add |
+| PUT | `/mag/mapprod` | MagMapProdController.edit |
+| GET | `/mag/mapprod/list` | MagMapProdController.list |
+| DELETE | `/mag/mapprod/{ids}` | MagMapProdController.remove |
+| GET | `/mag/mapprod/{id}` | MagMapProdController.info |
+| POST | `/mag/mapprod/{id}/deprecate` | MagMapProdController.deprecate |
+| POST | `/mag/mapprod/{id}/gray` | MagMapProdController.gray |
+| POST | `/mag/mapprod/{id}/publish` | MagMapProdController.publish |
+| POST | `/mag/mapprod/{id}/retest` | MagMapProdController.retest |
+| POST | `/mag/mission` | MagMissionController.add |
+| PUT | `/mag/mission` | MagMissionController.edit |
+| POST | `/mag/mission/draft` | MagMissionController.saveDraft |
+| GET | `/mag/mission/list` | MagMissionController.list |
+| POST | `/mag/mission/validate-route` | MagMissionController.validateRoute |
+| DELETE | `/mag/mission/{ids}` | MagMissionController.remove |
+| GET | `/mag/mission/{id}` | MagMissionController.info |
+| POST | `/mag/mission/{id}/ack` | MagMissionController.ack |
+| POST | `/mag/mission/{id}/approve` | MagMissionController.approve |
+| POST | `/mag/mission/{id}/cancel` | MagMissionController.cancel |
+| POST | `/mag/mission/{id}/dispatch` | MagMissionController.dispatch |
+| POST | `/mag/mission/{id}/pause` | MagMissionController.pause |
+| POST | `/mag/mission/{id}/publish` | MagMissionController.publish |
+| POST | `/mag/mission/{id}/reject` | MagMissionController.reject |
+| POST | `/mag/mission/{id}/resume` | MagMissionController.resume |
+| POST | `/mag/nav` | MagNavController.add |
+| GET | `/mag/nav/list` | MagNavController.list |
+| GET | `/mag/nav/{id}` | MagNavController.info |
+| POST | `/mag/plan` | MagPlanController.add |
+| PUT | `/mag/plan` | MagPlanController.edit |
+| GET | `/mag/plan/latest` | MagPlanController.latest |
+| GET | `/mag/plan/list` | MagPlanController.list |
+| DELETE | `/mag/plan/{ids}` | MagPlanController.remove |
+| GET | `/mag/plan/{id}` | MagPlanController.info |
+| POST | `/mag/plan/{id}/generate-route` | MagPlanController.generateRoute |
+| POST | `/mag/plan/{id}/submit` | MagPlanController.submit |
+| POST | `/mag/plan/{id}/validate` | MagPlanController.validate |
+| POST | `/mag/prod/job` | MagProdController.jobAdd |
+| GET | `/mag/prod/job/list` | MagProdController.jobList |
+| POST | `/mag/prod/job/{id}/abort` | MagProdController.jobAbort |
+| POST | `/mag/prod/job/{id}/retry` | MagProdController.jobRetry |
+| GET | `/mag/prod/nodes` | MagProdController.nodes |
+| POST | `/mag/prodjob` | MagProdJobController.add |
+| PUT | `/mag/prodjob` | MagProdJobController.edit |
+| GET | `/mag/prodjob/list` | MagProdJobController.list |
+| DELETE | `/mag/prodjob/{ids}` | MagProdJobController.remove |
+| GET | `/mag/prodjob/{id}` | MagProdJobController.info |
+| POST | `/mag/spatial` | MagSpatialController.add |
+| PUT | `/mag/spatial` | MagSpatialController.edit |
+| POST | `/mag/spatial/conflict-check` | MagSpatialController.conflictCheck |
+| GET | `/mag/spatial/export` | MagSpatialController.spatialExport |
+| POST | `/mag/spatial/import` | MagSpatialController.spatialImport |
+| GET | `/mag/spatial/list` | MagSpatialController.list |
+| DELETE | `/mag/spatial/{ids}` | MagSpatialController.remove |
+| GET | `/mag/spatial/{id}` | MagSpatialController.info |
+| GET | `/mag/spatial/{id}/audits` | MagSpatialController.audits |
+| POST | `/mag/spatial/{id}/hide` | MagSpatialController.hide |
+| POST | `/mag/stream/mission/reply` | MagMissionReceiptController.reply |

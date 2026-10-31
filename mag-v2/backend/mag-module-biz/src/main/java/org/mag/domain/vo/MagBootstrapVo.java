@@ -1,39 +1,27 @@
 package org.mag.domain.vo;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import lombok.Data;
-import org.mag.domain.entity.MagAlarm;
-import org.mag.domain.entity.MagCalibCoeff;
-import org.mag.domain.entity.MagCoverageCell;
-import org.mag.domain.entity.MagDevice;
-import org.mag.domain.entity.MagDeviceCert;
-import org.mag.domain.entity.MagDeviceGroup;
-import org.mag.domain.entity.MagGwConnection;
-import org.mag.domain.entity.MagMapProduct;
-import org.mag.domain.entity.MagMission;
-import org.mag.domain.entity.MagMissionPlan;
-import org.mag.domain.entity.MagProdJob;
-import org.mag.domain.entity.MagSpatialObject;
-import org.mag.domain.entity.MagTransferJob;
 
 import java.util.List;
 
 /**
- * 原型页一次性加载的业务数据包
+ * 原型页一次性加载的业务数据包。列表是领域服务返回的 JSON，本进程不再持有实体类。
  */
 @Data
 public class MagBootstrapVo {
 
-    private List<MagMission> missions;
-    private List<MagDevice> devices;
-    private List<MagSpatialObject> spatials;
-    private List<MagMapProduct> mapProducts;
-    private List<MagAlarm> alarms;
-    private List<MagCoverageCell> coverageCells;
-    private List<MagProdJob> prodJobs;
-    private List<MagCalibCoeff> calibCoeffs;
-    private List<MagGwConnection> gwConnections;
-    private List<MagTransferJob> transferJobs;
-    private List<MagDeviceCert> deviceCerts;
-    private List<MagDeviceGroup> deviceGroups;
-    private List<MagMissionPlan> plans;
+    private List<JsonNode> missions;
+    private List<JsonNode> devices;
+    private List<JsonNode> spatials;
+    private List<JsonNode> mapProducts;
+    private List<JsonNode> alarms;
+    private List<JsonNode> coverageCells;
+    private List<JsonNode> prodJobs;
+    private List<JsonNode> calibCoeffs;
+    private List<JsonNode> gwConnections;
+    private List<JsonNode> transferJobs;
+    private List<JsonNode> deviceCerts;
+    private List<JsonNode> deviceGroups;
+    private List<JsonNode> plans;
 }

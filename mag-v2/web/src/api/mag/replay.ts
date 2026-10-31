@@ -12,9 +12,11 @@ export function fetchReplayMeta(params: Record<string, unknown>) {
   return request.get<any, ApiResult<MagReplayMeta>>('/mag/replay/meta', { params });
 }
 
-/** 回放导航点 */
+/** 回放导航点（data.navResults） */
 export function fetchReplayNav(params: Record<string, unknown>) {
-  return request.get<any, ApiResult<MagNavPoint[]>>('/mag/replay/nav', { params });
+  return request.get<any, ApiResult<{ missionId?: number; navResults?: MagNavPoint[] }>>('/mag/replay/nav', {
+    params
+  });
 }
 
 /** 回放序列 */

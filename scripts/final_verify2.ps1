@@ -1,4 +1,6 @@
 ﻿# final_verify2.ps1
+$d = $PSScriptRoot; while (-not (Test-Path (Join-Path $d 'scripts\magenv.ps1'))) { $d = Split-Path $d -Parent }
+. (Join-Path $d 'scripts\magenv.ps1'); Import-MagEnv
 $ErrorActionPreference = 'SilentlyContinue'
 
 Write-Output "=== A) 9 ports TCP probe ==="
@@ -36,7 +38,7 @@ docker ps -a --filter "name=mqtt-broker" --filter "name=ruoyi-mysql" --filter "n
 Write-Output ""
 Write-Output "=== D) P0-A telemetry rows ==="
 $sql = 'SELECT COUNT(*) FROM `ry-vue`.`sys_device_telemetry`;'
-docker exec ruoyi-mysql mysql -uroot -pMagDB@2026 -N -e $sql 2>$null
+docker exec ruoyi-mysql mysql -uroot "-p$env:MAG_DB_PASSWORD" -N -e $sql 2>$null
 
 Write-Output ""
 Write-Output "=== E) vue vite log tail (5199 down?) ==="

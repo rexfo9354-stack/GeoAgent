@@ -3,8 +3,13 @@
 import json
 import subprocess
 import sys
+from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
-MYSQL = ["docker", "exec", "ruoyi-mysql", "mysql", "-uroot", "-pMagDB@2026", "-N", "-B"]
+DB_PASS = require("MAG_DB_PASSWORD")
+MYSQL = ["docker", "exec", "ruoyi-mysql", "mysql", "-uroot", "-p" + DB_PASS, "-N", "-B"]
 PSQL = ["docker", "exec", "-i", "mag-postgis", "psql", "-U", "mag", "-d", "mag_gis", "-v", "ON_ERROR_STOP=1"]
 
 

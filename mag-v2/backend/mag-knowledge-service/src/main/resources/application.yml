@@ -1,0 +1,91 @@
+server:
+  port: ${SERVER_PORT:8089}
+
+spring:
+  application:
+    name: mag-knowledge-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5434/mag_knowledge}
+    username: ${SPRING_DATASOURCE_USERNAME:mag_knowledge_w}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 1
+  flyway:
+    # 迁移账号（库 owner，仅启动时 DDL）；运行时走 datasource 的 mag_knowledge_w（仅 DML）
+    enabled: true
+    user: ${SPRING_FLYWAY_USER:mag_knowledge_m}
+    password: ${SPRING_FLYWAY_PASSWORD:}
+    locations: classpath:db/migration
+    # 独立历史表（项目惯例）：与 model-gateway 共用 mag_knowledge 库但历史表分离，避免 checksum 冲突
+    table: flyway_history_knowledge
+    # 历史表改名后在既有 schema 上视为全新历史：baseline 后低版本跳过，V3 新迁移仍会执行（既有迁移均幂等）
+    baseline-on-migrate: true
+  servlet:
+    multipart:
+      # 文件上传入库：Tika 解析上限 50MB
+      max-file-size: 50MB
+      max-request-size: 55MB
+
+mag:
+  knowledge:
+    # 服务间密钥（X-Mag-Knowledge-Key）；空 = fail-closed（除 /actuator/** 监控口外全部拒绝）
+    key: ${MAG_KNOWLEDGE_KEY:}
+    embedding:
+      base-url: ${MAG_KNOWLEDGE_EMBEDDING_BASE_URL:http://127.0.0.1:11434/v1}
+      api-key: ${MAG_KNOWLEDGE_EMBEDDING_API_KEY:ollama}
+      model: ${MAG_KNOWLEDGE_EMBEDDING_MODEL:nomic-embed-text}
+      dim: ${MAG_KNOWLEDGE_EMBEDDING_DIM:768}
+      timeout-seconds: ${MAG_KNOWLEDGE_EMBEDDING_TIMEOUT:60}
+      # 阶段3：经 model-gateway 转发（非空时启用，与 base-url 互斥）
+      gateway-url: ${MAG_KNOWLEDGE_EMBEDDING_GATEWAY_URL:}
+      gateway-key: ${MAG_KNOWLEDGE_EMBEDDING_GATEWAY_KEY:}
+    chunk:
+      strategy: ${MAG_KNOWLEDGE_CHUNK_STRATEGY:parent_child}
+      max-chars: ${MAG_KNOWLEDGE_CHUNK_MAX_CHARS:500}
+      overlap-chars: ${MAG_KNOWLEDGE_CHUNK_OVERLAP:80}
+      parent-max-chars: ${MAG_KNOWLEDGE_CHUNK_PARENT_MAX:1500}
+    search:
+      default-top-k: ${MAG_KNOWLEDGE_TOP_K:5}
+      max-top-k: 20
+      max-content-length: 200000
+      # dense | sparse | bm25 | hybrid（dense+bm25+trgm RRF）
+      default-mode: ${MAG_KNOWLEDGE_SEARCH_MODE:hybrid}
+      sparse-min-score: ${MAG_KNOWLEDGE_SPARSE_MIN_SCORE:0.2}
+      candidate-multiplier: ${MAG_KNOWLEDGE_CANDIDATE_MULTIPLIER:4}
+      rrf-k: ${MAG_KNOWLEDGE_RRF_K:60}
+      expand-parent: ${MAG_KNOWLEDGE_EXPAND_PARENT:true}
+      # 图扩展：同文档邻接 + 同 parent 兄弟 leaf（请求可覆盖）
+      graph-expand: ${MAG_KNOWLEDGE_GRAPH_EXPAND:false}
+      graph-neighbor-window: ${MAG_KNOWLEDGE_GRAPH_NEIGHBOR_WINDOW:1}
+      graph-sibling-limit: ${MAG_KNOWLEDGE_GRAPH_SIBLING_LIMIT:3}
+    rerank:
+      # none | cross_encoder（需 MAG_KNOWLEDGE_RERANK_URL，如 TEI/Jina）
+      mode: ${MAG_KNOWLEDGE_RERANK_MODE:none}
+      base-url: ${MAG_KNOWLEDGE_RERANK_URL:}
+      api-key: ${MAG_KNOWLEDGE_RERANK_API_KEY:}
+      model: ${MAG_KNOWLEDGE_RERANK_MODEL:bge-reranker-v2-m3}
+      timeout-seconds: 30
+      candidate-k: 20
+      final-k: 5
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name:mag-knowledge-service}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 50ms,100ms,250ms,500ms,1s,2s,5s,15s
+
+logging:
+  level:
+    org.mag: info

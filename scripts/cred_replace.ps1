@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $ROOT = (Get-Location).Path
 $files = @(
   'scripts\gs_dbg.ps1','scripts\gs_check.py','scripts\gs_persist.ps1','scripts\gs_final_evidence.ps1',
@@ -12,7 +12,9 @@ foreach ($rel in $files) {
     $f = Join-Path $ROOT $rel
     if (-not (Test-Path $f)) { Write-Output "  SKIP missing: $rel"; continue }
     $t = [IO.File]::ReadAllText($f)
-    $t2 = $t.Replace('geoserver123', 'MagGeos@2026').Replace('-proot', '-pMagDB@2026').Replace('admin:geoserver123', 'admin:MagGeos@2026')
+    $geo = $env:MAG_GEOSERVER_PASSWORD
+    if (-not $geo) { throw 'MAG_GEOSERVER_PASSWORD is not set' }
+    $t2 = $t.Replace('geoserver123', $geo).Replace('-proot', '-pMagDB@2026').Replace('admin:geoserver123', "admin:$geo")
     if ($t2 -ne $t) {
         [IO.File]::WriteAllText($f, $t2, [Text.Encoding]::UTF8)
         Write-Output "  updated: $rel"

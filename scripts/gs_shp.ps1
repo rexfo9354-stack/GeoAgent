@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 $ROOT = (Get-Location).Path
 $src = Join-Path $ROOT 'scripts\gsdata'
 

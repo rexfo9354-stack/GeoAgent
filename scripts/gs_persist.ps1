@@ -14,7 +14,7 @@ docker rm -f geoserver 2>&1 | Out-Null
 $cid = docker run -d --name geoserver --restart unless-stopped `
     -p 8081:8080 `
     -e GEOSERVER_ADMIN_USER=admin `
-    -e GEOSERVER_ADMIN_PASSWORD=MagGeos@2026 `
+        -e GEOSERVER_ADMIN_PASSWORD=$env:MAG_GEOSERVER_PASSWORD `
     -e TZ=Asia/Shanghai `
     -v "$dataWin`:/opt/geoserver/data_dir" `
     kartoza/geoserver:2.25.0 2>&1
@@ -37,7 +37,7 @@ if (-not $ok) { Write-Output "  WARN not up in 120s" ; docker logs geoserver --t
 
 Write-Output ""
 Write-Output "=== [4/4] auth + layers check ==="
-$hdr = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('admin:MagGeos@2026')) }
+$hdr = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("admin:$env:MAG_GEOSERVER_PASSWORD")) }
 try {
     $r = Invoke-WebRequest 'http://127.0.0.1:8081/geoserver/rest/about/version.xml' -Headers $hdr -UseBasicParsing -TimeoutSec 6 -ErrorAction Stop
     Write-Output ("  REST auth: HTTP " + [int]$r.StatusCode)

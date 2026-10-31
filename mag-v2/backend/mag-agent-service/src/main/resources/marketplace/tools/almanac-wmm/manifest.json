@@ -1,0 +1,43 @@
+{
+  "id": "almanac-wmm",
+  "name": "Almanac magnetic_field（WMM2025）",
+  "vendor": "savecharlie/almanac",
+  "type": "mcp",
+  "category": "geomag-model",
+  "baseUrl": "",
+  "healthPath": "",
+  "timeoutSeconds": 30,
+  "auth": { "optional": true },
+  "capabilities": ["wmm2025", "declination", "secular-variation", "mcp"],
+  "tools": [
+    {
+      "name": "magnetic_field",
+      "bucket": "mcp",
+      "description": "WMM2025：偏角、倾角、总场/水平分量、北东地 XYZ、长期变化。高度为椭球面上 km，有效期 2025.0–2030.0",
+      "sideEffect": false
+    },
+    {
+      "name": "sky_positions",
+      "bucket": "mcp",
+      "description": "Almanac 附带星历（太阳/月亮方位）。与地磁解释无关，可按需勾选",
+      "sideEffect": false
+    }
+  ],
+  "endpoints": [],
+  "runtime": {
+    "transport": "stdio",
+    "command": "uvx almanac-compute",
+    "httpMcp": "Agent 只接 Streamable HTTP MCP。官方镜像是 stdio，需自行桥成 HTTP 后再把端点填到安装框",
+    "docs": "https://github.com/savecharlie/almanac"
+  },
+  "install": {
+    "writes": ["redis mag:agent:tool-market:bindings", "可选：运行时登记 MCP server almanac-wmm"],
+    "appToolsExample": ["mcp:magnetic_field"],
+    "notes": "安装框填写 HTTP MCP 端点才会登记。主机必须在 MAG_AGENT_MCP_ALLOWED_HOSTS 内。stdio 不会自动拉起进程。"
+  },
+  "description": "与地磁最贴近的公开 MCP：WMM2025 确定性球谐，不经 LLM 回忆偏角。官方传输是 stdio（uvx almanac-compute）；本市场安装只接受可访问的 HTTP MCP 端点。",
+  "docsUrl": "https://github.com/savecharlie/almanac",
+  "icon": "🧭",
+  "sort": 20,
+  "status": "external"
+}

@@ -1,0 +1,33 @@
+{
+  "id": "chaosmagpy",
+  "name": "ChaosMagPy / CHAOS",
+  "vendor": "ancklo/ChaosMagPy",
+  "type": "library",
+  "category": "geomag-model",
+  "baseUrl": "https://github.com/ancklo/ChaosMagPy",
+  "healthPath": "",
+  "timeoutSeconds": 60,
+  "auth": { "optional": true },
+  "capabilities": ["core-field", "lithosphere", "magnetosphere"],
+  "tools": [
+    {
+      "name": "chaosField",
+      "bucket": "library",
+      "description": "主场 + 岩石圈 + 磁层细分。科研向，需系数文件与自封服务，当前不可调用",
+      "sideEffect": false
+    }
+  ],
+  "runtime": {
+    "package": "chaosmagpy",
+    "note": "系数与时间覆盖随 CHAOS 版本变化，未随市场下发"
+  },
+  "install": {
+    "writes": ["redis 目录登记，enabled=false"],
+    "notes": "只登记意图，不下载系数、不启容器。"
+  },
+  "description": "CHAOS 模型：主磁场、岩石圈场和磁层场可以分开。适合科研对照，不是对话里的现成工具。封装前不要把结果说成已计算。",
+  "docsUrl": "https://github.com/ancklo/ChaosMagPy",
+  "icon": "🧪",
+  "sort": 70,
+  "status": "catalog"
+}

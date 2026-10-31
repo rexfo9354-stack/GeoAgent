@@ -9,6 +9,8 @@
     {
      "id": 513,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-014",
      "model": "DJI-M300",
      "hardwareVersion": null,
@@ -23,11 +25,13 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-11 09:52:42",
-     "updatedAt": "2026-09-11 09:52:42"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 505,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-005",
      "model": "MagUAV-Lite",
      "hardwareVersion": "HW-1.0",
@@ -42,11 +46,13 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-10 22:30:22",
-     "updatedAt": "2026-09-10 22:30:22"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 506,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-006",
      "model": "MagUAV-X10",
      "hardwareVersion": "HW-1.3",
@@ -61,11 +67,13 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-10 22:30:22",
-     "updatedAt": "2026-09-10 22:30:22"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 507,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-007",
      "model": "MagUAV-X10",
      "hardwareVersion": "HW-1.2",
@@ -80,11 +88,13 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-10 22:30:22",
-     "updatedAt": "2026-09-10 22:30:22"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 508,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-008",
      "model": "MagUAV-X10",
      "hardwareVersion": "HW-1.3",
@@ -99,11 +109,13 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-10 22:30:22",
-     "updatedAt": "2026-09-10 22:30:22"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 509,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-009",
      "model": "MagUAV-X10",
      "hardwareVersion": "HW-1.2",
@@ -118,11 +130,13 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-10 22:30:22",
-     "updatedAt": "2026-09-10 22:30:22"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 510,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-010",
      "model": "MagUAV-Lite",
      "hardwareVersion": "HW-1.1",
@@ -137,11 +151,13 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-10 22:30:22",
-     "updatedAt": "2026-09-10 22:30:22"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 511,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-011",
      "model": "MagUAV-X10",
      "hardwareVersion": "HW-1.2",
@@ -156,11 +172,13 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-10 22:30:22",
-     "updatedAt": "2026-09-10 22:30:22"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 501,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-001",
      "model": "MagUAV-X10",
      "hardwareVersion": "HW-1.2",
@@ -175,11 +193,13 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-10 21:55:23",
-     "updatedAt": "2026-09-10 21:55:23"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 502,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-002",
      "model": "MagUAV-X10",
      "hardwareVersion": "HW-1.2",
@@ -194,11 +214,13 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-10 21:55:23",
-     "updatedAt": "2026-09-10 21:55:23"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 503,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-003",
      "model": "MagUAV-Lite",
      "hardwareVersion": "HW-1.0",
@@ -213,11 +235,13 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-10 21:55:23",
-     "updatedAt": "2026-10-08 19:11:22"
+     "updatedAt": "2026-10-20 11:36:03"
     },
     {
      "id": 504,
      "tenantId": 1,
+     "deptId": null,
+     "createdBy": "admin",
      "sn": "UAV-004",
      "model": "MagUAV-X10",
      "hardwareVersion": "HW-1.3",
@@ -232,7 +256,7 @@
      "params": null,
      "status": "active",
      "createdAt": "2026-09-10 21:55:23",
-     "updatedAt": "2026-09-10 21:55:23"
+     "updatedAt": "2026-10-20 11:36:03"
     }
    ]
   }

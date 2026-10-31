@@ -1,0 +1,15 @@
+{
+  "id": "openai",
+  "name": "OpenAI",
+  "vendor": "OpenAI",
+  "type": "openai",
+  "baseUrl": "https://api.openai.com/v1",
+  "defaultModel": "gpt-4o-mini",
+  "models": ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "o4-mini"],
+  "timeoutSeconds": 120,
+  "capabilities": ["chat", "reasoning", "tools", "vision"],
+  "description": "OpenAI 官方 Chat Completions；网关以 OpenAI 兼容协议转发。",
+  "docsUrl": "https://platform.openai.com/docs",
+  "icon": "◯",
+  "sort": 5
+}

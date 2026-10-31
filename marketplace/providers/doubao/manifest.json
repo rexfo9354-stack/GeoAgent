@@ -1,0 +1,15 @@
+{
+  "id": "doubao",
+  "name": "火山方舟 · 豆包",
+  "vendor": "ByteDance Volcengine",
+  "type": "openai",
+  "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+  "defaultModel": "doubao-seed-1-6-250615",
+  "models": ["doubao-seed-1-6-250615", "doubao-1-5-pro-32k-250115", "doubao-1-5-lite-32k-250115"],
+  "timeoutSeconds": 120,
+  "capabilities": ["chat", "tools", "vision"],
+  "description": "字节跳动火山方舟（豆包）OpenAI 兼容接口；安装后请将 defaultModel 换成控制台中的推理接入点 ID。",
+  "docsUrl": "https://www.volcengine.com/docs/82379",
+  "icon": "🌋",
+  "sort": 25
+}

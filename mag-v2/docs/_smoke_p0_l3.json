@@ -1,0 +1,27 @@
+﻿[
+    {
+        "name":  "rotate-key",
+        "pass":  true,
+        "detail":  "oldLookupAfterRotateNull=True newOk=True"
+    },
+    {
+        "name":  "mcp-illegal-host",
+        "pass":  true,
+        "detail":  "http=200 code=500 msg=MCP ç®æ ä¸»æºä¸å¨ç½åå: evil.example.comï¼å\u0085è®¸: mag-mcp-server,localhost,127.0.0.1ï¼"
+    },
+    {
+        "name":  "circuit",
+        "pass":  true,
+        "detail":  "code=200 data={\"default\":{\"failures\":4,\"status\":\"CLOSED\",\"openedAt\":0}}"
+    },
+    {
+        "name":  "duty-degrade",
+        "pass":  true,
+        "detail":  "http=200 code=200 degraded=True briefing=ãå¼ç­ç®æ¥ Â· éçº§ãæ±æ»æ¨¡åææ¶ä¸å¯ç¨ï¼ä»¥ä¸ä¸ºééç»æå"
+    },
+    {
+        "name":  "blank-runId-isolation",
+        "pass":  true,
+        "detail":  "run1=run-b27cc075-f017-45eb-89e7-38d1bc64c142 run2=run-9e90e580-79bd-4bb5-9f5f-67ccd70e3be0 code1=200 code2=200"
+    }
+]

@@ -10,10 +10,9 @@ import org.mag.common.core.StringUtils;
  * 支持使用 SpEL 模板表达式定义 SQL 查询条件
  * 内置数据：
  * - {@code user}: 当前登录用户信息，参考 {@link LoginUser}
- * 内置服务：
- * - {@code sdss}: 系统数据权限服务，参考 ISysDataScopeService
+ * 部门及子部门、角色自定义部门在登录时写入 {@code LoginUser}，模板只拼接这份 id 列表。
+ * 领域进程不查询 sys_dept。
  * 如需扩展数据，可以通过 {@link DataPermissionHelper} 进行操作
- * 如需扩展服务，可以通过 ISysDataScopeService 自行编写
  * </p>
  *
  * @author Lion Li
@@ -31,7 +30,7 @@ public enum DataScopeType {
     /**
      * 自定数据权限
      */
-    CUSTOM("2", " #{#deptName} IN ( #{@sdss.getRoleCustom( #user.roleId )} ) ", " 1 = 0 "),
+    CUSTOM("2", " #{#deptName} IN ( #{#user.roleScopeIds()} ) ", " 1 = 0 "),
 
     /**
      * 部门数据权限
@@ -41,7 +40,7 @@ public enum DataScopeType {
     /**
      * 部门及以下数据权限
      */
-    DEPT_AND_CHILD("4", " #{#deptName} IN ( #{@sdss.getDeptAndChild( #user.deptId )} )", " 1 = 0 "),
+    DEPT_AND_CHILD("4", " #{#deptName} IN ( #{#user.deptScopeIds()} )", " 1 = 0 "),
 
     /**
      * 仅本人数据权限
@@ -51,7 +50,7 @@ public enum DataScopeType {
     /**
      * 部门及以下或本人数据权限
      */
-    DEPT_AND_CHILD_OR_SELF("6", " #{#deptName} IN ( #{@sdss.getDeptAndChild( #user.deptId )} ) OR #{#userName} = #{#user.userId} ", " 1 = 0 ");
+    DEPT_AND_CHILD_OR_SELF("6", " #{#deptName} IN ( #{#user.deptScopeIds()} ) OR #{#userName} = #{#user.userId} ", " 1 = 0 ");
 
     /**
      * 数据权限类型编码。

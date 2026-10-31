@@ -27,11 +27,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
+
 sys.path.insert(0, str(Path(__file__).parent))
 import golden_diff as g  # noqa: E402  复用 login_old/login_new/http/shape_of
 
 OLD = g.OLD
 NEW = g.NEW
+MYSQL_PASS = require("MAG_DB_PASSWORD")
 PREFIX = "E2E-GIS"  # 牺牲行命名前缀（连字符非 LIKE 通配符）
 BASE = {"spatial": 15, "audit": 0, "dict": 65, "pg": 15}
 
@@ -55,7 +60,7 @@ def check(name, cond, detail=""):
 
 def mysql(q):
     r = subprocess.run(
-        ["docker", "exec", "ruoyi-mysql", "mysql", "-uroot", "-pMagDB@2026",
+        ["docker", "exec", "ruoyi-mysql", "mysql", "-uroot", "-p" + MYSQL_PASS,
          "-D", "ry-vue", "-N", "-e", q],
         capture_output=True, text=True, timeout=30)
     if r.returncode != 0:
@@ -78,7 +83,7 @@ def num(rows):
 
 
 def op(base_url, auth, method, path, body=None):
-    status, raw = g.http(method, base_url + path, auth, body)
+    status, raw = g.http(method, g.route_base(base_url, path) + path, auth, body)
     try:
         payload = json.loads(raw)
     except Exception:

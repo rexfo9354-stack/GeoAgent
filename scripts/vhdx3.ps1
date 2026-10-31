@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 Write-Output "=== 1) settings-store.json (disk related keys) ==="
 $settings = "$env:APPDATA\Docker\settings-store.json"
 Get-Content $settings -Raw | ForEach-Object {

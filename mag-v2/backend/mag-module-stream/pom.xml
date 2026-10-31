@@ -12,7 +12,7 @@
 
     <artifactId>mag-module-stream</artifactId>
     <name>mag-module-stream</name>
-    <description>数据流模块：/mag/stream/ingest 网关回传落库 + /mag/monitor/metrics 指标</description>
+    <description>数据流模块：/mag/stream/ingest 网关回传落库 + /mag/monitor/metrics 指标 + transfer_job 传输域</description>
 
     <dependencies>
         <dependency>
@@ -21,7 +21,15 @@
         </dependency>
         <dependency>
             <groupId>org.mag</groupId>
-            <artifactId>mag-module-biz</artifactId>
+            <artifactId>mag-infra</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.mag</groupId>
+            <artifactId>mag-module-domain-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.mag</groupId>
+            <artifactId>mag-module-remote</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

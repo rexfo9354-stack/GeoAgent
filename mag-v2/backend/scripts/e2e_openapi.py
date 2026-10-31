@@ -33,6 +33,9 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
 sys.path.insert(0, str(Path(__file__).parent))
 import golden_diff as g  # noqa: E402  复用 OLD/NEW/MAG_CLIENT_ID/MAG_CLIENT_SECRET_STORED/deep_eq
@@ -45,6 +48,7 @@ except Exception:
 
 OLD = g.OLD
 NEW = g.NEW
+MYSQL_PASS = require("MAG_DB_PASSWORD")
 SECRET_STORED = "e2e-openapi-secret"  # 牺牲行存储值（明文即存储值，签名与换票两支均可用）
 SIGNED_PATH = "/open-api/mag/bootstrap"
 
@@ -68,7 +72,7 @@ def check(name, cond, detail=""):
 
 def mysql(q):
     r = subprocess.run(
-        ["docker", "exec", "ruoyi-mysql", "mysql", "-uroot", "-pMagDB@2026",
+        ["docker", "exec", "ruoyi-mysql", "mysql", "-uroot", "-p" + MYSQL_PASS,
          "-D", "ry-vue", "-N", "-e", q],
         capture_output=True, text=True, timeout=30)
     if r.returncode != 0:

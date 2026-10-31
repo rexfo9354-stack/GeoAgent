@@ -57,4 +57,45 @@ public class LoginUser implements Serializable {
      * 该字段在按角色迭代过滤条件时被逐次覆写，非持久业务字段（对齐旧系统 LoginUser.roleId）。
      */
     private Long roleId;
+
+    /**
+     * 登录时由 mag-server 展开的「本部门及子部门」id，逗号分隔。
+     * 领域进程不再查询 sys_dept。
+     */
+    private String deptAndChildRaw;
+
+    /**
+     * 登录时展开的角色自定义部门，形如 {@code 角色id=部门id,部门id|角色id=...}。
+     */
+    private String roleDeptRaw;
+
+    /** 数据权限模板调用。只接受数字和逗号，避免把会话内容拼进 SQL。 */
+    public String deptScopeIds() {
+        return idsOrDeny(deptAndChildRaw);
+    }
+
+    /** 数据权限模板调用。取当前 {@link #roleId} 对应的部门 id 列表。 */
+    public String roleScopeIds() {
+        if (roleId == null || roleDeptRaw == null || roleDeptRaw.isBlank()) {
+            return "-1";
+        }
+        String prefix = roleId + "=";
+        for (String part : roleDeptRaw.split("\\|")) {
+            if (part.startsWith(prefix)) {
+                return idsOrDeny(part.substring(prefix.length()));
+            }
+        }
+        return "-1";
+    }
+
+    public boolean deptScopeReady() {
+        return deptAndChildRaw != null;
+    }
+
+    private static String idsOrDeny(String raw) {
+        if (raw == null || !raw.matches("[0-9]+(,[0-9]+)*")) {
+            return "-1";
+        }
+        return raw;
+    }
 }

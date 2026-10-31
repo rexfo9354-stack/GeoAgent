@@ -708,9 +708,164 @@
        ]
       ]
      }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "id": 131,
+      "tenantId": 1,
+      "objType": "map_note",
+      "projectId": 1,
+      "name": "标注",
+      "code": "DR-1792676982000",
+      "description": "标注",
+      "geometry": "{\"type\": \"Point\", \"coordinates\": [121.151053, 31.441722]}",
+      "altitudeMin": "0.00",
+      "altitudeMax": "200.00",
+      "attrs": "{\"text\": \"标注\"}",
+      "status": "active",
+      "version": 1,
+      "validFrom": null,
+      "validTo": null,
+      "createdBy": "admin",
+      "updatedBy": "admin",
+      "createdAt": "2026-10-22 21:49:42",
+      "updatedAt": "2026-10-22 21:49:42"
+     },
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       121.151053,
+       31.441722
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "id": 132,
+      "tenantId": 1,
+      "objType": "map_note",
+      "projectId": 1,
+      "name": "标注",
+      "code": "DR-1792676982408",
+      "description": "标注",
+      "geometry": "{\"type\": \"Point\", \"coordinates\": [121.296622, 31.172442]}",
+      "altitudeMin": "0.00",
+      "altitudeMax": "200.00",
+      "attrs": "{\"text\": \"标注\"}",
+      "status": "active",
+      "version": 1,
+      "validFrom": null,
+      "validTo": null,
+      "createdBy": "admin",
+      "updatedBy": "admin",
+      "createdAt": "2026-10-22 21:49:42",
+      "updatedAt": "2026-10-22 21:49:42"
+     },
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       121.296622,
+       31.172442
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "id": 133,
+      "tenantId": 1,
+      "objType": "map_note",
+      "projectId": 1,
+      "name": "标注",
+      "code": "DR-1792676982824",
+      "description": "标注",
+      "geometry": "{\"type\": \"Point\", \"coordinates\": [121.602866, 31.308645]}",
+      "altitudeMin": "0.00",
+      "altitudeMax": "200.00",
+      "attrs": "{\"text\": \"标注\"}",
+      "status": "active",
+      "version": 1,
+      "validFrom": null,
+      "validTo": null,
+      "createdBy": "admin",
+      "updatedBy": "admin",
+      "createdAt": "2026-10-22 21:49:42",
+      "updatedAt": "2026-10-22 21:49:42"
+     },
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       121.602866,
+       31.308645
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "id": 134,
+      "tenantId": 1,
+      "objType": "map_note",
+      "projectId": 1,
+      "name": "标注",
+      "code": "DR-1792676983440",
+      "description": "标注",
+      "geometry": "{\"type\": \"Point\", \"coordinates\": [121.311706, 31.163042]}",
+      "altitudeMin": "0.00",
+      "altitudeMax": "200.00",
+      "attrs": "{\"text\": \"标注\"}",
+      "status": "active",
+      "version": 1,
+      "validFrom": null,
+      "validTo": null,
+      "createdBy": "admin",
+      "updatedBy": "admin",
+      "createdAt": "2026-10-22 21:49:43",
+      "updatedAt": "2026-10-22 21:49:43"
+     },
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       121.311706,
+       31.163042
+      ]
+     }
+    },
+    {
+     "type": "Feature",
+     "properties": {
+      "id": 135,
+      "tenantId": 1,
+      "objType": "map_note",
+      "projectId": 1,
+      "name": "标注",
+      "code": "DR-1792676985329",
+      "description": "标注",
+      "geometry": "{\"type\": \"Point\", \"coordinates\": [121.500533, 31.374914]}",
+      "altitudeMin": "0.00",
+      "altitudeMax": "200.00",
+      "attrs": "{\"text\": \"标注\"}",
+      "status": "active",
+      "version": 1,
+      "validFrom": null,
+      "validTo": null,
+      "createdBy": "admin",
+      "updatedBy": "admin",
+      "createdAt": "2026-10-22 21:49:45",
+      "updatedAt": "2026-10-22 21:49:45"
+     },
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       121.500533,
+       31.374914
+      ]
+     }
     }
    ],
-   "count": 15
+   "count": 20
   }
  }
 }

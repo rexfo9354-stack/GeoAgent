@@ -45,6 +45,16 @@ type DockerCtl struct {
 	Containers []string `yaml:"containers"`
 }
 
+// Service 一个微服务的展示与启动项。状态来自容器健康检查，不探测宿主机端口。
+type Service struct {
+	Name      string `yaml:"name"`
+	Title     string `yaml:"title"`
+	Container string `yaml:"container"`
+	Port      int    `yaml:"port"`
+	Role      string `yaml:"role"`
+	Group     string `yaml:"group"`
+}
+
 // Gateway 设备网关(Go 业务)管理配置。
 type Gateway struct {
 	Dir        string   `yaml:"dir"`
@@ -77,9 +87,10 @@ type Config struct {
 	Gateway Gateway    `yaml:"gateway"`
 	Broker  Broker     `yaml:"broker"`
 	Probe   Probe      `yaml:"probe"`
-	Java    Java       `yaml:"java"`
-	Vue     Vue        `yaml:"vue"`
-	Docker  DockerCtl  `yaml:"docker"`
+	Java     Java       `yaml:"java"`
+	Vue      Vue        `yaml:"vue"`
+	Docker   DockerCtl  `yaml:"docker"`
+	Services []Service  `yaml:"services"`
 
 	// 加载来源（用于展示）
 	Source string `yaml:"-"`

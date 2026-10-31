@@ -1,0 +1,28 @@
+server:
+  port: ${SERVER_PORT:8090}
+
+spring:
+  application:
+    name: mag-mcp-server
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+mag:
+  agent:
+    tool-key: ${MAG_AGENT_TOOL_KEY:}
+    platform-base-url: ${MAG_AGENT_PLATFORM_BASE_URL:http://127.0.0.1:8083}
+    http:
+      connect-timeout-ms: ${MAG_MCP_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${MAG_MCP_READ_TIMEOUT_MS:15000}

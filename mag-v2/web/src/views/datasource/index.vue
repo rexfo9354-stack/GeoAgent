@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import PageHead from '@/components/PageHead.vue';
 import {
@@ -11,6 +12,28 @@ import {
   updateDataSource
 } from '@/api/mag/datasource';
 import type { MagDataSource } from '@/api/mag/types';
+import { useProductionLineage } from '@/composables/useProductionLineage';
+import { evaluateDatasourceReadiness } from '@/composables/useDatasourceReadiness';
+
+const route = useRoute();
+const lineage = useProductionLineage();
+
+function readiness(row: MagDataSource | null) {
+  return evaluateDatasourceReadiness(row);
+}
+
+function openProdFrom(row: MagDataSource) {
+  const r = evaluateDatasourceReadiness(row);
+  if (!r.ready) {
+    ElMessage.warning('未通过可入产预检，请先补齐批次/状态/记录数/数据量');
+    return;
+  }
+  lineage.toProduction({
+    batch: row.batchNo,
+    missionId: row.taskId,
+    create: true
+  });
+}
 
 const SOURCE_TYPE: Record<string, { label: string; tag: 'primary' | 'success' | 'info' | 'warning' | 'danger' }> = {
   terminal: { label: '终端采集', tag: 'primary' },
@@ -231,9 +254,28 @@ function fmtSize(v?: number | null) {
   return `${(v / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
-onMounted(() => {
-  load();
-  loadBootstrap();
+onMounted(async () => {
+  const q = route.query;
+  const focusId = Number(q.id);
+  const batchNo = typeof q.batchNo === 'string' ? q.batchNo : '';
+  await Promise.all([load(), loadBootstrap()]);
+  if (Number.isFinite(focusId) && focusId > 0) {
+    const hit = rows.value.find((r) => r.id === focusId);
+    if (hit) await openDetail(hit);
+    else {
+      try {
+        const res = await getDataSource(focusId);
+        if (res.data) await openDetail(res.data);
+      } catch {
+        /* ignore */
+      }
+    }
+  } else if (batchNo) {
+    const hit =
+      rows.value.find((r) => r.batchNo === batchNo) ??
+      rows.value.find((r) => r.name?.includes(batchNo));
+    if (hit) await openDetail(hit);
+  }
 });
 </script>
 
@@ -325,12 +367,35 @@ onMounted(() => {
           <template #default="{ row }">{{ fmtSize(row.totalSize) }}</template>
         </el-table-column>
         <el-table-column prop="batchNo" label="批次" width="140" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.batchNo || '—' }}</template>
+          <template #default="{ row }">
+            <el-button
+              v-if="row.batchNo"
+              link
+              type="primary"
+              @click="lineage.toProduction({ batch: row.batchNo })"
+            >{{ row.batchNo }}</el-button>
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="可入产" width="90">
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              :type="readiness(row).ready ? 'success' : 'info'"
+              effect="light"
+            >{{ readiness(row).ready ? '通过' : '未过' }}</el-tag>
+          </template>
         </el-table-column>
         <el-table-column prop="createdAt" label="创建时间" min-width="165" />
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button
+              link
+              type="success"
+              :disabled="!readiness(row).ready"
+              @click="openProdFrom(row)"
+            >开生产</el-button>
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button link type="danger" @click="remove(row)">删除</el-button>
           </template>
@@ -400,16 +465,67 @@ onMounted(() => {
         <el-descriptions-item label="状态">
           <el-tag size="small" :type="stTag(detail.status)">{{ stLabel(detail.status) }}</el-tag>
         </el-descriptions-item>
-        <el-descriptions-item label="批次">{{ detail.batchNo || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="批次">
+          <el-button
+            v-if="detail.batchNo"
+            link
+            type="primary"
+            @click="lineage.toProduction({ batch: detail.batchNo })"
+          >{{ detail.batchNo }}</el-button>
+          <span v-else>—</span>
+        </el-descriptions-item>
         <el-descriptions-item label="关联设备">{{ detail.deviceId ?? '—' }}</el-descriptions-item>
-        <el-descriptions-item label="关联任务">{{ detail.taskId ?? '—' }}</el-descriptions-item>
+        <el-descriptions-item label="关联任务">
+          <el-button
+            v-if="detail.taskId"
+            link
+            type="primary"
+            @click="lineage.toMission(detail.taskId)"
+          >#{{ detail.taskId }}</el-button>
+          <span v-else>—</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="下游生产">
+          <el-button
+            v-if="detail.batchNo"
+            link
+            type="primary"
+            @click="lineage.toProduction({ batch: detail.batchNo })"
+          >按批次查看作业</el-button>
+          <span v-else>—</span>
+        </el-descriptions-item>
         <el-descriptions-item label="记录数">{{ fmtNum(detail.recordCount) }}</el-descriptions-item>
         <el-descriptions-item label="数据量">{{ fmtSize(detail.totalSize) }}</el-descriptions-item>
         <el-descriptions-item label="租户">{{ detail.tenantId ?? '—' }}</el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ detail.createdAt || '—' }}</el-descriptions-item>
       </el-descriptions>
+
+      <div v-if="detail" class="ready-box">
+        <div class="ready-title">
+          可入产预检
+          <el-tag
+            size="small"
+            :type="readiness(detail).ready ? 'success' : 'warning'"
+            effect="light"
+          >{{ readiness(detail).ready ? '全部通过' : '未通过' }}</el-tag>
+        </div>
+        <div v-for="c in readiness(detail).checks" :key="c.key" class="ready-row">
+          <span :class="c.pass ? 'ok' : 'bad'">{{ c.pass ? '✓' : '✗' }} {{ c.label }}</span>
+          <span class="ready-detail">{{ c.detail }}</span>
+        </div>
+      </div>
       <template #footer>
         <el-button @click="drawer = false">关闭</el-button>
+        <el-button
+          type="success"
+          :disabled="!detail || !readiness(detail).ready"
+          @click="detail && openProdFrom(detail)"
+        >开生产</el-button>
+        <el-button
+          v-if="detail?.batchNo"
+          type="primary"
+          plain
+          @click="lineage.toProduction({ batch: detail.batchNo })"
+        >查看作业</el-button>
         <el-button type="primary" @click="detail && (openEdit(detail), (drawer = false))">编辑</el-button>
       </template>
     </el-drawer>
@@ -477,5 +593,36 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.ready-box {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hud-border, #1e3a5f);
+}
+.ready-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--hud-muted);
+  margin-bottom: 8px;
+}
+.ready-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 0;
+  font-size: 13px;
+  border-bottom: 1px dashed rgba(30, 58, 95, 0.45);
+}
+.ready-row .ok {
+  color: var(--hud-green, #00e676);
+}
+.ready-row .bad {
+  color: var(--hud-red, #ff4d4f);
+}
+.ready-detail {
+  color: var(--hud-muted);
+  font-size: 12px;
 }
 </style>

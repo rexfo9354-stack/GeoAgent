@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { navGroups } from '@/config/prototype-nav';
+import { navGroups, systemMenuGroups } from '@/config/prototype-nav';
 import { adminNavGroups } from '@/config/admin-nav';
 import { useUserStore } from '@/store/user';
 import { useAccess } from '@/composables/useAccess';
 import { fetchLoginTenants, switchTenant, type TenantLoginOption } from '@/api/system/tenant';
+import { difyLogout, difySso } from '@/api/mag/dify';
 import { toastErr, toastOk } from '@/utils/admin';
+import DutyChat from '@/components/DutyChat.vue';
+import SideNav from '@/components/SideNav.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -14,6 +17,14 @@ const userStore = useUserStore();
 const access = useAccess();
 const tenantOptions = ref<TenantLoginOption[]>([]);
 const switching = ref(false);
+const sysMenuOpen = ref(false);
+const sysMenuRef = ref<{ hide: () => void } | null>(null);
+
+/** 一组菜单拆成左右两列，一行两个：左列前半，右列后半 */
+function columnOf<T>(items: T[], col: 0 | 1): T[] {
+  const mid = Math.ceil(items.length / 2);
+  return col === 0 ? items.slice(0, mid) : items.slice(mid);
+}
 
 onMounted(async () => {
   if (!userStore.superAdmin) return;
@@ -29,6 +40,11 @@ async function onTenantChange(tenantId: number) {
   if (switching.value || tenantId === userStore.me?.tenantId) return;
   switching.value = true;
   try {
+    try {
+      await difyLogout();
+    } catch {
+      /* 无 Dify 会话时忽略 */
+    }
     await switchTenant(tenantId);
     await userStore.loadMe();
     toastOk('已切换租户');
@@ -37,6 +53,16 @@ async function onTenantChange(tenantId: number) {
     toastErr(e);
   } finally {
     switching.value = false;
+  }
+}
+
+async function openDifyConsole() {
+  try {
+    const res = await difySso();
+    const url = res.data?.redirect || 'http://127.0.0.1:3080/apps';
+    window.location.href = url;
+  } catch (e) {
+    toastErr(e);
   }
 }
 
@@ -51,7 +77,25 @@ const adminGroups = computed(() =>
     .map((g) => ({ ...g, items: g.items.filter((item) => access.canSeeAdmin(item)) }))
     .filter((g) => g.items.length > 0)
 );
+const systemGroups = computed(() =>
+  systemMenuGroups()
+    .map((g) => ({ ...g, items: g.items.filter((item) => access.canSeeBusiness(item.path)) }))
+    .filter((g) => g.items.length > 0)
+);
+/** 系统管理固定在系统菜单最上方，其余管理分组仍跟在业务分组后面 */
+const adminLead = computed(() => adminGroups.value.filter((g) => g.key === 'sys'));
+const adminRest = computed(() => adminGroups.value.filter((g) => g.key !== 'sys'));
+const showSysMenu = computed(() => adminGroups.value.length > 0 || systemGroups.value.length > 0);
 const active = computed(() => route.path);
+
+watch(active, () => {
+  sysMenuOpen.value = false;
+  sysMenuRef.value?.hide();
+});
+
+function onSideExternal(path: string) {
+  if (path === 'dify') void openDifyConsole();
+}
 
 async function onLogout() {
   await userStore.logout();
@@ -61,32 +105,14 @@ async function onLogout() {
 
 <template>
   <el-container class="layout">
-    <el-aside width="220px" class="aside">
+    <el-aside width="232px" class="aside">
+      <div class="aside-frame" aria-hidden="true" />
       <div class="brand">
         <h1>地磁导航平台</h1>
         <p>Magnetic Navigation Console</p>
       </div>
-      <el-scrollbar>
-        <template v-for="g in groups" :key="g.key">
-          <div class="group-title">{{ g.title }}</div>
-          <el-menu :default-active="active" router>
-            <el-menu-item v-for="item in g.items" :key="item.path" :index="`/pp/${item.path}`">
-              {{ item.title }}
-            </el-menu-item>
-          </el-menu>
-        </template>
-
-        <template v-if="adminGroups.length">
-          <div class="divider" />
-          <template v-for="g in adminGroups" :key="g.key">
-            <div class="group-title">{{ g.title }}</div>
-            <el-menu :default-active="active" router>
-              <el-menu-item v-for="item in g.items" :key="item.path" :index="item.path">
-                {{ item.title }}
-              </el-menu-item>
-            </el-menu>
-          </template>
-        </template>
+      <el-scrollbar class="aside-scroll">
+        <SideNav :groups="groups" @open-external="onSideExternal" />
       </el-scrollbar>
     </el-aside>
     <el-container>
@@ -104,6 +130,108 @@ async function onLogout() {
           >
             <el-option v-for="t in tenantOptions" :key="t.id" :label="t.tenantName" :value="t.id" />
           </el-select>
+          <el-popover
+            v-if="showSysMenu"
+            ref="sysMenuRef"
+            trigger="click"
+            placement="bottom-start"
+            :width="320"
+            :show-arrow="false"
+            popper-class="sys-menu-pop"
+            @after-enter="sysMenuOpen = true"
+            @after-leave="sysMenuOpen = false"
+          >
+            <template #reference>
+              <button type="button" class="sys-menu-btn" :class="{ open: sysMenuOpen }">系统菜单</button>
+            </template>
+            <div class="sys-panel">
+              <section v-for="g in adminLead" :key="g.key" class="sys-group">
+                <div class="sys-group-title">{{ g.title }}</div>
+                <div class="sys-cols">
+                  <div class="sys-col">
+                    <router-link
+                      v-for="item in columnOf(g.items, 0)"
+                      :key="item.path"
+                      :to="item.path"
+                      class="sys-item"
+                      :class="{ active: active === item.path }"
+                    >
+                      {{ item.title }}
+                    </router-link>
+                  </div>
+                  <div v-if="columnOf(g.items, 1).length" class="sys-col">
+                    <router-link
+                      v-for="item in columnOf(g.items, 1)"
+                      :key="item.path"
+                      :to="item.path"
+                      class="sys-item"
+                      :class="{ active: active === item.path }"
+                    >
+                      {{ item.title }}
+                    </router-link>
+                  </div>
+                </div>
+              </section>
+              <section v-for="g in systemGroups" :key="g.key" class="sys-group">
+                <div class="sys-group-title">{{ g.title }}</div>
+                <div class="sys-cols">
+                  <div class="sys-col">
+                    <template v-for="item in columnOf(g.items, 0)" :key="item.path">
+                      <a v-if="item.path === 'dify'" href="#" class="sys-item" @click.prevent="openDifyConsole">{{ item.title }}</a>
+                      <router-link
+                        v-else
+                        :to="`/pp/${item.path}`"
+                        class="sys-item"
+                        :class="{ active: active === `/pp/${item.path}` }"
+                      >
+                        {{ item.title }}
+                      </router-link>
+                    </template>
+                  </div>
+                  <div v-if="columnOf(g.items, 1).length" class="sys-col">
+                    <template v-for="item in columnOf(g.items, 1)" :key="item.path">
+                      <a v-if="item.path === 'dify'" href="#" class="sys-item" @click.prevent="openDifyConsole">{{ item.title }}</a>
+                      <router-link
+                        v-else
+                        :to="`/pp/${item.path}`"
+                        class="sys-item"
+                        :class="{ active: active === `/pp/${item.path}` }"
+                      >
+                        {{ item.title }}
+                      </router-link>
+                    </template>
+                  </div>
+                </div>
+              </section>
+              <section v-for="g in adminRest" :key="g.key" class="sys-group">
+                <div class="sys-group-title">{{ g.title }}</div>
+                <div class="sys-cols">
+                  <div class="sys-col">
+                    <router-link
+                      v-for="item in columnOf(g.items, 0)"
+                      :key="item.path"
+                      :to="item.path"
+                      class="sys-item"
+                      :class="{ active: active === item.path }"
+                    >
+                      {{ item.title }}
+                    </router-link>
+                  </div>
+                  <div v-if="columnOf(g.items, 1).length" class="sys-col">
+                    <router-link
+                      v-for="item in columnOf(g.items, 1)"
+                      :key="item.path"
+                      :to="item.path"
+                      class="sys-item"
+                      :class="{ active: active === item.path }"
+                    >
+                      {{ item.title }}
+                    </router-link>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </el-popover>
           <span class="user-name">{{ userStore.me?.nickName || userStore.me?.userName || '用户' }}</span>
           <el-button link type="primary" @click="onLogout">退出</el-button>
         </div>
@@ -112,6 +240,8 @@ async function onLogout() {
         <router-view />
       </el-main>
     </el-container>
+    <!-- gis-map 使用页面级「智航对话」，避免双 FAB -->
+    <DutyChat v-if="!active.includes('/pp/gis-map')" />
   </el-container>
 </template>
 
@@ -120,17 +250,52 @@ async function onLogout() {
   height: 100vh;
 }
 .aside {
-  background: var(--hud-panel, #0c1018);
-  border-right: 1px solid var(--hud-border, #1e3a5f);
+  position: relative;
+  background:
+    linear-gradient(rgba(0, 212, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 212, 255, 0.035) 1px, transparent 1px),
+    var(--hud-panel, #0c1018);
+  background-size: 18px 18px, 18px 18px, auto;
+  border-right: 1px solid rgba(0, 212, 255, 0.35);
   color: var(--hud-text, var(--hud-accent-dim));
   display: flex;
   flex-direction: column;
+  box-shadow: inset -1px 0 0 rgba(0, 212, 255, 0.12);
+}
+.aside-frame {
+  pointer-events: none;
+  position: absolute;
+  inset: 6px 6px 6px 6px;
+  border: 1px solid rgba(0, 212, 255, 0.28);
+  z-index: 1;
+}
+.aside-frame::before,
+.aside-frame::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: var(--hud-accent, #00d4ff);
+  border-style: solid;
+}
+.aside-frame::before {
+  top: -1px;
+  right: -1px;
+  border-width: 2px 2px 0 0;
+}
+.aside-frame::after {
+  bottom: -1px;
+  left: -1px;
+  border-width: 0 0 2px 2px;
 }
 .brand {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--hud-border, #1e3a5f);
+  position: relative;
+  z-index: 2;
+  margin: 10px 10px 0;
+  padding: 12px 12px 10px;
+  border: 1px solid rgba(0, 212, 255, 0.22);
   border-left: 3px solid var(--hud-accent, #00d4ff);
-  background: linear-gradient(90deg, var(--hud-accent-dim, rgba(0, 212, 255, 0.12)), transparent);
+  background: linear-gradient(90deg, rgba(0, 212, 255, 0.14), transparent 70%);
 }
 .brand h1 {
   margin: 0;
@@ -148,40 +313,12 @@ async function onLogout() {
   color: var(--hud-muted, #6b8299);
   font-family: var(--hud-mono, monospace);
 }
-.group-title {
-  padding: 12px 16px 4px;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-  color: var(--hud-muted, #6b8299);
-}
-.divider {
-  height: 1px;
-  margin: 12px 16px;
-  background: var(--hud-border, #1e3a5f);
-}
-.aside :deep(.el-menu) {
-  border-right: none;
-  background: transparent;
-  --el-menu-bg-color: transparent;
-  --el-menu-text-color: var(--hud-muted, #6b8299);
-  --el-menu-active-color: var(--hud-accent, #00d4ff);
-  --el-menu-hover-bg-color: var(--hud-panel2, #111820);
-  --el-menu-item-height: 38px;
-}
-.aside :deep(.el-menu-item) {
-  color: var(--hud-muted, #6b8299);
-  font-size: 13px;
-  border-left: 3px solid transparent;
-}
-.aside :deep(.el-menu-item:hover) {
-  color: var(--hud-text, var(--hud-accent-dim));
-  background: var(--hud-panel2, #111820);
-}
-.aside :deep(.el-menu-item.is-active) {
-  color: var(--hud-accent, #00d4ff);
-  background: var(--hud-panel2, #111820);
-  border-left-color: var(--hud-accent, #00d4ff);
+.aside-scroll {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  margin: 4px 4px 8px;
 }
 .header {
   display: flex;
@@ -227,9 +364,76 @@ async function onLogout() {
 .user-name {
   color: var(--hud-text, var(--hud-accent-dim));
 }
+.sys-menu-btn {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--hud-border, #1e3a5f);
+  background: transparent;
+  color: var(--hud-text, #e8f0fe);
+  font-size: 12px;
+  font-family: inherit;
+  line-height: 22px;
+  cursor: pointer;
+}
+.sys-menu-btn:hover,
+.sys-menu-btn.open {
+  color: var(--hud-accent, #00d4ff);
+  background: var(--hud-panel2, #111820);
+}
+.sys-panel {
+  max-height: min(70vh, 640px);
+  overflow: auto;
+}
+.sys-group + .sys-group {
+  margin-top: 16px;
+}
+.sys-group-title {
+  margin-bottom: 8px;
+  color: var(--hud-text, #e8f0fe);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.sys-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.sys-col {
+  display: flex;
+  flex-direction: column;
+  background: #0a1018;
+  border: 1px solid rgba(30, 58, 95, 0.85);
+}
+.sys-item {
+  display: block;
+  padding: 8px 12px;
+  color: #8aa4bb;
+  font-size: 13px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.sys-item:hover {
+  color: var(--hud-text, #e8f0fe);
+  background: rgba(0, 212, 255, 0.06);
+}
+.sys-item.active {
+  color: var(--hud-accent, #00d4ff);
+  background: #101820;
+}
 .main {
   background: var(--hud-bg, #060a0f);
   padding: 16px 20px;
   overflow: auto;
+}
+</style>
+
+<style>
+.sys-menu-pop.el-popover.el-popper {
+  padding: 14px 14px 16px;
+  background: var(--hud-panel, #0c1018);
+  border: 1px solid var(--hud-border, #1e3a5f);
+  border-radius: 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 </style>

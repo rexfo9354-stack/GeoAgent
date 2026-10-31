@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 Write-Output "=== 1) Docker Desktop settings.json ==="
 $settings = "$env:APPDATA\Docker\settings-store.json"
 if (-not (Test-Path $settings)) { $settings = "$env:APPDATA\Docker\settings.json" }

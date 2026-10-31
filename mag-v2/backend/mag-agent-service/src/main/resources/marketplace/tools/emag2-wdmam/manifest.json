@@ -1,0 +1,33 @@
+{
+  "id": "emag2-wdmam",
+  "name": "EMAG2 / WDMAM 网格",
+  "vendor": "NOAA EMAG2 / WDMAM",
+  "type": "library",
+  "category": "gis-product",
+  "baseUrl": "https://www.ncei.noaa.gov/products/emag2",
+  "healthPath": "",
+  "timeoutSeconds": 30,
+  "auth": { "optional": true },
+  "capabilities": ["anomaly-grid", "gis"],
+  "tools": [
+    {
+      "name": "regionalAnomalyGrid",
+      "bucket": "library",
+      "description": "区域磁异常背景网格。偏 GIS/产品，不是对话工具，当前不挂载",
+      "sideEffect": false
+    }
+  ],
+  "runtime": {
+    "products": ["EMAG2", "WDMAM"],
+    "note": "网格产品走地图/专题图层，不进 LC4j 对话白名单"
+  },
+  "install": {
+    "writes": ["redis 目录登记，enabled=false"],
+    "notes": "不要把整幅全球网格塞进 Agent 上下文。"
+  },
+  "description": "区域磁异常背景（EMAG2、WDMAM）。给 GIS 和专题图用，不是对话里逐点朗读的工具。市场只登记，不提供网格下载。",
+  "docsUrl": "https://www.ncei.noaa.gov/products/emag2",
+  "icon": "🗺️",
+  "sort": 90,
+  "status": "catalog"
+}

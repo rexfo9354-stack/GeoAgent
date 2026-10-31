@@ -1,4 +1,4 @@
-# MySQL -> PostGIS -> GeoServer 全链路同步（汇总表「未接入」项一键补齐）
+﻿# MySQL -> PostGIS -> GeoServer 全链路同步（汇总表「未接入」项一键补齐）
 $ErrorActionPreference = 'Stop'
 $ROOT = (Get-Location).Path
 Set-Location $ROOT

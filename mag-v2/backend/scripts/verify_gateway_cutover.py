@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """gateway 回传 URL 迁 8083 —— v2 接收面验证 + 数据落地核查 + 残留清理。
 
-验证对象（匿名入口，网关密钥 X-Mag-Gateway-Key = mag-gw-2026-7f3c9a1e5b2d4c60a9e1）：
+验证对象（匿名入口，网关密钥 X-Mag-Gateway-Key = MAG_GW_INGEST_KEY，见 script/docker/.env）：
   1. /mag/stream/ingest            非法密钥拒绝、合法密钥逐条落库 sys_device_telemetry
   2. /mag/stream/transfer/progress 未知 SN 拒绝；合法 SN 落库 transfer_job（device_id FK 解析）
   3. /mag/stream/mission/reply     既有 mission code + status=1（空转不迁移状态）→ 200
@@ -10,15 +10,22 @@
 用法：python verify_gateway_cutover.py
 """
 import json
+import os
 import subprocess
 import sys
 import time
 import urllib.request
+from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
 sys.stdout.reconfigure(encoding="utf-8")
 
 BASE = "http://127.0.0.1:8083"
-KEY = "mag-gw-2026-7f3c9a1e5b2d4c60a9e1"
+DEVICE = os.environ.get("MAG_DEVICE_BASE", "http://127.0.0.1:8093")
+KEY = require("MAG_GW_INGEST_KEY")
+DB_PASS = require("MAG_DB_PASSWORD")
 TS = time.strftime("%Y%m%d%H%M%S")
 DEV = f"E2E-GW-{TS}"
 JOB = f"E2E-GW-{TS}"
@@ -49,7 +56,7 @@ def call(method, path, body=None, key=None, token=None, base=BASE, timeout=10):
 
 def db_exec(sql):
     cmd = (
-        "docker exec ruoyi-mysql mysql -uroot -pMagDB@2026 -D ry-vue -N -e \"%s\""
+        f"docker exec ruoyi-mysql mysql -uroot -p{DB_PASS} -D ry-vue -N -e \"%s\""
         % sql.replace('"', '\\"')
     )
     try:
@@ -93,7 +100,7 @@ def main():
         sys.exit(2)
 
     # 0) 前置数据：建 device（transfer FK 依赖）与 mission（reply 依赖）
-    code, body = call("POST", "/mag/device", {"sn": DEV, "model": "e2e-gw", "onlineStatus": "REGISTERED"}, token=token)
+    code, body = call("POST", "/mag/device", {"sn": DEV, "model": "e2e-gw", "onlineStatus": "REGISTERED"}, token=token, base=DEVICE)
     check("前置：device 创建", code == 200, f"code={code} body={json.dumps(body, ensure_ascii=False)[:80]}")
     device_id = body.get("data", {}).get("id") if code == 200 else None
 
@@ -149,7 +156,7 @@ def main():
     db_exec(f"DELETE FROM transfer_job WHERE job_code='{JOB}'")
     db_exec("DELETE FROM sys_device_telemetry WHERE device_id LIKE 'E2E-GW-%'")
     if device_id:
-        call("DELETE", f"/mag/device/{device_id}", token=token)
+        call("DELETE", f"/mag/device/{device_id}", token=token, base=DEVICE)
     rc, out = db_exec(f"SELECT id FROM mission WHERE code='{mission_code}' LIMIT 1")
     if rc == 0 and out.strip():
         call("DELETE", f"/mag/mission/{out.strip()}", token=token)

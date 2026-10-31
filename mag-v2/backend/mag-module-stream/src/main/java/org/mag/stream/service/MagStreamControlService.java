@@ -5,6 +5,7 @@ import org.mag.common.core.StringUtils;
 import org.mag.stream.model.MagControlResult;
 import org.mag.stream.model.MagControlStatus;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -17,13 +18,18 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@ConditionalOnProperty(prefix = "mag.stream", name = "api-enabled", havingValue = "true", matchIfMissing = true)
 public class MagStreamControlService {
 
     @Value("${mag.stream.gateway-base-url:http://127.0.0.1:8000}")
     private String gatewayBaseUrl;
 
     private final MagControlAuditService auditService;
-    private final RestTemplate restTemplate = new RestTemplate();
+    /** 阶段0：统一超时 HTTP 客户端 + 任务下发密钥（platform→gateway 方向） */
+    private final RestTemplate restTemplate;
+
+    @Value("${mag.gw.dispatch-key:${mag.stream.gateway-key:}}")
+    private String dispatchKey;
 
     public MagControlResult submit(String deviceId, String pointCode, Object value, String operator, String bizNo) {
         long start = System.currentTimeMillis();
@@ -43,6 +49,9 @@ public class MagStreamControlService {
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
+            if (StringUtils.isNotBlank(dispatchKey)) {
+                headers.set("X-Mag-Gateway-Key", dispatchKey);
+            }
             restTemplate.postForEntity(url, new HttpEntity<>(body, headers), Map.class);
             MagControlResult ok = new MagControlResult();
             ok.setBizNo(bizNo);

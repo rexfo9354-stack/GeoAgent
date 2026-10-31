@@ -72,3 +72,32 @@ docker:
     - geoserver
     - mag-server
     - mag-front
+
+# 面板服务清单。端口是容器内监听端口。group=app 进微服务页，group=infra 进基础设施页。
+services:
+  - { name: mag-front, title: 入口, container: mag-front, port: 80, role: 浏览器入口, group: app }
+  - { name: mag-server, title: 身份与平台, container: mag-server, port: 8083, role: ry-vue, group: app }
+  - { name: mag-device-service, title: 设备, container: mag-device-service, port: 8093, role: mag_device, group: app }
+  - { name: mag-mission-service, title: 任务, container: mag-mission-service, port: 8087, role: mag_mission, group: app }
+  - { name: mag-spatial-service, title: 空间, container: mag-spatial-service, port: 8094, role: mag_spatial, group: app }
+  - { name: mag-stream-service, title: 遥测, container: mag-stream-service, port: 8098, role: mag_tele, group: app }
+  - { name: mag-telemetry-worker, title: 遥测工人, container: mag-telemetry-worker, port: 8086, role: mag_tele, group: app }
+  - { name: mag-product-service, title: 产品, container: mag-product-service, port: 8097, role: mag_prod, group: app }
+  - { name: mag-product-worker, title: 产品工人, container: mag-product-worker, port: 8085, role: mag_prod, group: app }
+  - { name: mag-alarm-service, title: 告警, container: mag-alarm-service, port: 8096, role: mag_alarm, group: app }
+  - { name: mag-agent-service, title: Agent, container: mag-agent-service, port: 8088, role: 调用平台, group: app }
+  - { name: mag-knowledge-service, title: 知识库, container: mag-knowledge-service, port: 8089, role: mag_knowledge, group: app }
+  - { name: mag-model-gateway, title: 模型网关, container: mag-model-gateway, port: 8091, role: mag_knowledge, group: app }
+  - { name: mag-mcp-server, title: MCP, container: mag-mcp-server, port: 8090, role: 工具, group: app }
+  - { name: mag-algo-ppigrf, title: 地磁模型, container: mag-algo-ppigrf, port: 8095, role: 计算, group: app }
+  - { name: device-gateway, title: 设备网关, container: device-gateway, port: 8000, role: 接入, group: app }
+  - { name: ruoyi-mysql, title: MySQL, container: ruoyi-mysql, port: 3306, role: 各业务库, group: infra }
+  - { name: ruoyi-redis, title: Redis, container: ruoyi-redis, port: 6379, role: 登录会话, group: infra }
+  - { name: mag-postgis, title: PostGIS, container: mag-postgis, port: 5432, role: mag_gis, group: infra }
+  - { name: mag-knowledge-db, title: 知识库库, container: mag-knowledge-db, port: 5432, role: mag_knowledge, group: infra }
+  - { name: geoserver, title: GeoServer, container: geoserver, port: 8080, role: 地图, group: infra }
+  - { name: mqtt-broker, title: MQTT, container: mqtt-broker, port: 1883, role: 本机 18831, group: infra }
+  - { name: mag-prometheus, title: Prometheus, container: mag-prometheus, port: 9090, role: 指标, group: infra }
+  - { name: mag-grafana, title: Grafana, container: mag-grafana, port: 3000, role: 本机 3000, group: infra }
+  - { name: mag-n8n, title: n8n, container: mag-n8n, port: 5678, role: 本机 5678, group: infra }
+  - { name: mag-n8n-db, title: n8n 库, container: mag-n8n-db, port: 5432, role: n8n, group: infra }

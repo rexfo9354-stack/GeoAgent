@@ -3,7 +3,13 @@ package org.mag.infra.config;
 import cn.dev33.satoken.interceptor.SaInterceptor;
 import cn.dev33.satoken.router.SaRouter;
 import cn.dev33.satoken.stp.StpUtil;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import org.mag.infra.web.MagUnauthenticatedPermit;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -19,7 +25,10 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * @author mag-v2
  */
 @Configuration
+@RequiredArgsConstructor
 public class SaTokenWebConfig implements WebMvcConfigurer {
+
+    private final ObjectProvider<MagUnauthenticatedPermit> unauthenticatedPermits;
 
     /** 免登录路径（/open-api/mag/** 走开放 API 签名鉴权，见 mag-module-openapi） */
     public static final String[] AUTH_EXCLUDES = {
@@ -27,6 +36,8 @@ public class SaTokenWebConfig implements WebMvcConfigurer {
         "/mag/stream/ingest",
         "/mag/stream/mission/reply",
         "/mag/stream/transfer/progress",
+        // 阶段3 Agent 工具面：X-Mag-Agent-Key，不走登录态
+        "/mag/agent/tools/**",
         "/open-api/mag/**",
         // 本地对象存储（mag.oss.url-prefix /resource/oss/file/**）不再匿名放行：
         // 前端如需直接展示文件，请走已鉴权下载端点 /resource/oss/download/{ossId}
@@ -39,7 +50,25 @@ public class SaTokenWebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new SaInterceptor(handle -> SaRouter.match("/**")
                 .notMatch(AUTH_EXCLUDES)
-                .check(r -> StpUtil.checkLogin())))
+                .check(r -> {
+                    if (permitUnauthenticated()) {
+                        return;
+                    }
+                    StpUtil.checkLogin();
+                })))
             .addPathPatterns("/**");
+    }
+
+    private boolean permitUnauthenticated() {
+        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) {
+            return false;
+        }
+        HttpServletRequest request = attrs.getRequest();
+        for (MagUnauthenticatedPermit permit : unauthenticatedPermits) {
+            if (permit.permit(request)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

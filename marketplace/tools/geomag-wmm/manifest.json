@@ -1,0 +1,33 @@
+{
+  "id": "geomag-wmm",
+  "name": "geomag / WMM 系数包",
+  "vendor": "geomag（Python）",
+  "type": "library",
+  "category": "geomag-model",
+  "baseUrl": "https://pypi.org/project/geomag/",
+  "healthPath": "",
+  "timeoutSeconds": 30,
+  "auth": { "optional": true },
+  "capabilities": ["wmm", "declination", "navigation"],
+  "tools": [
+    {
+      "name": "wmmDeclination",
+      "bucket": "library",
+      "description": "偏角导航、WMM 历元。运行时尚未封装；WMM2025 请用 Almanac 或 NOAA NGDC",
+      "sideEffect": false
+    }
+  ],
+  "runtime": {
+    "package": "geomag",
+    "note": "需自封插件。当前可调用的 WMM 是 almanac-wmm（MCP）与 noaa-ngdc（HTTP）"
+  },
+  "install": {
+    "writes": ["redis 目录登记，enabled=false"],
+    "notes": "登记不会挂上 @Tool，应用管理里也不能勾选。"
+  },
+  "description": "地磁导航常用的 WMM 系数库。本仓未内置 geomag 计算容器；目录项用于占位，避免和已落地的 ppigrf / Almanac / NGDC 重复实现。",
+  "docsUrl": "https://pypi.org/project/geomag/",
+  "icon": "📦",
+  "sort": 60,
+  "status": "catalog"
+}

@@ -1,3 +1,5 @@
+﻿$d = $PSScriptRoot; while (-not (Test-Path (Join-Path $d 'scripts\magenv.ps1'))) { $d = Split-Path $d -Parent }
+. (Join-Path $d 'scripts\magenv.ps1'); Import-MagEnv
 $ErrorActionPreference = 'Stop'
 $ROOT = (Get-Location).Path
 $jar = Join-Path $ROOT 'RuoYi-Vue-Plus\ruoyi-admin\target\ruoyi-admin.jar'
@@ -9,10 +11,10 @@ docker run -d --name ruoyi-server --restart unless-stopped `
   --add-host localhost:host-gateway `
   -w /app `
   -e 'SPRING_DATA_REDIS_HOST=host.docker.internal' `
-  -e 'SPRING_DATA_REDIS_PASSWORD=ruoyi123' `
+  -e "SPRING_DATA_REDIS_PASSWORD=$env:MAG_REDIS_PASSWORD" `
   -e "SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_URL=$url" `
   -e 'SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_USERNAME=root' `
-  -e 'SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD=MagDB@2026' `
+  -e "SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD=$env:MAG_DB_PASSWORD" `
   -e 'TZ=Asia/Shanghai' `
   -v "${jar}:/app/ruoyi-admin.jar" `
   eclipse-temurin:21 java -jar /app/ruoyi-admin.jar --spring.profiles.active=dev

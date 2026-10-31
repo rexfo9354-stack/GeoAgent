@@ -15,9 +15,9 @@
      "missionId": null,
      "deviceId": null,
      "message": "生产任务重试 1 次",
-     "status": "open",
-     "handler": null,
-     "handledAt": null,
+     "status": "acknowledged",
+     "handler": "admin",
+     "handledAt": "2026-10-11 13:23:11",
      "createdAt": "2026-09-10 21:50:23"
     },
     {
@@ -43,9 +43,9 @@
      "missionId": null,
      "deviceId": null,
      "message": "UAV-003 离线超时（3 小时未心跳）",
-     "status": "open",
-     "handler": null,
-     "handledAt": null,
+     "status": "acknowledged",
+     "handler": "admin",
+     "handledAt": "2026-10-22 21:50:51",
      "createdAt": "2026-09-10 19:55:23"
     }
    ]

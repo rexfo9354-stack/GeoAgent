@@ -22,7 +22,7 @@
 import json
 import sys
 
-from golden_diff import OLD, NEW, http, login_old, login_new
+from golden_diff import OLD, NEW, http, login_old, login_new, route_base
 
 FAILS = []
 TOTAL = 0
@@ -53,13 +53,13 @@ def flow(base, auth, tag, ctx_old=None):
     # 1) 新增：R.ok() 空载荷契约（data null）
     body = json.dumps({"level": "info", "alarmType": "e2e", "source": "e2e",
                        "message": "E2E-ALARM", "status": "open"}, ensure_ascii=False)
-    st, raw = http("POST", base + "/mag/alarm", auth, body)
+    st, raw = http("POST", route_base(base, "/mag/alarm"), auth, body)
     envelope(tag, "add.data_null", st, raw, 200, True)
 
     # 2) 列表定位（level/status 入条件，message 客户端过滤；id 倒序取本行）
     st, raw = http("GET",
-                   base + "/mag/alarm/list?pageNum=1&pageSize=50&level=info&status=open"
-                          "&orderByColumn=id&isAsc=desc", auth)
+                   route_base(base, "/mag/alarm/list?pageNum=1&pageSize=50&level=info&status=open"
+                          "&orderByColumn=id&isAsc=desc"), auth)
     list_body = json.loads(raw)
     data = list_body.get("data") or {}
     rows = data.get("rows") or []
@@ -78,7 +78,7 @@ def flow(base, auth, tag, ctx_old=None):
     aid = mine["id"]
 
     # 3) 详情关键值
-    st, raw = http("GET", base + f"/mag/alarm/{aid}", auth)
+    st, raw = http("GET", route_base(base, f"/mag/alarm/{aid}"), auth)
     got = (envelope(tag, "info.envelope", st, raw) or {}).get("data") or {}
     check(tag, "info.values",
           got.get("message") == "E2E-ALARM" and got.get("status") == "open"
@@ -86,14 +86,14 @@ def flow(base, auth, tag, ctx_old=None):
           f"status={got.get('status')} message={got.get('message')!r}")
 
     # 4) 不存在 id：data null
-    st, raw = http("GET", base + "/mag/alarm/999999", auth)
+    st, raw = http("GET", route_base(base, "/mag/alarm/999999"), auth)
     envelope(tag, "info.missing_null", st, raw, 200, True)
 
     # 5) 编辑：R.ok() 空载荷 + 回读生效（updateById 只更新非空字段）
-    st, raw = http("PUT", base + "/mag/alarm", auth,
+    st, raw = http("PUT", route_base(base, "/mag/alarm"), auth,
                    json.dumps({"id": aid, "message": "E2E-ALARM-2"}))
     envelope(tag, "edit.data_null", st, raw, 200, True)
-    st, raw = http("GET", base + f"/mag/alarm/{aid}", auth)
+    st, raw = http("GET", route_base(base, f"/mag/alarm/{aid}"), auth)
     got2 = (envelope(tag, "edit.envelope", st, raw) or {}).get("data") or {}
     check(tag, "edit.values",
           got2.get("message") == "E2E-ALARM-2" and got2.get("level") == "info",
@@ -101,7 +101,7 @@ def flow(base, auth, tag, ctx_old=None):
 
     # 6) 确认 ack。部署旧 jar 无 MagAlarmController 路由（源码有、jar 构建更早，
     #    golden 录得旧侧 404）→ 旧侧按 NEW_ONLY 惯例断言 404，新侧行为全断言。
-    st, raw = http("POST", base + f"/mag/alarm/{aid}/ack", auth)
+    st, raw = http("POST", route_base(base, f"/mag/alarm/{aid}/ack"), auth)
     if base == OLD:
         old_ack = json.loads(raw)
         check(tag, "ack.old_route_absent_404",
@@ -116,7 +116,7 @@ def flow(base, auth, tag, ctx_old=None):
               f"status={ackdata.get('status')} handler={ackdata.get('handler')!r}")
 
     # 7) 指派带首尾空格：trim 契约（旧侧同 404 分支）
-    st, raw = http("POST", base + f"/mag/alarm/{aid}/assign", auth,
+    st, raw = http("POST", route_base(base, f"/mag/alarm/{aid}/assign"), auth,
                    json.dumps({"handler": " lishen "}))
     if base == OLD:
         old_asg = json.loads(raw)
@@ -130,7 +130,7 @@ def flow(base, auth, tag, ctx_old=None):
               f"handler={(asg.get('data') or {}).get('handler')!r}")
 
     # 8) 指派无 body：回退当前操作人（旧侧同 404 分支）
-    st, raw = http("POST", base + f"/mag/alarm/{aid}/assign", auth)
+    st, raw = http("POST", route_base(base, f"/mag/alarm/{aid}/assign"), auth)
     if base == OLD:
         old_asg2 = json.loads(raw)
         check(tag, "assign_fallback.old_route_absent_404",
@@ -143,7 +143,7 @@ def flow(base, auth, tag, ctx_old=None):
               f"handler={(asg2.get('data') or {}).get('handler')!r}")
 
     # 9) 失败面：不存在告警 ack —— 旧侧路由缺 404，新侧精确 500 msg
-    st, raw = http("POST", base + "/mag/alarm/999999/ack", auth)
+    st, raw = http("POST", route_base(base, "/mag/alarm/999999/ack"), auth)
     miss = json.loads(raw)
     if base == OLD:
         check(tag, "ack.missing.old_404",
@@ -156,7 +156,7 @@ def flow(base, auth, tag, ctx_old=None):
               f"code={miss.get('code')} msg={miss.get('msg')!r}")
 
     # 10) /mag/audit POST 直追：哈希链 append 契约
-    st, raw = http("POST", base + "/mag/audit", auth,
+    st, raw = http("POST", route_base(base, "/mag/audit"), auth,
                    json.dumps({"operator": "e2e", "action": "e2e.append",
                                "resource": "e2e:alarm", "detail": '{"tag":"e2e"}'}))
     app = envelope(tag, "audit_append.envelope", st, raw) or {}
@@ -171,9 +171,9 @@ def flow(base, auth, tag, ctx_old=None):
               f"prev={prev!r}")
 
     # 11) 删除 + 回读 null
-    st, raw = http("DELETE", base + f"/mag/alarm/{aid}", auth)
+    st, raw = http("DELETE", route_base(base, f"/mag/alarm/{aid}"), auth)
     envelope(tag, "delete.data_null", st, raw, 200, True)
-    st, raw = http("GET", base + f"/mag/alarm/{aid}", auth)
+    st, raw = http("GET", route_base(base, f"/mag/alarm/{aid}"), auth)
     envelope(tag, "delete.gone_null", st, raw, 200, True)
 
     ctx = {"aid": aid, "append_hash": h}
@@ -183,8 +183,8 @@ def flow(base, auth, tag, ctx_old=None):
     #     直追行 e2e.append 插在 assign 与 delete 之间 → 用全表链校验跨界衔接。
     if base == NEW:
         st, raw = http("GET",
-                       base + "/mag/audit/list?pageNum=1&pageSize=200"
-                              "&orderByColumn=id&isAsc=desc", auth)
+                       route_base(base, "/mag/audit/list?pageNum=1&pageSize=200"
+                              "&orderByColumn=id&isAsc=desc"), auth)
         al = json.loads(raw)
         arows = ((al.get("data") or {}).get("rows")) or []
         check(tag, "audit_list.envelope",

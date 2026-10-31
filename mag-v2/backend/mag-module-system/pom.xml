@@ -24,6 +24,10 @@
             <artifactId>mag-security</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.mag</groupId>
+            <artifactId>mag-module-remote</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>

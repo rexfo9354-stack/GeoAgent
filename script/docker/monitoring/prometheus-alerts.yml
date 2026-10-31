@@ -1,0 +1,181 @@
+# 阶段4：Outbox 可靠事件告警（挂到 prometheus --rule-file 或 compose 扩展）
+groups:
+  - name: mag-outbox-reliability
+    rules:
+      - alert: MagOutboxDeadLetter
+        expr: sum(mag_outbox_dead_letter) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox 存在死信"
+          description: "FAILED/TIMEOUT 存量 {{ $value }}。任务在 mag-mission-service，遥测在 mag-stream-service，产品在 mag-product-service"
+
+      - alert: MagOutboxBacklogHigh
+        expr: sum(mag_outbox_backlog) > 200
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox 积压过高"
+          description: "积压合计 {{ $value }}（阈值 200）"
+
+      - alert: MagOutboxDuplicateCommandId
+        expr: sum(mag_outbox_duplicate_command_id) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "mission_dispatch_item 出现重复 command_id"
+          description: "幂等键冲突 {{ $value }}"
+
+      - alert: MagOutboxStaleAccepted
+        expr: sum(mag_outbox_stale_accepted) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GATEWAY_ACCEPTED 已过期未 ACK"
+          description: "stale {{ $value }}，检查 DispatchWorker / 回执链路"
+
+  # AI 生产级 SLO（AI_PROD_READINESS G7）：需服务开启 http.server.requests 直方图
+  - name: mag-ai-slo
+    rules:
+      - alert: MagAiChatLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(http_server_requests_seconds_bucket{
+                application="mag-agent-service",
+                uri="/agent/v1/chat",
+                outcome="SUCCESS"
+              }[5m])
+            )
+          ) > 15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Agent chat p95 过高"
+          description: "POST /agent/v1/chat p95={{ $value }}s（阈值 15s，窗口 5m）"
+
+      - alert: MagAiChatErrorRateHigh
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{
+              application="mag-agent-service",
+              uri="/agent/v1/chat",
+              outcome!="SUCCESS"
+            }[5m]))
+            /
+            clamp_min(sum(rate(http_server_requests_seconds_count{
+              application="mag-agent-service",
+              uri="/agent/v1/chat"
+            }[5m])), 1e-9)
+          ) > 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Agent chat 错误率过高"
+          description: "非 SUCCESS 占比 {{ $value }}（阈值 15%）"
+
+      - alert: MagKnowledgeSearchLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(http_server_requests_seconds_bucket{
+                application="mag-knowledge-service",
+                uri="/knowledge/v1/search",
+                outcome="SUCCESS"
+              }[5m])
+            )
+          ) > 3
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "知识检索 p95 过高"
+          description: "POST /knowledge/v1/search p95={{ $value }}s（阈值 3s）"
+
+      - alert: MagKnowledgeSearchErrorRateHigh
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{
+              application="mag-knowledge-service",
+              uri="/knowledge/v1/search",
+              outcome!="SUCCESS"
+            }[5m]))
+            /
+            clamp_min(sum(rate(http_server_requests_seconds_count{
+              application="mag-knowledge-service",
+              uri="/knowledge/v1/search"
+            }[5m])), 1e-9)
+          ) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "知识检索错误率过高"
+          description: "非 SUCCESS 占比 {{ $value }}（阈值 10%）"
+
+      - alert: MagModelGatewayChatErrorRateHigh
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{
+              application="mag-model-gateway",
+              uri="/model/v1/chat",
+              outcome!="SUCCESS"
+            }[5m]))
+            /
+            clamp_min(sum(rate(http_server_requests_seconds_count{
+              application="mag-model-gateway",
+              uri="/model/v1/chat"
+            }[5m])), 1e-9)
+          ) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "模型网关 chat 错误率过高"
+          description: "非 SUCCESS 占比 {{ $value }}（阈值 20%）；检查 Provider/熔断/代理"
+
+      - alert: MagModelGatewayChatLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(http_server_requests_seconds_bucket{
+                application="mag-model-gateway",
+                uri="/model/v1/chat",
+                outcome="SUCCESS"
+              }[5m])
+            )
+          ) > 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "模型网关 chat p95 过高"
+          description: "POST /model/v1/chat p95={{ $value }}s（阈值 20s）"
+
+      - alert: MagWorkflowRunLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(http_server_requests_seconds_bucket{
+                application="mag-server",
+                uri=~"/mag/workflow/.*/run",
+                outcome="SUCCESS"
+              }[5m])
+            )
+          ) > 60
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "工作流 run p95 过高"
+          description: "workflow run p95={{ $value }}s（阈值 60s）"

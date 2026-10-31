@@ -5,8 +5,8 @@
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 
-# 非 root 运行（镜像内创建用户），日志目录预建并授权
-RUN useradd --system --uid 1001 --create-home mag && mkdir -p /app/logs && chown -R mag:mag /app
+# 非 root 运行（镜像内创建用户），日志/上传目录预建并授权
+RUN useradd --system --uid 1001 --create-home mag && mkdir -p /app/logs /app/uploads && chown -R mag:mag /app
 USER mag
 
 COPY mag-boot/target/mag-server.jar /app/mag-server.jar

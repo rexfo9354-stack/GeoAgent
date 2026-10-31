@@ -1,0 +1,6 @@
+# MAG_FORCE_HTTPS=1 时由 entrypoint 注入：HTTP → HTTPS（端口见 MAG_HTTPS_EXTERNAL_PORT）
+server {
+    listen 80;
+    server_name _;
+    return 301 https://$host:__HTTPS_PORT__$request_uri;
+}

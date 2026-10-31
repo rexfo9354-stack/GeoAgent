@@ -1,0 +1,72 @@
+{
+  "id": "ppigrf-reference",
+  "name": "IGRF 参考场（ppigrf）",
+  "vendor": "IAGA-VMOD / ppigrf",
+  "type": "algo-http",
+  "category": "geomag-model",
+  "baseUrl": "http://mag-algo-ppigrf:8095",
+  "healthPath": "/health",
+  "timeoutSeconds": 30,
+  "auth": {
+    "header": "X-Mag-Algo-Key",
+    "env": "MAG_ALGO_PPIGRF_KEY",
+    "optional": true
+  },
+  "capabilities": ["reference-field", "grid-export", "lc4j-tools"],
+  "tools": [
+    {
+      "name": "geomagReferenceField",
+      "bucket": "geomag",
+      "description": "按经纬高时查询 IGRF 参考场分量（Be/Bn/Bu、总场、磁偏角、磁倾角）",
+      "http": {
+        "method": "POST",
+        "path": "/v1/igrf/point"
+      },
+      "sideEffect": false
+    },
+    {
+      "name": "geomagGridExport",
+      "bucket": "geomag",
+      "description": "导出矩形范围参考场网格为 GeoJSON/CZML，供 Cesium 等值面或矢量箭头",
+      "http": {
+        "method": "POST",
+        "path": "/v1/igrf/grid"
+      },
+      "sideEffect": false
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "point",
+      "method": "POST",
+      "path": "/v1/igrf/point",
+      "summary": "单点参考场"
+    },
+    {
+      "id": "grid",
+      "method": "POST",
+      "path": "/v1/igrf/grid",
+      "summary": "网格导出"
+    }
+  ],
+  "runtime": {
+    "image": "mag-stack/algo-ppigrf:local",
+    "port": 8095,
+    "pythonPackage": "ppigrf",
+    "modelDefault": "IGRF-14",
+    "composeService": "mag-algo-ppigrf"
+  },
+  "install": {
+    "writes": [
+      "algo_endpoint.binding (name=ppigrf-reference)",
+      "agent tool whitelist names: geomagReferenceField, geomagGridExport"
+    ],
+    "appToolsExample": ["geomagReferenceField", "geomagGridExport"],
+    "notes": "安装不落 API Key 到 manifest；密钥仅写运行时 env / 密钥表。Agent 只挂薄 @Tool，计算在算法容器。"
+  },
+  "description": "优先落地插件：ppigrf 参考场微服务 + 点查 / 网格导出两个 LC4j Tool。确定性计算，不经 LLM；与知识库 PgVector、设备遥测无数据冲突。",
+  "docsUrl": "https://github.com/IAGA-VMOD/ppigrf",
+  "icon": "🧲",
+  "sort": 10,
+  "status": "ready"
+}

@@ -5,6 +5,12 @@
 #      表清单动态取 information_schema,排除 flyway_schema_history。
 # 运行:python verify_flyway_counts.py(两边 daemon 各需有名为 ruoyi-mysql 的容器)
 import io, shutil, subprocess
+from pathlib import Path
+import sys
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
+DB_PASS = require("MAG_DB_PASSWORD")
 DOCKER = shutil.which('docker') or r'C:\Program Files\Docker\Docker\resources\bin\docker.exe'
 
 LOCAL_DH = [DOCKER]
@@ -19,8 +25,8 @@ _io = io.open(TMPQ, 'w', encoding='ascii'); _io.write(gen_sql); _io.close()
 def mysql_out(dh, qfile_in_container):
     subprocess.run(dh + ['cp', TMPQ, 'ruoyi-mysql:/tmp/gen.sql'], capture_output=True)
     r = subprocess.run(dh + ['exec', 'ruoyi-mysql', 'sh', '-c',
-        "mysql -uroot -pMagDB@2026 --skip-column-names < /tmp/gen.sql > /tmp/big.sql 2>/dev/null; "
-        "mysql -uroot -pMagDB@2026 --default-character-set=utf8mb4 --skip-column-names < /tmp/big.sql > /tmp/big.out 2>/dev/null; "
+        f"mysql -uroot -p{DB_PASS} --skip-column-names < /tmp/gen.sql > /tmp/big.sql 2>/dev/null; "
+        f"mysql -uroot -p{DB_PASS} --default-character-set=utf8mb4 --skip-column-names < /tmp/big.sql > /tmp/big.out 2>/dev/null; "
         "cp /tmp/big.out /tmp/final.out; rm -f /tmp/gen.sql /tmp/big.sql /tmp/big.out"], capture_output=True)
     if r.returncode != 0: print('exec failed', r.stderr[:200])
     subprocess.run(dh + ['cp', 'ruoyi-mysql:/tmp/final.out', TMPO], capture_output=True)

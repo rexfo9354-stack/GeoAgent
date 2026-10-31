@@ -20,10 +20,15 @@ points:
   path: "manifest/config/points.yml"
 
 platform:
-  ingestUrl: "http://mag-server:8083/mag/stream/ingest"
-  missionReplyUrl: "http://mag-server:8083/mag/stream/mission/reply"
-  transferUrl: "http://mag-server:8083/mag/stream/transfer/progress"
-  gatewayKey: "mag-gw-2026-7f3c9a1e5b2d4c60a9e1"
+  ingestUrl: "http://mag-stream-service:8098/mag/stream/ingest"
+  # 阶段1：回执改打 mag-mission-service（任务 API 外置）
+  missionReplyUrl: "http://mag-mission-service:8087/mag/stream/mission/reply"
+  transferUrl: "http://mag-stream-service:8098/mag/stream/transfer/progress"
+  # 回传密钥（gateway→platform 方向）：必须由 env MAG_GW_INGEST_KEY 注入（compose 必填），此处不存字面量
+  gatewayKey: ""
+  # 派单密钥（platform→gateway，/api/mission/dispatch 验签）：必须由 env MAG_GW_DISPATCH_KEY 注入；
+  # 未配置时派单接口 fail-closed（503）。此处不存字面量。
+  dispatchKey: ""
 
 kafka:
   enabled: false

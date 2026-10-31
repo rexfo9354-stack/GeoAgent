@@ -1,21 +1,21 @@
 package org.mag.stream.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.mag.common.core.R;
-import org.mag.domain.entity.MagGwConnection;
-import org.mag.domain.entity.MagTransferJob;
-import org.mag.domain.entity.SysDeviceTelemetry;
-import org.mag.domain.mapper.MagGwConnectionMapper;
-import org.mag.domain.mapper.MagPageMapper;
-import org.mag.domain.mapper.MagTransferJobMapper;
-import org.mag.domain.mapper.SysDeviceTelemetryMapper;
+import org.mag.remote.DomainReadClient;
+import org.mag.stream.domain.entity.MagTransferJob;
+import org.mag.stream.domain.entity.SysDeviceTelemetry;
+import org.mag.stream.domain.mapper.MagFrameMapper;
+import org.mag.stream.domain.mapper.MagTransferJobMapper;
+import org.mag.stream.domain.mapper.SysDeviceTelemetryMapper;
 import org.mag.stream.model.IngestMessage;
 import org.mag.stream.model.IngestRequest;
 import org.mag.stream.service.MagGatewayMetricsProxyService;
 import org.mag.stream.service.MagStreamIngestService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -45,6 +45,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/mag")
+@ConditionalOnProperty(prefix = "mag.stream", name = "api-enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class MagLiveDataController {
 
@@ -54,8 +55,9 @@ public class MagLiveDataController {
     private final MagStreamIngestService ingestService;
     private final MagGatewayMetricsProxyService gatewayMetricsProxy;
     private final SysDeviceTelemetryMapper telemetryMapper;
-    private final MagPageMapper pageMapper;
-    private final MagGwConnectionMapper gwConnectionMapper;
+    private final MagFrameMapper frameMapper;
+    /** 阶段0：网关连接状态为设备域数据，跨域读经设备查询接口 */
+    private final DomainReadClient domainReads;
     private final MagTransferJobMapper transferJobMapper;
     private final ObjectMapper objectMapper;
 
@@ -74,8 +76,39 @@ public class MagLiveDataController {
 
     @GetMapping("/monitor/positions")
     public R<Map<String, Object>> monitorPositions() {
+        Map<Long, Map<String, Object>> gnssByDevice = new LinkedHashMap<>();
+        for (Map<String, Object> row : frameMapper.selectLatestGnssPositions()) {
+            Object id = row.get("deviceId");
+            if (id instanceof Number number) {
+                gnssByDevice.put(number.longValue(), row);
+            }
+        }
+        List<JsonNode> devices = domainReads.list("device", "listActiveScoped", java.util.Map.of("limit", 200));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (JsonNode device : devices) {
+            if (device == null || !device.hasNonNull("id")) {
+                continue;
+            }
+            long id = device.get("id").asLong();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("deviceId", id);
+            row.put("deviceSn", device.path("sn").isMissingNode() || device.path("sn").isNull() ? null : device.path("sn").asText());
+            row.put("model", textOrNull(device, "model"));
+            row.put("battery", device.get("battery") != null && device.get("battery").isNumber() ? device.get("battery").numberValue() : null);
+            row.put("signalQuality", device.get("signalQuality") != null && device.get("signalQuality").isNumber()
+                ? device.get("signalQuality").intValue() : null);
+            row.put("onlineStatus", textOrNull(device, "onlineStatus"));
+            Map<String, Object> gnss = gnssByDevice.get(id);
+            row.put("lat", gnss == null ? null : gnss.get("lat"));
+            row.put("lon", gnss == null ? null : gnss.get("lon"));
+            row.put("alt", gnss == null ? null : gnss.get("alt"));
+            row.put("gnssFix", gnss == null ? null : gnss.get("gnssFix"));
+            row.put("heading", gnss == null ? null : gnss.get("heading"));
+            row.put("ts", gnss == null ? null : gnss.get("ts"));
+            out.add(row);
+        }
         Map<String, Object> vo = new LinkedHashMap<>();
-        vo.put("devices", pageMapper.selectDeviceLatestPositions());
+        vo.put("devices", out);
         return R.ok(vo);
     }
 
@@ -104,12 +137,14 @@ public class MagLiveDataController {
 
     @GetMapping("/gateway/live/summary")
     public R<Map<String, Object>> gatewayLiveSummary() {
-        List<MagGwConnection> conns = gwConnectionMapper.selectList(
-            new LambdaQueryWrapper<MagGwConnection>().orderByDesc(MagGwConnection::getConnectedAt).last("LIMIT 500"));
-        long online = conns.stream().filter(c -> c.getStatus() != null
-            && (c.getStatus().equalsIgnoreCase("ONLINE") || c.getStatus().equalsIgnoreCase("CONNECTED"))).count();
+        List<JsonNode> conns = domainReads.list("device", "listRecentConnections", java.util.Map.of("limit", 500));
+        long online = conns.stream().filter(c -> {
+            String status = c.path("status").asText("");
+            return "ONLINE".equalsIgnoreCase(status) || "CONNECTED".equalsIgnoreCase(status);
+        }).count();
         List<MagTransferJob> transfers = transferJobMapper.selectList(
-            new LambdaQueryWrapper<MagTransferJob>().orderByDesc(MagTransferJob::getCreatedAt).last("LIMIT 200"));
+            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<MagTransferJob>()
+                .orderByDesc(MagTransferJob::getCreatedAt).last("LIMIT 200"));
         long transferring = transfers.stream().filter(t -> t.getStatus() != null
             && (t.getStatus().contains("传输") || "TRANSFERRING".equalsIgnoreCase(t.getStatus()))).count();
 
@@ -121,15 +156,6 @@ public class MagLiveDataController {
         vo.put("totalTransferJobs", transfers.size());
         vo.put("gatewayMetrics", metrics);
         vo.put("recentMessages", recent(null, null, 40));
-        return R.ok(vo);
-    }
-
-    @GetMapping("/dashboard/throughput-trend")
-    public R<Map<String, Object>> dashboardThroughputTrend() {
-        List<Map<String, Object>> ops = pageMapper.selectOpsMetrics();
-        Map<String, Object> vo = new LinkedHashMap<>();
-        vo.put("telemetry", seriesByMetricType(ops, "cpu", 24, ingestService.receivedCount()));
-        vo.put("gateway", seriesByMetricType(ops, "health", 24, ingestService.persistedCount()));
         return R.ok(vo);
     }
 
@@ -287,41 +313,9 @@ public class MagLiveDataController {
         return "telemetry";
     }
 
-    /** 旧 MagLiveDataController.seriesByMetricType 逐语义移植。 */
-    private static List<Double> seriesByMetricType(List<Map<String, Object>> ops, String metricType,
-                                                   int n, long fallbackSeed) {
-        List<Double> raw = new ArrayList<>();
-        if (ops != null) {
-            for (Map<String, Object> row : ops) {
-                if (!metricType.equalsIgnoreCase(String.valueOf(row.get("metric_type")))) {
-                    continue;
-                }
-                raw.add(toDouble(row.get("value")) / 100.0);
-            }
-        }
-        if (raw.isEmpty() && fallbackSeed > 0) {
-            double base = Math.min(0.95, 0.2 + (fallbackSeed % 50) / 100.0);
-            for (int i = 0; i < n; i++) {
-                raw.add(base);
-            }
-            return raw;
-        }
-        List<Double> out = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
-            out.add(raw.isEmpty() ? 0.25 : raw.get(i % raw.size()));
-        }
-        return out;
-    }
-
-    private static double toDouble(Object v) {
-        if (v instanceof Number num) {
-            return num.doubleValue();
-        }
-        try {
-            return v == null ? 0.0 : Double.parseDouble(String.valueOf(v));
-        } catch (NumberFormatException e) {
-            return 0.0;
-        }
+    private static String textOrNull(JsonNode node, String field) {
+        JsonNode value = node == null ? null : node.get(field);
+        return value == null || value.isNull() ? null : value.asText();
     }
 
     private static Map<String, Object> layer(String name, boolean ok, String detail) {

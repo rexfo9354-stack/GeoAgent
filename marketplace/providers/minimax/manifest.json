@@ -1,0 +1,15 @@
+{
+  "id": "minimax",
+  "name": "MiniMax",
+  "vendor": "MiniMax",
+  "type": "openai",
+  "baseUrl": "https://api.minimaxi.com/v1",
+  "defaultModel": "MiniMax-M2",
+  "models": ["MiniMax-M2", "MiniMax-Text-01", "abab6.5s-chat"],
+  "timeoutSeconds": 120,
+  "capabilities": ["chat", "tools"],
+  "description": "MiniMax 开放平台 OpenAI 兼容 Chat Completions。",
+  "docsUrl": "https://platform.minimaxi.com/document/ChatCompletion%20v2",
+  "icon": "⚡",
+  "sort": 45
+}

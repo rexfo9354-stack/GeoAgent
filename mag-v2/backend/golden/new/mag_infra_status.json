@@ -15,16 +15,16 @@
     {
      "name": "PostGIS 空间库",
      "type": "spatial",
-     "host": "jdbc:postgresql://127.0.0.1:5433/mag_gis",
-     "status": "online",
-     "records": "1+ features · PostGIS"
+     "host": "jdbc:postgresql://mag-postgis:5432/mag_gis",
+     "status": "offline",
+     "records": "未启用"
     },
     {
      "name": "GeoServer OGC",
      "type": "geoserver",
      "host": "http://127.0.0.1:8081/geoserver",
-     "status": "online",
-     "records": "MySQL 同步图层已发布"
+     "status": "offline",
+     "records": "I/O error on GET request for \"http://127.0.0.1:8081/geoserver/wms\": Connection refused"
     },
     {
      "name": "Kafka 消息流",
@@ -36,9 +36,31 @@
     {
      "name": "device-gateway",
      "type": "gateway",
-     "host": "http://127.0.0.1:8000",
-     "status": "degraded",
-     "records": "Could not extract response: no suitable HttpMessageConverter found for response type [interface java.util.Map] and content type [application/octet-stream]"
+     "host": "http://device-gateway:8000",
+     "status": "online",
+     "records": {
+      "grpc": {
+       "ok": true,
+       "port": 9090
+      },
+      "http": {
+       "ok": true,
+       "port": 8000
+      },
+      "hub": {
+       "onlineDevices": 0,
+       "subscribers": 1
+      },
+      "mqtt": {
+       "broker": "tcp://mqtt-broker:1883",
+       "clientId": "device-gateway-1",
+       "ok": true,
+       "started": true
+      },
+      "name": "device-gateway",
+      "ok": true,
+      "uptimeSec": 900
+     }
     }
    ]
   }

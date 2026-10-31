@@ -9,10 +9,13 @@ param(
     [string]$User = 'root',
     [string]$Password = ''
 )
+$d = $PSScriptRoot; while (-not (Test-Path (Join-Path $d 'scripts\magenv.ps1'))) { $d = Split-Path $d -Parent }
+. (Join-Path $d 'scripts\magenv.ps1'); Import-MagEnv
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..\..\..')
 $dest = 'mag-v2\backend\mag-infra\src\main\resources\db\migration\V1__baseline_schema.sql'
-if (-not $Password) { $Password = if ($env:MAG_DB_PASSWORD) { $env:MAG_DB_PASSWORD } else { 'MagDB@2026' } }
+if (-not $Password) { $Password = $env:MAG_DB_PASSWORD }
+if (-not $Password) { throw 'MAG_DB_PASSWORD is not set (see script/docker/.env)' }
 
 docker exec $Container sh -c "mysqldump -uroot -p'$Password' --no-data --no-tablespaces --routines --triggers --set-gtid-purged=OFF --skip-comments --default-character-set=utf8mb4 --ignore-table=${Db}.flyway_schema_history $Db > /tmp/mag_flyway_v1.sql"
 if ($LASTEXITCODE -ne 0) { throw 'mysqldump(基线)失败' }

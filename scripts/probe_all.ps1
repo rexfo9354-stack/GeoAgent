@@ -1,4 +1,4 @@
-# probe_all.ps1 - snapshot current full-stack state
+﻿# probe_all.ps1 - snapshot current full-stack state
 $ErrorActionPreference = 'SilentlyContinue'
 
 Write-Output "=== A) 9 ports TCP ==="

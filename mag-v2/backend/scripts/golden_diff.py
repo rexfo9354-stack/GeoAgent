@@ -19,11 +19,17 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
 OLD = os.environ.get("MAG_GOLDEN_OLD", "http://127.0.0.1:8080")
 NEW = os.environ.get("MAG_GOLDEN_NEW", "http://127.0.0.1:8083")
+DEVICE = os.environ.get("MAG_DEVICE_BASE", "http://127.0.0.1:8093")
+SPATIAL = os.environ.get("MAG_SPATIAL_BASE", "http://127.0.0.1:8094")
+ALARM = os.environ.get("MAG_ALARM_BASE", "http://127.0.0.1:8096")
 REDIS_CONTAINER = os.environ.get("MAG_REDIS_CONTAINER", "ruoyi-redis")
-REDIS_PASS = os.environ.get("MAG_REDIS_PASSWORD", "ruoyi123")
+REDIS_PASS = require("MAG_REDIS_PASSWORD")
 CLIENT_ID = "e5cd7e4891bf95d1d19206ce24a7b32e"
 RECORD_DIR = Path(os.environ.get("MAG_GOLDEN_DIR", "golden"))
 
@@ -237,6 +243,28 @@ def login_new():
     return {"Authorization": token}
 
 
+def route_base(base, path):
+    """双进程时把设备/空间写面指到独立端口。字典同步、bootstrap、/mag/infra 留在 NEW。"""
+    if base != NEW:
+        return base
+    if path == "/mag/gis/types/sync-dict" or path.startswith("/mag/gis/types/sync-dict/") or path.startswith("/mag/gis/types/sync-dict?"):
+        return base
+    if path == "/mag/device/bootstrap" or path.startswith("/mag/device/bootstrap/") or path.startswith("/mag/device/bootstrap?"):
+        return base
+    if path == "/mag/audit/bootstrap" or path.startswith("/mag/audit/bootstrap/") or path.startswith("/mag/audit/bootstrap?"):
+        return base
+    for prefix in ("/mag/device", "/mag/group", "/mag/gw", "/mag/cert"):
+        if path == prefix or path.startswith(prefix + "/") or path.startswith(prefix + "?"):
+            return DEVICE
+    for prefix in ("/mag/alarm", "/mag/audit"):
+        if path == prefix or path.startswith(prefix + "/") or path.startswith(prefix + "?"):
+            return ALARM
+    for prefix in ("/mag/spatial", "/mag/gis", "/mag/nav", "/mag/coverage"):
+        if path == prefix or path.startswith(prefix + "/") or path.startswith(prefix + "?"):
+            return SPATIAL
+    return base
+
+
 def record(base, auth, tag):
     out = RECORD_DIR / tag
     out.mkdir(parents=True, exist_ok=True)
@@ -255,7 +283,8 @@ def record(base, auth, tag):
         name = ep_name(entry)
         headers = dict(auth)
         headers.update(opts.get("headers") or {})
-        status, raw = http(method, base + path, headers, body)
+        target = route_base(base, path)
+        status, raw = http(method, target + path, headers, body)
         payload = {"http_status": status, "body": json.loads(raw)}
         (out / name).write_text(json.dumps(payload, ensure_ascii=False, indent=1),
                                 encoding="utf-8")

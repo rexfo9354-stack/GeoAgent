@@ -1,0 +1,51 @@
+{
+  "id": "noaa-ngdc",
+  "name": "NOAA NGDC 地磁计算器",
+  "vendor": "NOAA / NCEI",
+  "type": "http-api",
+  "category": "geomag-model",
+  "baseUrl": "https://www.ngdc.noaa.gov",
+  "healthPath": "",
+  "timeoutSeconds": 20,
+  "auth": {
+    "query": "key",
+    "env": "MAG_AGENT_NGDC_KEY",
+    "optional": false,
+    "registerUrl": "https://www.ngdc.noaa.gov/geomag/CalcSurvey.shtml"
+  },
+  "capabilities": ["igrf", "wmm", "wmmhr", "reference-field"],
+  "tools": [
+    {
+      "name": "ngdcMagneticField",
+      "bucket": "geomag",
+      "description": "官方计算器单点参考场：WMM / IGRF / WMMHR，JSON。偏角、倾角、强度与 XYZ。不是磁力仪实测，也不含 EMM 地壳场",
+      "http": {
+        "method": "GET",
+        "path": "/geomag-web/calculators/calculateIgrfwmm"
+      },
+      "sideEffect": false
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "igrfwmm",
+      "method": "GET",
+      "path": "/geomag-web/calculators/calculateIgrfwmm",
+      "summary": "WMM / IGRF / WMMHR 单点，resultFormat=json，query key 必填"
+    }
+  ],
+  "runtime": {
+    "models": ["WMM", "IGRF", "WMMHR"],
+    "emm": "EMM 不走本端点，本工具不伪装成地壳场"
+  },
+  "install": {
+    "writes": ["redis binding apiKey（安装时填写，不进 manifest）"],
+    "appToolsExample": ["ngdcMagneticField"],
+    "notes": "到 NCEI 注册拿自己的 key。不要把示例页上的别人的 key 写进仓库。"
+  },
+  "description": "NOAA 官方地磁参考场在线计算（需注册 key）。适合作为对照源；计算在 NOAA，Agent 只做薄 HTTP 调用。速率宜串行，避免打满 50 连接/秒的公共限额。",
+  "docsUrl": "https://www.ngdc.noaa.gov/geomag/calculators/magcalc.shtml",
+  "icon": "🌐",
+  "sort": 30,
+  "status": "ready"
+}

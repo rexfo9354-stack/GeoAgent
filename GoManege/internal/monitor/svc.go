@@ -258,6 +258,88 @@ func DockerStatusAll() map[string]any {
 	}
 }
 
+// ServiceBoard 返回微服务清单及容器运行、健康状态。
+func ServiceBoard() map[string]any {
+	items := cfg.Global.Services
+	list := make([]map[string]any, 0, len(items))
+	listening := 0
+	for _, s := range items {
+		info := inspectContainer(s.Container)
+		info["name"] = s.Name
+		info["title"] = s.Title
+		info["container"] = s.Container
+		info["port"] = s.Port
+		info["role"] = s.Role
+		if s.Group == "" {
+			info["group"] = "app"
+		} else {
+			info["group"] = s.Group
+		}
+		if info["listening"] == true {
+			listening++
+		}
+		list = append(list, info)
+	}
+	return map[string]any{
+		"ok":        true,
+		"total":     len(list),
+		"listening": listening,
+		"services":  list,
+	}
+}
+
+// StartService 启动清单内的微服务容器。
+func StartService(container string) (string, error) {
+	if !knownService(container) {
+		return "", fmt.Errorf("不在微服务清单里: %s", container)
+	}
+	return DockerAction("start", container)
+}
+
+func knownService(container string) bool {
+	for _, s := range cfg.Global.Services {
+		if s.Container == container {
+			return true
+		}
+	}
+	return false
+}
+
+func inspectContainer(name string) map[string]any {
+	out := map[string]any{
+		"running":   false,
+		"listening": false,
+		"status":    "unknown",
+		"health":    "none",
+	}
+	cmd := exec.Command("docker", "inspect", "-f", "{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}", name)
+	b, err := cmd.CombinedOutput()
+	st := strings.TrimSpace(string(b))
+	if err != nil {
+		low := strings.ToLower(st + " " + err.Error())
+		switch {
+		case strings.Contains(low, "no such object"), strings.Contains(low, "not found"):
+			out["status"] = "not_found"
+		case strings.Contains(low, "executable file not found"), strings.Contains(low, "not recognized"):
+			out["status"] = "unavailable"
+		default:
+			out["status"] = "error"
+		}
+		return out
+	}
+	parts := strings.SplitN(st, "|", 2)
+	status := parts[0]
+	health := "none"
+	if len(parts) == 2 && parts[1] != "" {
+		health = parts[1]
+	}
+	out["status"] = status
+	out["health"] = health
+	out["running"] = status == "running"
+	out["listening"] = status == "running" && (health == "healthy" || health == "none")
+	return out
+}
+
 // DockerAction 执行 docker <action> <container> 并回显输出。
 func DockerAction(action, container string) (string, error) {
 	if !allowedDockerAction(action) {

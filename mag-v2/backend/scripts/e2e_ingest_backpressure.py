@@ -9,7 +9,7 @@
   5. 自检：/mag/monitor/trace/send 的 message 层 ok=true（验证 ingestAndAwait 写后可读）
 
 用法：python e2e_ingest_backpressure.py
-环境：MAG_E2E_BASE / MAG_STREAM_GATEWAY_KEY / LOAD_SEC / LOAD_THREADS / MSG_PER_REQ
+环境：MAG_E2E_BASE / LOAD_SEC / LOAD_THREADS / MSG_PER_REQ
 """
 import json
 import os
@@ -19,11 +19,16 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
+_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "scripts" / "magenv.py").exists())
+sys.path.insert(0, str(_ROOT / "scripts"))
+from magenv import require
 
 sys.stdout.reconfigure(encoding="utf-8")
 
 BASE = os.environ.get("MAG_E2E_BASE", "http://127.0.0.1:8083")
-KEY = os.environ.get("MAG_STREAM_GATEWAY_KEY", "mag-gw-2026-7f3c9a1e5b2d4c60a9e1")
+KEY = require("MAG_GW_INGEST_KEY")
+DB_PASS = require("MAG_DB_PASSWORD")
 LOAD_SEC = float(os.environ.get("LOAD_SEC", "4"))
 LOAD_THREADS = int(os.environ.get("LOAD_THREADS", "6"))
 MSG_PER_REQ = int(os.environ.get("MSG_PER_REQ", "10"))
@@ -74,7 +79,7 @@ def metrics(auth=None):
 
 
 def db_count(sql):
-    cmd = 'docker exec ruoyi-mysql mysql -uroot -pMagDB@2026 -D ry-vue -N -e "%s"' % sql.replace('"', '\\"')
+    cmd = f'docker exec ruoyi-mysql mysql -uroot -p{DB_PASS} -D ry-vue -N -e "%s"' % sql.replace('"', '\\"')
     try:
         r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
         return int((r.stdout or "0").strip() or 0)

@@ -1,0 +1,63 @@
+server:
+  port: ${SERVER_PORT:8091}
+
+spring:
+  application:
+    name: mag-model-gateway
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5434/mag_knowledge}
+    username: ${SPRING_DATASOURCE_USERNAME:mag_knowledge_w}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+  flyway:
+    enabled: true
+    user: ${SPRING_FLYWAY_USER:mag_knowledge_m}
+    password: ${SPRING_FLYWAY_PASSWORD:}
+    locations: classpath:db/migration
+    # 独立历史表（项目惯例）：与 knowledge-service 共用 mag_knowledge 库但历史表分离，避免 checksum 冲突
+    table: flyway_history_model_gateway
+    # 历史表改名后在既有 schema 上视为全新历史：baseline 后低版本跳过，V3 新迁移仍会执行（既有迁移均幂等）
+    baseline-on-migrate: true
+
+mag:
+  model:
+    key: ${MAG_MODEL_KEY:}
+    rate-limit-per-second: ${MAG_MODEL_RATE_LIMIT:50}
+    # 容器内挂载 mag-stack/marketplace；未挂载时用 jar 内 classpath 副本
+    marketplace-dir: ${MAG_MODEL_MARKETPLACE_DIR:/app/marketplace}
+    providers:
+      default:
+        type: openai
+        base-url: ${MAG_MODEL_DEFAULT_BASE_URL:http://host.docker.internal:11434/v1}
+        api-key: ${MAG_MODEL_DEFAULT_API_KEY:ollama}
+        default-model: ${MAG_MODEL_DEFAULT_MODEL:qwen2.5:7b}
+        timeout-seconds: 60
+      embedding:
+        type: openai
+        base-url: ${MAG_MODEL_EMBEDDING_BASE_URL:http://host.docker.internal:11434/v1}
+        api-key: ${MAG_MODEL_EMBEDDING_API_KEY:ollama}
+        default-model: ${MAG_MODEL_EMBEDDING_MODEL:nomic-embed-text}
+        timeout-seconds: 60
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name:mag-model-gateway}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,250ms,500ms,1s,2s,5s,15s,30s,60s
+
+logging:
+  level:
+    org.mag: info

@@ -1,6 +1,7 @@
 package org.mag.stream.service;
 
 import org.mag.stream.model.MagControlResult;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayDeque;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+@ConditionalOnProperty(prefix = "mag.stream", name = "api-enabled", havingValue = "true", matchIfMissing = true)
 public class MagControlAuditService {
 
     private static final int MAX = 500;

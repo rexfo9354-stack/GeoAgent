@@ -1,0 +1,91 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 50 }, { "color": "red", "value": 200 } ] }, "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 5, "w": 8, "x": 0, "y": 0 },
+      "id": 1,
+      "options": { "colorMode": "background", "graphMode": "area", "justifyMode": "center", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+      "targets": [
+        { "expr": "sum(mag_outbox_backlog{job=\"mag-server\"})", "legendFormat": "backlog", "refId": "A" }
+      ],
+      "title": "Outbox 积压合计",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] }, "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 5, "w": 8, "x": 8, "y": 0 },
+      "id": 2,
+      "options": { "colorMode": "background", "graphMode": "none", "justifyMode": "center", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+      "targets": [
+        { "expr": "sum(mag_outbox_dead_letter{job=\"mag-server\"})", "legendFormat": "dead", "refId": "A" }
+      ],
+      "title": "死信合计 (FAILED/TIMEOUT)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] }, "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 5, "w": 8, "x": 16, "y": 0 },
+      "id": 3,
+      "options": { "colorMode": "background", "graphMode": "none", "justifyMode": "center", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+      "targets": [
+        { "expr": "sum(mag_outbox_duplicate_command_id{job=\"mag-server\"})", "legendFormat": "dup", "refId": "A" },
+        { "expr": "sum(mag_outbox_stale_accepted{job=\"mag-server\"})", "legendFormat": "stale", "refId": "B" }
+      ],
+      "title": "commandId 重复 / 过期未 ACK",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 15, "lineWidth": 1, "showPoints": "never", "spanNulls": true }, "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 5 },
+      "id": 4,
+      "options": { "legend": { "calcs": ["lastNotNull"], "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        { "expr": "mag_outbox_backlog{job=\"mag-server\",outbox=\"mission_dispatch\"}", "legendFormat": "mission {{state}}", "refId": "A" },
+        { "expr": "mag_outbox_backlog{job=\"mag-server\",outbox=\"telemetry_ingest\"}", "legendFormat": "tele {{state}}", "refId": "B" },
+        { "expr": "mag_outbox_backlog{job=\"mag-server\",outbox=\"prod_job\"}", "legendFormat": "prod {{state}}", "refId": "C" }
+      ],
+      "title": "分 Outbox 积压",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 15, "lineWidth": 1, "showPoints": "never", "spanNulls": true }, "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 5 },
+      "id": 5,
+      "options": { "legend": { "calcs": ["lastNotNull"], "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        { "expr": "mag_outbox_dead_letter{job=\"mag-server\"}", "legendFormat": "{{outbox}} {{state}}", "refId": "A" },
+        { "expr": "sum by (outbox,reason) (rate(mag_outbox_events_total{result=\"dead_letter\"}[5m]))", "legendFormat": "event {{outbox}} {{reason}}", "refId": "B" }
+      ],
+      "title": "死信存量 + 事件速率",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 10, "lineWidth": 1, "showPoints": "never", "spanNulls": true }, "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 14 },
+      "id": 6,
+      "options": { "legend": { "calcs": ["lastNotNull", "max"], "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        { "expr": "mag_outbox_oldest_pending_age_seconds{job=\"mag-server\"}", "legendFormat": "{{outbox}}", "refId": "A" }
+      ],
+      "title": "最老待处理年龄 (秒)",
+      "type": "timeseries"
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["mag", "outbox", "reliability"],
+  "time": { "from": "now-1h", "to": "now" },
+  "title": "MAG/Outbox 可靠事件",
+  "uid": "mag-outbox-reliability",
+  "version": 1
+}

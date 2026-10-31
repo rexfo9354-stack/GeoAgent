@@ -1,4 +1,14 @@
-﻿$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'Stop'
+if (-not $env:MAG_GEOSERVER_PASSWORD) {
+    $envFile = Join-Path $PSScriptRoot '..\script\docker\.env'
+    if (Test-Path $envFile) {
+        Get-Content $envFile -Encoding UTF8 | ForEach-Object {
+            if ($_ -match '^\s*MAG_GEOSERVER_PASSWORD=(.*)$') { $env:MAG_GEOSERVER_PASSWORD = $Matches[1].Trim() }
+        }
+    }
+}
+if (-not $env:MAG_GEOSERVER_PASSWORD) { throw 'MAG_GEOSERVER_PASSWORD is not set (see script/docker/.env)' }
+$ErrorActionPreference = 'SilentlyContinue'
 $ROOT = (Get-Location).Path
 $dataWin = Join-Path $ROOT 'geoserver_data'
 New-Item -ItemType Directory -Force -Path $dataWin | Out-Null
@@ -21,7 +31,7 @@ if ($st -eq 'running') {
     $cid = docker run -d --name geoserver --restart unless-stopped `
         -p 8081:8080 `
         -e GEOSERVER_ADMIN_USER=admin `
-        -e GEOSERVER_ADMIN_PASSWORD=MagGeos@2026 `
+        -e GEOSERVER_ADMIN_PASSWORD=$env:MAG_GEOSERVER_PASSWORD `
         -e TZ=Asia/Shanghai `
         -v "$dataWin`:/opt/geoserver/data_dir" `
         kartoza/geoserver:2.25.0 2>&1

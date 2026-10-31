@@ -13,6 +13,7 @@ export const MISSION_STATUS: Record<string, DictItem> = {
   DISPATCHED: { label: '已下发', tag: 'primary' },
   ACKED: { label: '已接收', tag: 'primary' },
   EXECUTING: { label: '执行中', tag: 'success' },
+  SAMPLING: { label: '采样中', tag: 'success' },
   PAUSED: { label: '已暂停', tag: 'warning' },
   COMPLETED: { label: '已完成', tag: 'success' },
   CANCELLED: { label: '已取消', tag: 'info' },
@@ -22,10 +23,15 @@ export const MISSION_STATUS: Record<string, DictItem> = {
 export const MISSION_TYPE: Record<string, string> = {
   mapping: '磁测建图',
   calibration: '磁标定',
+  recheck: '复测',
+  gnss_denied_nav: '拒止导航',
   patrol: '巡检测绘',
   relay: '中继保障',
   training: '训练飞行'
 };
+
+/** 与 mission 表 chk_mission_type 一致，新建时只提供这四项 */
+export const MISSION_TYPE_CREATABLE = ['mapping', 'recheck', 'gnss_denied_nav', 'calibration'] as const;
 
 export const PRIORITY: Record<string, DictItem> = {
   high: { label: '高', tag: 'danger' },
@@ -42,6 +48,7 @@ export const PLAN_STATUS: Record<string, DictItem> = {
 };
 
 export const PROD_STATUS: Record<string, DictItem> = {
+  PENDING: { label: '排队中', tag: 'info' },
   QUEUED: { label: '排队中', tag: 'info' },
   RUNNING: { label: '执行中', tag: 'success' },
   RETRYING: { label: '重试中', tag: 'warning' },
@@ -51,26 +58,36 @@ export const PROD_STATUS: Record<string, DictItem> = {
 };
 
 export const PROD_STAGE: Record<string, string> = {
+  preprocess: '预处理',
   solve: '解算',
-  product: '成图',
   qc: '质检',
+  product: '成图',
   publish: '发布',
   ingest: '入库'
 };
 
+/** 磁图产品 SM-3（与 MagMapProdStateService 一致） */
 export const MAP_PROD_STATUS: Record<string, DictItem> = {
-  DRAFT: { label: '草稿', tag: 'info' },
-  TESTING: { label: '测试中', tag: 'warning' },
-  GRAY: { label: '灰度中', tag: 'primary' },
-  PUBLISHED: { label: '已发布', tag: 'success' },
+  PROCESSING: { label: '处理中', tag: 'primary' },
+  QUALITY_CHECK: { label: '质检中', tag: 'warning' },
+  GRAY: { label: '灰度中', tag: 'warning' },
+  CURRENT: { label: '当前发布', tag: 'success' },
+  RELEASED: { label: '已发布', tag: 'success' },
   DEPRECATED: { label: '已作废', tag: 'danger' },
-  EXPIRED: { label: '已过期', tag: 'info' }
+  // 兼容历史种子/旧前端值（展示用，操作门禁按 SM-3）
+  DRAFT: { label: '草稿(旧)', tag: 'info' },
+  TESTING: { label: '测试中(旧)', tag: 'warning' },
+  PUBLISHED: { label: '已发布(旧)', tag: 'success' },
+  EXPIRED: { label: '已过期(旧)', tag: 'info' }
 };
 
 export const GW_STATUS: Record<string, DictItem> = {
   ONLINE: { label: '在线', tag: 'success' },
   BUSY: { label: '繁忙', tag: 'warning' },
   OFFLINE: { label: '离线', tag: 'info' },
+  UPDATING: { label: '升级中', tag: 'primary' },
+  FAULT: { label: '故障', tag: 'danger' },
+  REGISTERED: { label: '已注册', tag: 'info' },
   ERROR: { label: '异常', tag: 'danger' }
 };
 

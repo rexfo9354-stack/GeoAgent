@@ -9,7 +9,7 @@
 
 - 已核验：daemon 启动即 8 服务自动拉起（`ruoyi-mysql / ruoyi-redis / mqtt-broker / mag-postgis / geoserver / mag-server / mag-front / device-gateway`），restart=unless-stopped 自带自愈。
 - 数据面：`ry-vue` 141 表、`sys_user=3 / device=12 / mission=7` 均在此栈卷上（`mag-stack_mag-*`），**非空库**，无数据隐身高风险。
-- 密钥核对：三处（`config.yaml` 宿主、`config.docker.yaml` 容器、`application.yml` 默认）同为强密钥 `mag-gw-2026-…`；ingest 源 IP 白名单 compose 默认 `127.0.0.1,::1,172.17–172.19/16`。
+- 密钥核对：三处（`config.yaml` 宿主、`config.docker.yaml` 容器、`application.yml` 默认）同为强密钥 `<MAG_GW_INGEST_KEY，见 script/docker/.env>`；ingest 源 IP 白名单 compose 默认 `127.0.0.1,::1,172.17–172.19/16`。
 - 入口：`scripts/start_all.ps1`（7 步全量拉起+验收）、`scripts/stack_up.ps1`（幂等 up -d）、新增 `scripts/stack_health.ps1`（确定性健康断言，CI/演练复用）。
 - 为什么不是"宿主进程收编 compose"：宿主进程生命周期不可观测、不自愈、与容器端口冲突面大；compose 已完整承载全部服务且数据卷已验证无误，收编会引入双轨残留。
 
@@ -38,7 +38,7 @@
 **决策：mission/device 暂不纳入数据权限（保持单租户内网试点声明，R4 收口）；如需多项目/多部门交付，另起「补业务归属列 + 回填 + 前端筛选」专项。**
 当前 R4 生效面 = 系统系表（`sys_user`/`sys_dept`/`sys_role`/`sys_post`）。租户行级隔离（R6）已在 **SQL 层**补齐（`tenant_id` 强约束）；**租户管理 UI 与登录租户切换仍属专项**——当前 `mag_tenant` 仅 default=1，等效于无过滤，多租户真正生效还需「租户 CRUD + 登录选择租户 + 用户-租户归属」。
 
-> **R4/R6 专项收口（2026-10-22）**：摸底确认租户业务化基础设施此前已成型（`MagTenantContext/TenantLineInnerInterceptor` 自动探测、`/auth/tenants` `/auth/switch-tenant`、租户管理 CRUD + 前端页 + 登录租户选择 + 顶栏切换、`sys_user.tenant_id` 单列归属）；`mission`/`device` 已补 `dept_id`/`created_by` 列（`sql/patch-mission-device-dept.sql`）、行业务表装配 `@DataPermission`（Mapper 层 Scoped 六联）并按部门过滤。本轮补最后缺口：`sql/patch-tenant-pilot.sql` 注入第二个租户 `pilot-b` + 非超管租户管理员 `tenantb`（口令 666666），配套 `mag-v2/backend/scripts/verify_multi_tenant.py`（V1-V6：登录身份/用户与业务面行级隔离/非超管拒跨租户切换/admin 双向切换）。**验证状态（2026-10-22 实机闭环）**：docker 栈拉起、`patch-tenant-pilot.sql` 注入后 **`verify_multi_tenant.py` 11 PASS / 0 FAIL**（V1-V6 全通：登录身份 / 用户·设备·任务行级隔离（tenantb 设备·任务 total=0）/ 非超管拒跨租户切换 / admin 双向切换后各自只见本租户行）。实机过程中发现并修复两处真实缺陷：① `MybatisPlusConfig` 的 `InnerInterceptor` 装配行被历史编码乱码吞进注释，**数据权限与租户行级过滤静默失效**（分页插件单独存活，导致漏改写一直未被察觉）——重写装配点并加启动审计日志（拦截器清单）后恢复，`e2e_single_stack.py` 13/13 复跑全绿；② 会话租户上下文污染 `switchTenant` 自身查询（切回原租户被行级过滤成"用户不存在"）——`switchTenant` 改用免租户豁免的精确查询（`sys_user` 登录装载同款语义）。`mag_tenant` 生效面仍为 2 租户试点，租户套餐/配额/租户级角色隔离不在本范围。
+> **R4/R6 专项收口（2026-10-22）**：摸底确认租户业务化基础设施此前已成型（`MagTenantContext/TenantLineInnerInterceptor` 自动探测、`/auth/tenants` `/auth/switch-tenant`、租户管理 CRUD + 前端页 + 登录租户选择 + 顶栏切换、`sys_user.tenant_id` 单列归属）；`mission`/`device` 已补 `dept_id`/`created_by` 列（`sql/mission/patch-mission-device-dept.sql`）、行业务表装配 `@DataPermission`（Mapper 层 Scoped 六联）并按部门过滤。本轮补最后缺口：`sql/identity/patch-tenant-pilot.sql` 注入第二个租户 `pilot-b` + 非超管租户管理员 `tenantb`（口令 666666），配套 `mag-v2/backend/scripts/verify_multi_tenant.py`（V1-V6：登录身份/用户与业务面行级隔离/非超管拒跨租户切换/admin 双向切换）。**验证状态（2026-10-22 实机闭环）**：docker 栈拉起、`patch-tenant-pilot.sql` 注入后 **`verify_multi_tenant.py` 11 PASS / 0 FAIL**（V1-V6 全通：登录身份 / 用户·设备·任务行级隔离（tenantb 设备·任务 total=0）/ 非超管拒跨租户切换 / admin 双向切换后各自只见本租户行）。实机过程中发现并修复两处真实缺陷：① `MybatisPlusConfig` 的 `InnerInterceptor` 装配行被历史编码乱码吞进注释，**数据权限与租户行级过滤静默失效**（分页插件单独存活，导致漏改写一直未被察觉）——重写装配点并加启动审计日志（拦截器清单）后恢复，`e2e_single_stack.py` 13/13 复跑全绿；② 会话租户上下文污染 `switchTenant` 自身查询（切回原租户被行级过滤成"用户不存在"）——`switchTenant` 改用免租户豁免的精确查询（`sys_user` 登录装载同款语义）。`mag_tenant` 生效面仍为 2 租户试点，租户套餐/配额/租户级角色隔离不在本范围。
 
 ### P2 — 演进（按 ARCHITECTURE.md §8 已有计划）
 
@@ -187,11 +187,11 @@
 | **P0** | 发布流水线 | ✅ CI 已接入（mvnw test + inventory/golden --check + 前端 vue-tsc/build）；✅ CD 单机流水线+真回滚实测；✅ **多机通道（tar/registry 双路径）已在 DinD 演练位实测贯通**；真实第二台机器上线仍需：SSH 通道实践 + `/opt/mag` 真机一次 | 真机一次即声明"多机已接通" |
 | **P1** | 可观测 | ✅ 已增 `/actuator/prometheus` 暴露（24KB 指标实测）+ logback 滚动文件日志（50MB/14 天/1GB）；Grafana 面板/告警/日志聚合/链路追踪仍缺 | 指标端点已就绪，接入监控栈即可 |
 | **P1** | 遥测不丢 | 进程内队列，队满**丢弃**（有告警） | 按 SLA 决定：MQ 缓冲或落盘；否则需书面接受丢弃 |
-| **P1** | 传输安全 | 后端 HTTP、前端 8092 HTTP | TLS 终结 + 全链路 HTTPS |
+| **P1** | 传输安全 | 前端入口自签 HTTPS `:8443`（HTTP `:8092` 兼容）；生产需正式证书 | TLS 终结已落地演示；正式 CA / 强制跳转待运维 |
 | **P1** | 安全加固 | 验证码默认关、默认口令 | 密码策略、登录锁定、等保/审计留存 |
 | **P1** | 多租户完整 | ✅ 基础全量(租户 CRUD/登录选租户/顶栏切换/用户归属)；2026-10-22 推荐 2 租户试点 seed + `verify_multi_tenant.py` | 实机跑通 V1-V6 后即可声明"双租户行级隔离实机验证"；租户套餐/配额超范围 |
 | **P2** | 前端解耦 | gis-map：业务图层 + 监控视图已原生 2D(2026-10-22)；dual/replay/dash 三维仍 pp iframe | Cesium bundle 化评估(P3) |
-| **P2** | mission/device 数据权限 | 2026-10-20 已加 `dept_id`（device 另有 `created_by`），控制台走 `selectScoped*` | 上线前执行 `sql/patch-mission-device-dept.sql` |
+| **P2** | mission/device 数据权限 | 2026-10-20 已加 `dept_id`（device 另有 `created_by`），控制台走 `selectScoped*` | 上线前执行 `sql/mission/patch-mission-device-dept.sql` |
 
 > 说明：P0/P1 中除「多租户完整」外，均**无法通过改 Java 代码在本仓库内闭合**，属基础设施与流程范畴。
 
@@ -212,3 +212,4 @@
 | 2026-10-23 | **双库对账落地（②）**：`verify_gis_reconcile.py` — MySQL `imu_gnss` ↔ PostGIS `mag_track` 分天/分设备逐项对账（投影语义=写链同款 `ORDER BY id LIMIT 50000` + 有效坐标过滤；分桶锚定 epoch→UTC，双侧容器时区现状一致已用 make_timestamptz 实证）；差异化输出 Prometheus gauge 文本（diff{day,side}/days_mismatch/total/cap_overflow/ok，`-Prom` 落 exposition）；`golden` 无回归，闸门表补行（§6）。实机：本机 5/5；演练位负例（未同步 mag_track=0）R2-R4 精准检出 → 触发 `POST /mag/infra/geoserver/sync` 重灌（track=600/spatial=20/coverage=96）→ 5/5 复绿，构成"发现→修复→复绿"闭环 |
 | 2026-10-23 | **网关指标标准化落袋（③）**：device-gateway 以 promhttp（client_golang）新开 `:9100/metrics` 标准口（纠偏：`:9090` 实为 gRPC 供 Java 平台，旧注释把两者混标）；`gw_*` 七项接入=MQTT 收包 Counter(按类型)/连接态 gauge、gRPC 服务位、平台 ingest sent/failed（GaugeFunc 惰性读包级原子计数，零事件接线）、最新值缓存写入、在线设备、WS 订阅者；`prometheus.yml` 解除撤抓、compose 新增 `MAG_GW_PROM_PORT`（9100）、Grafana 新增「device-gateway 运行总览」看板自动装配。**实证**：真实 MQTT 发布（broker 内 mosquitto_pub 文件通道）→ 网关 4 points → `gw_platform_ingest_sent_total=4`（Java ingest 落库）→ Prometheus `gw_mqtt_messages_received_total{type=magnetic}=1`/`gw_sent=4` 查询命中 + target up；五闸门复绿（stack_health 27/27、e2e 13/13、multi_tenant 11/11、gateway_cutover 11/11、golden 35/35）。过程修复一项排障口径：PS→docker exec→sh 引号吞蚀致 MQTT 载荷 mangling（网关本体无缺陷，trace/send 同载荷 4 points 对照判定） |
 | 2026-10-23 | **MQTT 零丢失落袋（④）**：mosquitto `persistence true`+`mqtt-data` 卷本已在位，缺口在**客户端会话**——device-gateway paho 由 `CleanSession=true` 改 **false**（此前断线即弃持久会话，broker 永不为其排队；订阅本就 QoS1），mosquitto.conf 显式 `max_queued_messages 1000`（默认 100）。**故障注入双场景实证**：A. 网关停机窗口 broker 收 10 条 QoS1（mosquitto_pub 文件通道，PS 引号吞蚀教训复用）→ 回连补投 **10/10 零丢失**（收包计数/log 行数/ingest 40 点三向核对）；B. 同窗口再叠 **broker 重启**（persistence 落盘 flush + 卷保真）→ 补投 **5/5 零丢失**。五闸门复绿（27/27、13/13、11/11、11/11、35/35）。会话保真口径入 TECH_ARCHITECTURE §5/§9 |
+| 2026-10-25 | **阶段 0 架构文档对齐**：运行态仍为模块化单体；派单为 HTTP Outbox（`:9090` gRPC 遗留、无 Java 客户端）；领域模块 device/mission/product/spatial 已划出；API_INVENTORY 重扫；权威演进见 `MICROSERVICE_EVOLUTION.md` / `PHASE0_NOTES.md`。注：本文件 §2/§7 历史条目中「gRPC 供 Java 平台」表述以源码现状为准作废 |

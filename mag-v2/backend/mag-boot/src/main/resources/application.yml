@@ -35,6 +35,11 @@ spring:
     format:
       # 查询参数日期绑定默认格式（与旧系统一致；响应序列化格式见 org.mag.infra.json.config.MagJacksonConfig）
       date-time: yyyy-MM-dd HH:mm:ss
+  servlet:
+    multipart:
+      # 知识库文件上传（PDF/DOCX/TXT/MD）：与 mag-knowledge-service Tika 解析上限对齐
+      max-file-size: 50MB
+      max-request-size: 55MB
   jackson:
     serialization:
       # 格式化输出（与旧系统一致）
@@ -92,16 +97,32 @@ mag:
     # 额外忽略表（逗号分隔，小写）；一般留空，用于豁免个别复杂 SQL 的表
     ignore-tables: ${MAG_TENANT_IGNORE_TABLES:}
   stream:
+    # 单 jar 默认开启；compose 双进程时在线 API 外置 mag-stream-service
+    # /mag/devices 快照与 /mag/monitor/bootstrap 不受此开关影响
+    api-enabled: ${MAG_STREAM_API_ENABLED:true}
     gateway-base-url: ${MAG_STREAM_GATEWAY_BASE_URL:http://127.0.0.1:8000}
     geoserver-base-url: ${MAG_STREAM_GEOSERVER_BASE_URL:http://127.0.0.1:8081/geoserver}
-    # 网关回传 X-Mag-Gateway-Key（与 device-gateway config.yaml platform.gatewayKey 同值）。
-    # 已移除弱默认值 mag-gateway-dev，改用强密钥；生产请用 MAG_STREAM_GATEWAY_KEY 覆盖并轮换。
-    gateway-key: ${MAG_STREAM_GATEWAY_KEY:mag-gw-2026-7f3c9a1e5b2d4c60a9e1}
+    # ── 阶段0 密钥一分为三（§6 安全）─────────────────────────────────────────
+    # 旧「一钥三用」MAG_STREAM_GATEWAY_KEY 拆为：
+    #   INGEST  = 网关→平台回传识别(ingest/reply/transfer 验签,读取方: stream 控制器 + 任务回执)
+    #   DISPATCH= 平台→网关任务下发/控制(X-Mag-Gateway-Key 携带, 读取方: 任务域 MagGatewayMissionClient / stream 控制)
+    #   AGENT   = Agent→平台工具面（见 mag.agent.tool-key）
+    # 未显式配置时回退旧聚合键(变量 mag.stream.gateway-key)；该键本身无字面量默认值——
+    # 三键皆空则回传/任务下发均 fail-closed，凭据只能来自环境变量。
+    gateway-key: ${MAG_STREAM_GATEWAY_KEY:}
+    ingest-key: ${MAG_GW_INGEST_KEY:${mag.stream.gateway-key}}
     # ingest 源 IP 白名单（逗号分隔；支持精确 IP 与 IPv4 CIDR）。默认回环；容器栈需含 Docker 网段。
     ingest-allowed-ips: ${MAG_STREAM_INGEST_ALLOWED_IPS:127.0.0.1,::1}
-    # R3 ingest 背压管线：请求线程仅入队，落库由独立线程池批量完成（与 CRUD 线程隔离）
+    # R3 / 阶段1 ingest：
+    #   mode=memory（默认）→ 进程内 MagIngestWriter 队列落库
+    #   mode=outbox → 写入 telemetry_ingest_item，由 mag-telemetry-worker 认领落库
     ingest:
-      # 有界队列容量（行）；队满丢弃并计入 ingestDropped
+      mode: ${MAG_STREAM_INGEST_MODE:memory}
+      worker-enabled: ${MAG_STREAM_INGEST_WORKER_ENABLED:false}
+      worker-id: ${MAG_TELEMETRY_WORKER_ID:}
+      worker-poll-ms: ${MAG_TELEMETRY_WORKER_POLL_MS:500}
+      worker-batch: ${MAG_TELEMETRY_WORKER_BATCH:200}
+      # 有界队列容量（行）；队满丢弃并计入 ingestDropped（仅 memory）
       queue-capacity: ${MAG_STREAM_INGEST_QUEUE_CAPACITY:20000}
       # 单批最大行数（多值 INSERT）
       batch-size: ${MAG_STREAM_INGEST_BATCH_SIZE:500}
@@ -111,15 +132,132 @@ mag:
       threads: ${MAG_STREAM_INGEST_THREADS:1}
       # 秒窗限流（行/秒）；0 = 关闭（保持旧行为）
       max-rate-per-sec: ${MAG_STREAM_INGEST_MAX_RATE:0}
-    # PostGIS 空间副本（MySQL 唯一事实源 → 单向同步 → PG 空间库，键名与旧系统一致）
+    # PostGIS 空间副本（MySQL 唯一事实源 → 单向同步 → PG 空间库）
     postgis-enabled: ${MAG_STREAM_POSTGIS_ENABLED:true}
     postgis-jdbc-url: ${MAG_STREAM_POSTGIS_JDBC_URL:jdbc:postgresql://127.0.0.1:5433/mag_gis}
     postgis-username: ${MAG_STREAM_POSTGIS_USERNAME:mag}
-    postgis-password: ${MAG_STREAM_POSTGIS_PASSWORD:mag123456}
-    # PostGIS 同步可靠性（R2b'）：单元级退避重试 + 断点续跑（/mag/infra/postgis/sync-resume）
+    postgis-password: ${MAG_STREAM_POSTGIS_PASSWORD:}
     postgis-sync:
       max-attempts: ${MAG_POSTGIS_SYNC_MAX_ATTEMPTS:3}
       retry-backoff-ms: ${MAG_POSTGIS_SYNC_BACKOFF_MS:500}
+    geoserver-admin-user: ${MAG_GEOSERVER_ADMIN_USER:admin}
+    geoserver-admin-password: ${MAG_GEOSERVER_PASSWORD:}
+  gw:
+    dispatch-key: ${MAG_GW_DISPATCH_KEY:${mag.stream.gateway-key}}
+  # 阶段3+：Agent 工具面 + 提问规划（fail-closed；不回退网关密钥）
+  agent:
+    tool-key: ${MAG_AGENT_TOOL_KEY:}
+    confirm-ttl-sec: ${MAG_AGENT_CONFIRM_TTL_SEC:300}
+    llm:
+      enabled: ${MAG_AGENT_LLM_ENABLED:false}
+      base-url: ${MAG_AGENT_LLM_BASE_URL:}
+      api-key: ${MAG_AGENT_LLM_API_KEY:}
+      model: ${MAG_AGENT_LLM_MODEL:gpt-4o-mini}
+    dify:
+      # 源码树 E:\GeoAgent\Dify；Nginx 默认 :3080
+      enabled: ${MAG_AGENT_DIFY_ENABLED:false}
+      base-url: ${MAG_AGENT_DIFY_BASE_URL:}
+      api-key: ${MAG_AGENT_DIFY_API_KEY:}
+      dashboard-api-key: ${MAG_AGENT_DIFY_DASHBOARD_API_KEY:}
+      connect-timeout-ms: ${MAG_AGENT_DIFY_CONNECT_TIMEOUT_MS:5000}
+      read-timeout-ms: ${MAG_AGENT_DIFY_READ_TIMEOUT_MS:120000}
+    knowledge:
+      # LC4j 全链路默认 http；dify=对照；none=关闭
+      provider: ${MAG_AGENT_KNOWLEDGE_PROVIDER:http}
+      base-url: ${MAG_AGENT_KNOWLEDGE_BASE_URL:http://127.0.0.1:8089}
+      key: ${MAG_AGENT_KNOWLEDGE_KEY:}
+      connect-timeout-ms: ${MAG_AGENT_KNOWLEDGE_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${MAG_AGENT_KNOWLEDGE_READ_TIMEOUT_MS:10000}
+      top-k: ${MAG_AGENT_KNOWLEDGE_TOP_K:5}
+      mode: ${MAG_AGENT_KNOWLEDGE_MODE:hybrid}
+      collections: ${MAG_AGENT_KNOWLEDGE_COLLECTIONS:default}
+    # 阶段5：MCP 外部工具目录（BFF 只读代理 mag-agent-service，供应用编排展示；agent-service 未启用 MCP 时返回空）
+    mcp:
+      base-url: ${MAG_AGENT_MCP_BASE_URL:http://mag-agent-service:8088}
+      connect-timeout-ms: ${MAG_AGENT_MCP_CONNECT_TIMEOUT_MS:2000}
+      read-timeout-ms: ${MAG_AGENT_MCP_READ_TIMEOUT_MS:8000}
+  # 门户 → Dify 控制台同域 SSO（服务端换票，写三枚 Cookie）
+  dify:
+    sso:
+      enabled: ${MAG_DIFY_SSO_ENABLED:false}
+      # Dify Nginx 入口（含 /inner/api）
+      base-url: ${MAG_DIFY_SSO_BASE_URL:http://host.docker.internal:3080}
+      inner-key: ${MAG_DIFY_INNER_KEY:}
+      # 官方 web 未编 BASE_PATH 前先跳 :3080；编好 /dify 后改为 /dify/apps
+      redirect-url: ${MAG_DIFY_REDIRECT_URL:http://127.0.0.1:3080/apps}
+  # 阶段4：模型网关 BFF（/mag/model/** → mag-model-gateway，密钥仅服务端持有）
+  model:
+    base-url: ${MAG_MODEL_BASE_URL:}
+    key: ${MAG_MODEL_KEY:}
+
+  # 阶段6：LLM 工作流执行策略
+  workflow:
+    # 单节点默认超时（ms）；节点 config.timeoutMs 可覆盖
+    node-timeout-ms: ${MAG_WORKFLOW_NODE_TIMEOUT_MS:120000}
+    http:
+      # HTTP 请求节点域名白名单（逗号分隔，支持子域）；为空则节点禁用
+      allowed-hosts: ${MAG_WORKFLOW_HTTP_ALLOWED_HOSTS:}
+      timeout-ms: ${MAG_WORKFLOW_HTTP_TIMEOUT_MS:15000}
+
+  # 产品域：单 jar 默认开启在线 API；compose 时 API 外置 mag-product-service，工人外置 mag-product-worker
+  # /mag/data/bootstrap、/mag/datasource/bootstrap、/mag/production/bootstrap、/mag/python/bootstrap 不受 API 开关影响
+  product:
+    api-enabled: ${MAG_PRODUCT_API_ENABLED:true}
+    worker:
+      enabled: ${MAG_PRODUCT_WORKER_ENABLED:true}
+      id: ${MAG_PRODUCT_WORKER_ID:}
+      poll-ms: ${MAG_PRODUCT_WORKER_POLL_MS:3000}
+      poll-batch: ${MAG_PRODUCT_WORKER_BATCH:10}
+      lease-ms: ${MAG_PRODUCT_WORKER_LEASE_MS:60000}
+      max-retries: ${MAG_PRODUCT_WORKER_MAX_RETRIES:3}
+      retry-backoff-ms: ${MAG_PRODUCT_WORKER_BACKOFF_MS:10000}
+      simulate-step-ms: ${MAG_PRODUCT_WORKER_SIM_MS:200}
+    algo:
+      # 外部算法 HTTP（可选）；空则走本地 algo_task/shard 流水线
+      endpoint: ${MAG_PRODUCT_ALGO_ENDPOINT:}
+      timeout-step-ms: ${MAG_PRODUCT_ALGO_STEP_MS:50}
+  # 设备域（mag-module-device）：单 jar 默认开启；compose 双进程时写面外置到 mag-device-service
+  # /mag/device/bootstrap 在 biz，不受此开关影响
+  device:
+    api-enabled: ${MAG_DEVICE_API_ENABLED:true}
+  # 空间域：单 jar 默认开启；compose 双进程时写面外置到 mag-spatial-service
+  # /mag/gis/types/sync-dict 与 /mag/infra/status 不受此开关影响
+  # PostGIS 全量同步随 api-enabled 走空间进程
+  spatial:
+    api-enabled: ${MAG_SPATIAL_API_ENABLED:true}
+    base-url: ${MAG_SPATIAL_BASE_URL:http://127.0.0.1:8094}
+  # 告警域：单 jar 默认开启；compose 双进程时 /mag/alarm 与 /mag/audit 外置
+  # /mag/audit/bootstrap 不受此开关影响
+  alarm:
+    api-enabled: ${MAG_ALARM_API_ENABLED:true}
+  # 任务域（mag-module-mission）：compose 双进程时 API+DispatchWorker 外置到 mag-mission-service
+  mission:
+    api-enabled: ${MAG_MISSION_API_ENABLED:true}
+    # 写面外置时，Agent 确认后的下发打到 mag-mission-service。单 jar 仍走进程内状态机。
+    base-url: ${MAG_MISSION_BASE_URL:http://127.0.0.1:8087}
+    internal-key: ${MAG_MISSION_INTERNAL_KEY:}
+    dispatch-worker-enabled: ${MAG_MISSION_DISPATCH_WORKER_ENABLED:true}
+    # 投递器轮询间隔（毫秒）
+    dispatch-poll-ms: ${MAG_MISSION_DISPATCH_POLL_MS:2000}
+    # 单轮最多处理条数
+    dispatch-poll-batch: ${MAG_MISSION_DISPATCH_BATCH:20}
+    # 单条最大重试次数（超过 → FAILED，任务停留 DISPATCHING 由人工介入）
+    dispatch-max-retries: ${MAG_MISSION_DISPATCH_MAX_RETRIES:5}
+    # 重试退避基数（毫秒）
+    dispatch-retry-backoff-ms: ${MAG_MISSION_DISPATCH_BACKOFF_MS:5000}
+  # 阶段2 可靠事件：Outbox 积压/死信采样（仅 mag-server；Worker 关闭避免重复序列）
+  reliability:
+    outbox-metrics-enabled: ${MAG_RELIABILITY_OUTBOX_METRICS_ENABLED:true}
+    sample-domains: ${MAG_RELIABILITY_SAMPLE_DOMAINS:none}
+    sample-ms: ${MAG_RELIABILITY_SAMPLE_MS:15000}
+    dead-letter-warn-threshold: ${MAG_RELIABILITY_DLQ_WARN:1}
+    backlog-warn-threshold: ${MAG_RELIABILITY_BACKLOG_WARN:200}
+    stale-accepted-warn-threshold: ${MAG_RELIABILITY_STALE_WARN:1}
+    alert-throttle-ms: ${MAG_RELIABILITY_ALERT_THROTTLE_MS:60000}
+  # 统一 HTTP 客户端超时（§7 通信规约：同步调用必须带超时；替代散落的 new RestTemplate()）
+  http:
+    connect-timeout-ms: ${MAG_HTTP_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${MAG_HTTP_READ_TIMEOUT_MS:10000}
 
 # 密码安全策略（与旧系统一致）
 user:
@@ -140,6 +278,12 @@ management:
   metrics:
     tags:
       application: ${spring.application.name:mag-server}
+    distribution:
+      # 工作流 /agent|/mag/workflow 等 HTTP p95（AI_PROD_READINESS G7）
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,250ms,500ms,1s,2s,5s,15s,30s,60s
 
 logging:
   level:

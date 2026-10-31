@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 # 1) check if any jar contains geoserver
 $root = (Get-Location).Path
 "=== 1) jar scan for geoserver ==="

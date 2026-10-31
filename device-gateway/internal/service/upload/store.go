@@ -11,6 +11,7 @@ import (
 	"github.com/gogf/gf/v2/encoding/gjson"
 	"github.com/gogf/gf/v2/frame/g"
 
+	"device-gateway/internal/gwconfig"
 	"device-gateway/internal/service/forward"
 )
 
@@ -124,7 +125,7 @@ func reportProgress(ctx context.Context, p progress) {
 		url = g.Cfg().MustGet(ctx, "platform.ingestUrl").String()
 		url = replacePath(url, "/mag/stream/transfer/progress")
 	}
-	key := g.Cfg().MustGet(ctx, "platform.gatewayKey").String()
+	key := gwconfig.IngestKey(g.Cfg().MustGet(ctx, "platform.gatewayKey").String())
 	forward.PostJSON(ctx, url, key, body)
 }
 
