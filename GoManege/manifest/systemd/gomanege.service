@@ -1,0 +1,32 @@
+[Unit]
+Description=GoManege — mag-stack 运维面板 (:8090)
+Documentation=file:/opt/mag-stack/GoManege/README.MD
+After=network-online.target docker.service
+Wants=network-online.target
+# 面板靠 docker CLI 做容器启停/健康查询，docker 未起来时面板可用但相关按钮报错
+Requires=docker.service
+
+[Service]
+Type=simple
+# TODO 按实际部署改三处：User / WorkingDirectory / ExecStart 的绝对路径
+User=magstack
+# 需要在 docker 组内，否则容器启停与健康查询全部 403：
+#   sudo usermod -aG docker magstack
+SupplementaryGroups=docker
+# 必须是仓库根：config.linux.yaml 里 gateway.dir / java.jar / logs 都是相对路径
+WorkingDirectory=/opt/mag-stack
+ExecStart=/opt/mag-stack/GoManege/gomanege -config GoManege/manifest/config/config.linux.yaml
+# Gitea token 走环境变量，不写进 yaml；文件不存在时用 - 前缀容忍
+EnvironmentFile=-/opt/mag-stack/script/docker/.env
+Restart=on-failure
+RestartSec=3
+# 面板要尾读日志、托管子进程，给足句柄
+LimitNOFILE=65535
+StandardOutput=append:/opt/mag-stack/logs/goman.out.log
+StandardError=append:/opt/mag-stack/logs/goman.err.log
+
+# 面板要启停子进程（go run / java），不要加 NoNewPrivileges/ProtectSystem 之外的过强限制
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -2,21 +2,17 @@
 package monitor
 
 import (
-	"bufio"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"golang.org/x/sys/windows"
 
 	"gomanege/internal/cfg"
 	"gomanege/internal/logx"
@@ -100,39 +96,11 @@ func serviceName(p int) string {
 	}
 }
 
-var netstatLine = regexp.MustCompile(`\bTCP\s+[^:]+:(\d+)\s+\S+\s+LISTENING\s+(\d+)`)
-
-// FindPIDsByPorts 返回监听在指定端口的进程 PID 集合（Windows netstat）。
+// FindPIDsByPorts 返回监听在指定端口的进程 PID 集合。
+//
+// 平台实现分在 pid_windows.go（netstat -ano）与 pid_unix.go（ss -ltnp → lsof）。
 func FindPIDsByPorts(ports []int) []int {
-	if runtime.GOOS != "windows" {
-		return nil
-	}
-	want := map[int]bool{}
-	for _, p := range ports {
-		want[p] = true
-	}
-	out := []int{}
-	cmd := exec.Command("netstat", "-ano", "-p", "tcp")
-	b, err := cmd.Output()
-	if err != nil {
-		logx.Add("warn", "netstat 执行失败: "+err.Error())
-		return nil
-	}
-	seen := map[int]bool{}
-	sc := bufio.NewScanner(strings.NewReader(string(b)))
-	for sc.Scan() {
-		m := netstatLine.FindStringSubmatch(sc.Text())
-		if len(m) != 3 {
-			continue
-		}
-		p, _ := strconv.Atoi(m[1])
-		pid, _ := strconv.Atoi(m[2])
-		if want[p] && pid > 0 && !seen[pid] {
-			seen[pid] = true
-			out = append(out, pid)
-		}
-	}
-	return out
+	return findPIDsByPorts(ports)
 }
 
 // GatewayStatus 返回网关运行状态：端口探测 + 托管 PID。
@@ -194,24 +162,38 @@ func StartGateway() error {
 	}
 	cmd := exec.Command(goExe, args...)
 	cmd.Dir = gw.Dir
-	// Ensure Go work dirs exist (portable toolchain under D:\UE_Temp\opencode).
-	goRootHint := filepath.Clean(filepath.Join(filepath.Dir(goExe), "..")) // .../go/bin/go.exe -> .../go
-	opencodeRoot := filepath.Clean(filepath.Join(goRootHint, ".."))         // .../opencode
-	for _, d := range []string{
-		filepath.Join(opencodeRoot, "gotmp"),
-		filepath.Join(opencodeRoot, "gopath"),
-		filepath.Join(opencodeRoot, "gomodcache"),
-	} {
-		_ = os.MkdirAll(d, 0o755)
+	// 独立进程组：`go run` 会派生真正的服务子进程，停止时需整组结束（Unix 生效）。
+	attachProcGroup(cmd)
+	// 清理继承环境里已失效的 GOROOT（例如旧工具链被删除后仍留在系统变量里，
+	// 会让 go 直接报 "cannot find GOROOT directory"），改用 go 自身所在工具链。
+	env := os.Environ()
+	if root := goRootOf(goExe); root != "" {
+		env = append(filterEnv(env, "GOROOT"), "GOROOT="+root)
 	}
-	cmd.Env = append(os.Environ(),
-		"GOPATH="+filepath.Join(opencodeRoot, "gopath"),
-		"GOMODCACHE="+filepath.Join(opencodeRoot, "gomodcache"),
-		"GOTMPDIR="+filepath.Join(opencodeRoot, "gotmp"),
-		"TMP="+filepath.Join(opencodeRoot, "gotmp"),
-		"TEMP="+filepath.Join(opencodeRoot, "gotmp"),
-		"GOTOOLCHAIN=auto",
-	)
+	// 便携工具链目录只存在于 Windows 侧（D:/UE_Temp/opencode）。Linux 的 go 来自系统安装，
+	// 照搬这段会把 GOPATH 指到 /usr/gopath、GOTMPDIR 指到 /usr/gotmp（面板以 root 运行时
+	// 真会在 /usr 下建目录），因此这条分支只在 Windows 生效。
+	if runtime.GOOS == "windows" {
+		// Ensure Go work dirs exist (portable toolchain under D:\UE_Temp\opencode).
+		goRootHint := filepath.Clean(filepath.Join(filepath.Dir(goExe), "..")) // .../go/bin/go.exe -> .../go
+		opencodeRoot := filepath.Clean(filepath.Join(goRootHint, ".."))         // .../opencode
+		for _, d := range []string{
+			filepath.Join(opencodeRoot, "gotmp"),
+			filepath.Join(opencodeRoot, "gopath"),
+			filepath.Join(opencodeRoot, "gomodcache"),
+		} {
+			_ = os.MkdirAll(d, 0o755)
+		}
+		env = append(env,
+			"GOPATH="+pickDir(os.Getenv("GOPATH"), defaultGopath(opencodeRoot)),
+			"GOMODCACHE="+pickDir(os.Getenv("GOMODCACHE"), defaultModCache(opencodeRoot)),
+			"GOTMPDIR="+filepath.Join(opencodeRoot, "gotmp"),
+			"TMP="+filepath.Join(opencodeRoot, "gotmp"),
+			"TEMP="+filepath.Join(opencodeRoot, "gotmp"),
+			"GOTOOLCHAIN=auto",
+		)
+	}
+	cmd.Env = env
 	// Fail fast if gateway HTTP/gRPC probe ports are already taken by foreign processes.
 	for _, p := range gw.ProbePorts {
 		if ProbeTCP(fmt.Sprintf("127.0.0.1:%d", p), 200) {
@@ -263,11 +245,30 @@ func StopGateway() ([]int, error) {
 		gatewayPid = 0
 		gatewayUp = time.Time{}
 		mu.Unlock()
-		if err := proc.Process.Kill(); err == nil {
+		if err := killProcGroup(proc); err == nil {
 			killed = append(killed, pid)
 		}
-		_, _ = proc.Process.Wait()
+		// 等 StartGateway 里的 cmd.Wait 协程收尾：这里只轮询状态，
+		// 不再对同一个 exec.Cmd 二次 Wait（与协程里的 Wait 竞争会报 wait already called）。
+		deadline := time.Now().Add(5 * time.Second)
+		for procRunning(proc) && time.Now().Before(deadline) {
+			time.Sleep(100 * time.Millisecond)
+		}
+		if procRunning(proc) {
+			_ = forceKillProcGroup(proc)
+		}
 		logx.AddSource("info", "gateway", fmt.Sprintf("device-gateway 托管进程已停止 pid=%d", pid))
+		// `go run` 是父进程，真正的网关二进制是它派生的子进程；父进程被杀后子进程
+		// 仍会占着 8000/9090，导致「停不掉 / 再启动报端口占用」→ 按端口兜底清理。
+		for _, p := range FindPIDsByPorts(cfg.Global.Gateway.ProbePorts) {
+			if p == pid {
+				continue
+			}
+			if killPID(p) == nil {
+				killed = append(killed, p)
+				logx.AddSource("info", "gateway", fmt.Sprintf("已结束残留网关子进程 pid=%d", p))
+			}
+		}
 	} else {
 		mu.Unlock()
 		pids := FindPIDsByPorts(cfg.Global.Gateway.ProbePorts)
@@ -292,21 +293,12 @@ func RestartGateway() error {
 	return StartGateway()
 }
 
-// killPID 结束指定进程（Windows 使用 TerminateProcess，避免依赖 taskkill）。
+// killPID 结束指定进程。
+//
+// 平台实现分在 pid_windows.go（TerminateProcess，避免依赖 taskkill）
+// 与 pid_unix.go（SIGTERM → 3s → SIGKILL）。
 func killPID(pid int) error {
-	if runtime.GOOS != "windows" {
-		p, err := os.FindProcess(pid)
-		if err != nil {
-			return err
-		}
-		return p.Kill()
-	}
-	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pid))
-	if err != nil {
-		return err
-	}
-	defer windows.CloseHandle(h)
-	return windows.TerminateProcess(h, 1)
+	return terminatePID(pid)
 }
 
 // resolveGo 定位 go 可执行文件。
@@ -321,12 +313,70 @@ func resolveGo() (string, error) {
 		return p, nil
 	}
 	if goroot := os.Getenv("GOROOT"); goroot != "" {
-		p := filepath.Join(goroot, "bin", "go.exe")
+		p := filepath.Join(goroot, "bin", goExecName())
 		if _, err := os.Stat(p); err == nil {
 			return p, nil
 		}
 	}
 	return "", fmt.Errorf("找不到 go 可执行文件，请在配置中设置 gateway.goExe")
+}
+
+// goRootOf 由 go.exe 路径反推 GOROOT（<root>/bin/go.exe 且 <root>/src 存在）。
+func goRootOf(goExe string) string {
+	binDir := filepath.Dir(goExe)
+	if !strings.EqualFold(filepath.Base(binDir), "bin") {
+		return ""
+	}
+	root := filepath.Dir(binDir)
+	if st, err := os.Stat(filepath.Join(root, "src")); err == nil && st.IsDir() {
+		return root
+	}
+	return ""
+}
+
+// filterEnv 去掉环境列表中以 key= 开头的项（Windows 环境变量名不区分大小写）。
+func filterEnv(env []string, key string) []string {
+	out := make([]string, 0, len(env))
+	prefix := strings.ToLower(key) + "="
+	for _, kv := range env {
+		if strings.HasPrefix(strings.ToLower(kv), prefix) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+// pickDir 优先沿用环境里已存在目录的配置，否则用 fallback。
+func pickDir(v, fallback string) string {
+	if v != "" {
+		if _, err := os.Stat(v); err == nil {
+			return v
+		}
+	}
+	return fallback
+}
+
+// defaultGopath 便携工具链旁若已有 gopath 则复用，否则退回 %USERPROFILE%\go。
+func defaultGopath(opencodeRoot string) string {
+	p := filepath.Join(opencodeRoot, "gopath")
+	if _, err := os.Stat(p); err == nil {
+		return p
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return p
+	}
+	return filepath.Join(home, "go")
+}
+
+// defaultModCache 同上，模块缓存优先复用便携目录。
+func defaultModCache(opencodeRoot string) string {
+	p := filepath.Join(opencodeRoot, "gomodcache")
+	if _, err := os.Stat(p); err == nil {
+		return p
+	}
+	return filepath.Join(defaultGopath(opencodeRoot), "pkg", "mod")
 }
 
 // RestartPanel 重启面板自身（参考 AIUEBridge 的 bat 延迟自启方式）。

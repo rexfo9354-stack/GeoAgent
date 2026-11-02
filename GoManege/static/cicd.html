@@ -531,6 +531,21 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
       day.runs[j.run_number] = true;
     });
 
+    // 最近一次 job 时间 + 近 7 日 run_number 去重：用来区分「近 24h 真的没有流水线」
+    // 与「面板没连上 Gitea」，避免 KPI 全是 0/— 被误读成「没启动」。
+    var lastRunTs = null;
+    runs.forEach(function (j) {
+      var s = parseTime(j.run_started_at || j.created_at);
+      if (s != null && (lastRunTs == null || s > lastRunTs)) lastRunTs = s;
+    });
+    var weekNums = {};
+    Object.keys(dayStat).forEach(function (k) {
+      Object.keys(dayStat[k].runs).forEach(function (rn) { weekNums[rn] = true; });
+    });
+    var lastRunTxt = lastRunTs == null
+      ? '无记录'
+      : fmtClock(lastRunTs) + '（' + Math.round((now - lastRunTs) / 3600000) + 'h 前）';
+
     // KPI1: 24h 成功率
     var ok24 = 0, bad24 = 0;
     runs.forEach(function (j) {
@@ -542,7 +557,7 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
     var todayRate = (today.ok + today.bad) > 0 ? (today.ok * 100 / (today.ok + today.bad)) : null;
     $('kpi-success').textContent = rate24 == null ? '—' : rate24.toFixed(1) + '%';
     var sd = $('kpi-success-delta');
-    if (rate24 == null) { sd.className = 'delta flat'; sd.textContent = '暂无 24h 内完成任务'; }
+    if (rate24 == null) { sd.className = 'delta flat'; sd.textContent = '近 24h 无完成 job · 最近 ' + lastRunTxt; }
     else {
       sd.className = 'delta ' + (rate24 >= 80 ? 'up' : 'fail');
       sd.textContent = (rate24 >= 80 ? '✓ ' : '✕ ') + '成功 ' + ok24 + ' · 失败 ' + bad24 + (todayRate == null ? '' : ' · 今日 ' + todayRate.toFixed(0) + '%');
@@ -558,7 +573,7 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
     $('kpi-total').textContent = total24;
     var td = $('kpi-total-delta');
     td.className = 'delta flat';
-    td.textContent = '近 7 日 ' + Object.keys(runNums).length + ' 个 run_number';
+    td.textContent = '近 7 日 ' + Object.keys(weekNums).length + ' 个 run_number · 最近 ' + lastRunTxt;
 
     // KPI3: 平均流水线耗时（24h 内完成的 run）
     var pipelines = groupPipelines(runs).filter(function (p) { return p.duration != null && p.endTs != null && p.endTs >= h24; });
@@ -566,7 +581,7 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
     $('kpi-time').textContent = avg == null ? '—' : fmtDur(avg);
     var md = $('kpi-time-delta');
     md.className = 'delta flat';
-    md.textContent = pipelines.length ? '基于 ' + pipelines.length + ' 条完成流水线' : '暂无完成流水线';
+    md.textContent = pipelines.length ? '基于 ' + pipelines.length + ' 条完成流水线' : '近 24h 无完成流水线 · 最近 ' + lastRunTxt;
 
     // KPI4: 当前版本（最近一次 ok 部署）
     var lastOk = null;

@@ -13,7 +13,7 @@ gateway:
   log: "E:/项目/地磁/logs/gateway.run.log"
   # 启动命令：固定写绝对路径 go，避免依赖 PATH
   # goExe 为空时面板自动探测 (PATH / GOROOT)
-  goExe: "D:/UE_Temp/opencode/go/bin/go.exe"
+  goExe: "C:/Program Files/Go/bin/go.exe"
   runArgs: ["run", "main.go"]
   # 探活端口：HTTP / gRPC
   probePorts: [8000, 9090]
@@ -34,7 +34,9 @@ broker:
 # 真相源：mag-server :8083（mag-v2 单栈）+ mag-front :8092（nginx 静态前端）。
 # 旧栈 ruoyi-server :8080 / mag-proxy :81 已废弃（compose profile=legacy），不再探活。
 probe:
-  java: "http://127.0.0.1:8083"
+  # mag-server 容器 8083 未发布到宿主，改走 mag-front 的 /dev-api 反代
+  # （健康检查路径 /actuator/health 由面板自动拼接 → /dev-api/actuator/health）
+  java: "http://127.0.0.1:8092/dev-api/"
   frontend: "http://127.0.0.1:8092"
   mqtt: "tcp://127.0.0.1:18831"
   mysql: "127.0.0.1:3306"

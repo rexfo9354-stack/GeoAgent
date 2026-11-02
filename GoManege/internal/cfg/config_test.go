@@ -344,3 +344,45 @@ func TestGatewayViewHasNoSecrets(t *testing.T) {
 		t.Error("View 不应包含密码字段")
 	}
 }
+
+// 计划任务/双击 exe 启动不会注入环境变量：必须能从仓库 .env 兜底读出 token，
+// 否则 /cicd 的 CI 视图会整块变空（表现为「无法完全启动」）。
+func TestReadTokenFromEnvFile(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "script", "docker")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "# comment\nMAG_GITEA_RUNNER_TOKEN=other\nMAG_GITEA_TOKEN=\"example-token-123\"\n"
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// 从仓库根开始找
+	if tok, src := ReadTokenFromEnvFile(root); tok != "example-token-123" || !strings.Contains(src, "script") {
+		t.Fatalf("根目录读取失败: tok=%q src=%q", tok, src)
+	}
+	// 从子目录（真实 cwd 是 GoManege）向上找
+	sub := filepath.Join(root, "GoManege")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if tok, _ := ReadTokenFromEnvFile(sub); tok != "example-token-123" {
+		t.Fatalf("子目录向上查找失败: tok=%q", tok)
+	}
+	// 文件不存在时不能 panic，也不能返回垃圾值（换一棵干净的临时目录，避免向上命中）
+	if tok, _ := ReadTokenFromEnvFile(t.TempDir()); tok != "" {
+		t.Fatalf("缺失文件应返回空 token，实际 %q", tok)
+	}
+}
+
+// env 文件回退命中后，TokenSource 应标记为 envfile 而不是 missing，
+// 且同样不得泄露 token 明文。
+func TestTokenSourceEnvFileFallback(t *testing.T) {
+	c := &Config{}
+	c.Cicd.Gitea.Token = "example-token-123"
+	c.Cicd.Gitea.TokenFromFile = "E:/repo/script/docker/.env"
+	got := c.TokenSource()
+	if !strings.HasPrefix(got, "envfile:") || strings.Contains(got, "example-token-123") {
+		t.Fatalf("TokenSource 不符: %q", got)
+	}
+}

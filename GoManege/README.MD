@@ -18,6 +18,8 @@ GoManege/
 ├── go.mod / go.sum
 ├── gomanege.exe                  # 已编译产物（go build -o gomanege.exe .）
 ├── manifest/config/config.yaml   # 面板配置（网关路径 / broker / 探活地址）
+├── manifest/config/config.linux.yaml  # Linux 版配置（POSIX 相对路径，见「Linux 运行」）
+├── manifest/systemd/gomanege.service  # Linux systemd 单元
 ├── internal/
 │   ├── cfg/       # 面板配置加载 + device-gateway 配置只读展示（自动打码 password）
 │   ├── logx/      # 面板事件环形日志 + 文件尾部读取
@@ -67,6 +69,32 @@ start http://127.0.0.1:8090
 
 > 说明：用 Shell 直接前台运行 `gomanege.exe` 时，子进程会继承终端管道导致命令阻塞，
 > 后台方式请务必带 `-RedirectStandardOutput/-RedirectStandardError`（见上）。
+
+### Linux 运行
+
+平台相关代码已按 build tag 拆分（`internal/monitor/pid_windows.go` / `pid_unix.go`），
+Linux 可直接构建；进程相关能力在 Linux 上走 `ss -ltnp`（缺失时回退 `lsof`）+ 进程组信号。
+
+```bash
+cd GoManege && go build -o gomanege .     # 或 GOOS=linux GOARCH=amd64 go build -trimpath
+
+# cwd 必须是仓库根（配置内路径均为相对仓库根）
+cd .. && ./GoManege/gomanege -config GoManege/manifest/config/config.linux.yaml
+# 只给本机用：  -addr 127.0.0.1:8090
+
+# systemd 常驻（改 User / WorkingDirectory 为实际值）
+sudo cp GoManege/manifest/systemd/gomanege.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now gomanege
+```
+
+Linux 侧行为差异（详见 `DEPLOY_LINUX_OPS.md` §3）：
+
+- 托管进程以独立进程组启动，停止时对整组发 SIGTERM（3s 未退再 SIGKILL）——覆盖 `go run` 派生的服务子进程
+- 按端口反查 PID 依赖 `ss -ltnp`；非 root 且端口属于别的用户时内核不回传 `pid=`，此时只能靠端口探测判断「外部进程运行中」
+- `RestartPanel()` 仍只支持 Windows；Linux 上用 `systemctl restart gomanege`
+- 面板无鉴权，公网访问需前置认证
+
+> `manifest/config/config.linux.yaml` 的 `probe.java` 指向 mag-front 反代 `http://127.0.0.1:8092/dev-api/`（**结尾斜杠必须保留**，理由见该文件注释）。
 
 ## 配置说明（manifest/config/config.yaml）
 

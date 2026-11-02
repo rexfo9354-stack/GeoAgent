@@ -3,6 +3,7 @@ package cfg
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -92,6 +93,8 @@ type Cicd struct {
 
 		// TokenFromEnv 记录 token 是否来自环境变量（仅用于启动日志判断，不落 yaml）。
 		TokenFromEnv bool `yaml:"-"`
+		// TokenFromFile 记录 token 回退读取到的 .env 路径（环境变量没注入时的兜底）。
+		TokenFromFile string `yaml:"-"`
 	} `yaml:"gitea"`
 }
 
@@ -103,6 +106,8 @@ func (c *Config) TokenSource() string {
 	switch {
 	case c.Cicd.Gitea.TokenFromEnv:
 		return "env:" + EnvGiteaToken
+	case c.Cicd.Gitea.TokenFromFile != "":
+		return "envfile:" + c.Cicd.Gitea.TokenFromFile
 	case c.Cicd.Gitea.Token != "":
 		return "file（明文，建议迁移到 " + EnvGiteaToken + "）"
 	default:
@@ -189,7 +194,53 @@ func (c *Config) applyEnvOverrides() {
 	if v := strings.TrimSpace(os.Getenv(EnvGiteaToken)); v != "" {
 		c.Cicd.Gitea.Token = v
 		c.Cicd.Gitea.TokenFromEnv = true
+		return
 	}
+	// 兜底：计划任务 / 双击 exe 启动时不会注入环境变量，直接读仓库的
+	// script/docker/.env（该文件已 gitignore），否则 /cicd 的 CI 视图会整块空掉。
+	if c.Cicd.Gitea.Token == "" {
+		wd, err := os.Getwd()
+		if err == nil {
+			if v, src := ReadTokenFromEnvFile(wd); v != "" {
+				c.Cicd.Gitea.Token = v
+				c.Cicd.Gitea.TokenFromFile = src
+			}
+		}
+	}
+}
+
+// ReadTokenFromEnvFile 从 startDir 向上最多 6 层查找 script/docker/.env 并取 MAG_GITEA_TOKEN。
+// 返回 (token, 命中的文件路径)；找不到 token 时 token 为空。
+func ReadTokenFromEnvFile(startDir string) (string, string) {
+	dir := startDir
+	for i := 0; i < 6; i++ {
+		if dir == "" {
+			break
+		}
+		p := filepath.Join(dir, "script", "docker", ".env")
+		if data, err := os.ReadFile(p); err == nil {
+			for _, line := range strings.Split(string(data), "\n") {
+				line = strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
+				if line == "" || strings.HasPrefix(line, "#") {
+					continue
+				}
+				k, v, ok := strings.Cut(line, "=")
+				if !ok || strings.TrimSpace(k) != EnvGiteaToken {
+					continue
+				}
+				if v = strings.Trim(strings.TrimSpace(v), `"'`); v != "" {
+					return v, p
+				}
+			}
+			return "", p
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return "", ""
 }
 
 // Masked 返回脱敏后的配置视图（用于 /api/config）。
