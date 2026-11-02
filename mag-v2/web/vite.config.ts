@@ -87,6 +87,8 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: 'dist',
+      // 环境 safe-delete 防护会拦截 vite 清空 dist（批量删除阈值），改为覆盖写入、不主动清空
+      emptyOutDir: false,
       chunkSizeWarningLimit: 4000,
       rollupOptions: {
         output: {

@@ -15,6 +15,7 @@ export type WorkflowNodeType =
   | 'tool'
   | 'agent-app'
   | 'duty-briefing'
+  | 'supervisor'
   | 'aggregator'
   | 'question-classifier'
   | 'iteration'

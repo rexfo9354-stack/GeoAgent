@@ -98,6 +98,9 @@ $T = Resolve-Target $Target
 $prevHost = $env:DOCKER_HOST
 if ($T.Host) { $env:DOCKER_HOST = $T.Host }
 
+# E3.5 告警兜底标记：try 内任一异常/超时/提前 exit 都不会走到置 true，finally 据此判断是否写失败现场。
+$script:deployOk = $false
+
 try {
     # 账本默认落在 repo 内；CI 在 runner 工作区里执行时用 MAG_DEPLOY_HISTORY 指回仓库里的规范路径，
     # 否则部署记录会写进临时工作区，GoManege CI/CD 面板（读仓库内账本）看不到 CI 产生的部署。
@@ -615,6 +618,7 @@ cat <&3
     if ($healthOk -and $smokeOk) {
         Set-Content -Path $currentFile -Value $Version -NoNewline
         New-HistoryRecord $Version 'deploy' 'ok' "git=$sha $snapNote" $svcNote
+        $script:deployOk = $true
         Write-Host "✔ 部署成功[$($T.Label)]: $Version [$svcNote](上一版=$(if ($current) { $current } else { '无' })$(if ($snapNote) { ", $snapNote" }))" -ForegroundColor Green
     } else {
         $why = if (-not $healthOk) { "健康闸门未通过($HealthTimeout s)" } else { '冒烟未通过' }
@@ -637,4 +641,25 @@ cat <&3
     }
 } finally {
     if ($prevHost -ne $null) { $env:DOCKER_HOST = $prevHost } else { Remove-Item Env:\DOCKER_HOST -ErrorAction SilentlyContinue }
+
+    # E3.5 超时/崩溃/异常兜底告警：Gitea 1.24 的 if: cancelled() 恒 false（cancelled run 不评估 if），
+    # 且 timeout-minutes 超时会被硬 kill，ci.yml 的 failure() step 也来不及跑。因此在这里用 finally
+    # 尽力把失败现场固化到宿主机固定位置。绝不能再抛异常（最后一道防线）。
+    if (-not $script:deployOk) {
+        try {
+            $alertDir = 'C:\ProgramData\mag-act-runner\deploy_status'
+            if (-not (Test-Path $alertDir)) { New-Item -ItemType Directory -Path $alertDir -Force | Out-Null }
+            $ts  = Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz'
+            $iso = Get-Date -Format 'yyyyMMdd_HHmmss'
+            $alertBody = @(
+                "status  : failed-or-cancelled"
+                "version : $Version"
+                "time    : $ts"
+                "reason  : deploy aborted (exception/timeout/kill); see CI run log"
+            )
+            Set-Content -Path (Join-Path $alertDir ("fail_{0}_aborted.txt" -f $iso)) -Value $alertBody -Encoding UTF8
+        } catch {
+            # 告警兜底自身失败也吞掉，不影响主流程
+        }
+    }
 }

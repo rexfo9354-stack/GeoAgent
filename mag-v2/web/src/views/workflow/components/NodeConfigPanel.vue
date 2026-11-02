@@ -29,6 +29,8 @@ const props = defineProps<{
   previewOf: (path: string) => string;
   runResult: { status: string; ms?: number; output?: any; error?: string } | null;
   nodeRunning?: boolean;
+  /** supervisor 节点内选中的子智能体（存在时面板切换为子智能体属性编辑） */
+  subAgent?: { id: string; name: string; config: Record<string, any> } | null;
 }>();
 
 const emit = defineEmits<{
@@ -37,6 +39,7 @@ const emit = defineEmits<{
   (e: 'run'): void;
   (e: 'remove'): void;
   (e: 'edit-subgraph'): void;
+  (e: 'remove-subagent'): void;
 }>();
 
 /** 配置对象（就地修改，模板可直接 v-model）；老图无 retry 字段时补齐 */
@@ -207,12 +210,43 @@ watch(
 
 <template>
   <el-form label-position="top" size="small" class="wf-form" @input="emit('change')">
-    <el-form-item label="节点名称">
+    <el-form-item v-if="!subAgent" label="节点名称">
       <el-input v-model="node.data.name" />
     </el-form-item>
 
+    <!-- supervisor 节点内选中的子智能体：属性直接在右侧主面板编辑（不走弹窗） -->
+    <template v-if="subAgent">
+      <div class="wf-section">子智能体属性 · {{ subAgent.name || subAgent.id }}</div>
+      <el-form-item label="子智能体名称">
+        <el-input v-model="subAgent.name" placeholder="例如：设备运维专家" />
+      </el-form-item>
+      <el-form-item label="角色描述（Supervisor 路由依据）">
+        <el-input
+          v-model="subAgent.config.role"
+          type="textarea"
+          :rows="3"
+          placeholder="例如：地磁设备运维专家，可查询设备在线状态、活动告警与任务"
+        />
+      </el-form-item>
+      <el-form-item label="绑定工具面">
+        <el-select v-model="subAgent.config.toolCategory" style="width: 100%">
+          <el-option label="无（纯对话）" value="" />
+          <el-option label="平台（设备/告警/任务）" value="platform" />
+          <el-option label="知识库（检索）" value="knowledge" />
+          <el-option label="空间天气（NOAA/Kp）" value="weather" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="系统提示（可选，留空按角色描述生成）">
+        <el-input v-model="subAgent.config.systemPrompt" type="textarea" :rows="4" />
+      </el-form-item>
+      <el-button size="small" type="danger" plain @click="emit('remove-subagent')">删除该子智能体</el-button>
+      <div class="wf-hint" style="margin-top: 6px">
+        角色描述越清晰，Supervisor 路由越准；工具面决定子智能体能调用哪些数据能力。点击画布上其他子智能体可切换编辑。
+      </div>
+    </template>
+
     <!-- start -->
-    <template v-if="node.data.nodeType === 'start'">
+    <template v-else-if="node.data.nodeType === 'start'">
       <div class="wf-section">输入变量（运行入参 schema）</div>
       <div v-for="(v, i) in cfg.variables || []" :key="i" class="wf-row">
         <el-input v-model="v.name" placeholder="变量名" style="width: 96px" />
@@ -430,6 +464,26 @@ watch(
         <el-input v-model="cfg.outputVar" placeholder="briefing" />
       </el-form-item>
       <div class="wf-hint">4 路并行采集（设备/任务/告警/KPI）→ AI 汇总，对应 /agent/v1/duty/briefing</div>
+    </template>
+
+    <!-- supervisor：多智能体编排（子图内自定义子智能体 + Supervisor 动态路由） -->
+    <template v-else-if="node.data.nodeType === 'supervisor'">
+      <el-form-item label="编排问题（支持 {{变量}}）">
+        <el-input v-model="cfg.question" type="textarea" :rows="3" placeholder="{{question}} 或留空用默认「请简要说明当前平台状态」" />
+      </el-form-item>
+      <div class="wf-row">
+        <el-form-item label="超时 ms" style="flex: 1">
+          <el-input-number v-model="cfg.timeoutMs" :min="5000" :max="180000" :step="5000" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="输出别名" style="flex: 1">
+          <el-input v-model="cfg.outputVar" placeholder="supervisorAnswer" />
+        </el-form-item>
+      </div>
+      <div class="wf-section">子智能体编排</div>
+      <div class="wf-hint">
+        子智能体直接在画布节点内管理：节点内点「＋ 添加子智能体」新增，点子智能体行选中后此处即显示其属性，行尾 × 删除。
+        Supervisor 按各子智能体的角色描述动态路由并汇总。
+      </div>
     </template>
 
     <!-- aggregator -->

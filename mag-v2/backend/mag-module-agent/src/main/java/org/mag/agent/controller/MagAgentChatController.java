@@ -196,6 +196,34 @@ public class MagAgentChatController {
     }
 
     /**
+     * 阶段7：Supervisor 路由式多智能体（Sa-Token 控制台入口）。
+     * 透传 mag-agent-service /agent/v1/multi/run，Supervisor 按问题动态路由到
+     * 设备运维 / 知识检索 / 空间天气三个专业子智能体并汇总；
+     * 前端不接触 agent 密钥与内部拓扑。
+     */
+    @PostMapping("/multi/run")
+    public R<Map<String, Object>> multiRun(@RequestBody(required = false) MultiRunBody body) {
+        LoginHelper.getUserId();
+        String runId = "multi-u" + LoginHelper.getUserId() + "-" + UUID.randomUUID().toString().substring(0, 8);
+        Map<String, Object> req = new LinkedHashMap<>();
+        req.put("question", body == null ? null : body.getQuestion());
+        if (body != null && body.getSubAgents() != null && !body.getSubAgents().isEmpty()) {
+            List<Map<String, Object>> specs = body.getSubAgents().stream().map(s -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("name", s.getName());
+                m.put("description", s.getDescription());
+                m.put("systemMessage", s.getSystemMessage());
+                m.put("toolCategory", s.getToolCategory());
+                return m;
+            }).toList();
+            req.put("subAgents", specs);
+        }
+        Map<String, Object> data = forwardMultiRun(runId, req);
+        data.put("runId", runId); // 回填 runId，前端可凭它查留痕
+        return R.ok(data);
+    }
+
+    /**
      * 控制台智航对话走 mag-agent-service 的 LangChain4j AiServices。
      * conversationId 作为 X-Mag-Run-Id，Redis 会话记忆按它续写。
      */
@@ -324,6 +352,46 @@ public class MagAgentChatController {
         }
     }
 
+    /** 透传 mag-agent-service Supervisor 多智能体（解 R 信封；失败抛业务异常给前端） */
+    private Map<String, Object> forwardMultiRun(String runId, Map<String, Object> body) {
+        if (agentBaseUrl == null || agentBaseUrl.isBlank()) {
+            throw new ServiceException("多智能体编排未配置（mag.agent.mcp.base-url）");
+        }
+        String url = agentBaseUrl.replaceAll("/$", "") + "/agent/v1/multi/run";
+        HttpHeaders h = new HttpHeaders();
+        h.setContentType(MediaType.APPLICATION_JSON);
+        h.set("X-Mag-Run-Id", runId);
+        if (toolKey != null && !toolKey.isBlank()) {
+            h.set("X-Mag-Agent-Key", toolKey);
+        }
+        try {
+            ResponseEntity<Object> resp = dutyRest.exchange(url, HttpMethod.POST,
+                new HttpEntity<>(body, h), Object.class);
+            if (!(resp.getBody() instanceof Map<?, ?> map)) {
+                throw new ServiceException("agent-service 返回空响应");
+            }
+            Object code = map.get("code");
+            Object data = map.get("data");
+            if (code instanceof Number && ((Number) code).intValue() == 200 && data instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> out = (Map<String, Object>) data;
+                return new LinkedHashMap<>(out);
+            }
+            Object msg = map.get("msg");
+            throw new ServiceException(msg != null ? msg.toString() : "agent-service 调用失败");
+        } catch (RestClientResponseException e) {
+            log.warn("multi bff forward fail: {} {}", e.getStatusCode(),
+                e.getResponseBodyAsString() == null ? "" : e.getResponseBodyAsString().substring(0,
+                    Math.min(300, e.getResponseBodyAsString().length())));
+            throw new ServiceException("多智能体调用失败: " + e.getStatusCode().value());
+        } catch (ServiceException se) {
+            throw se;
+        } catch (Exception e) {
+            log.warn("multi bff forward error: {}", e.getMessage());
+            throw new ServiceException("多智能体调用失败: " + e.getMessage());
+        }
+    }
+
     private static RestTemplate createDutyRest() {
         SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
         f.setConnectTimeout(3000);
@@ -378,6 +446,22 @@ public class MagAgentChatController {
     public static class DutyBriefingBody {
         private String question;
         private Integer limit;
+    }
+
+    /** 阶段7：Supervisor 路由式多智能体请求体（可携带自定义子智能体规格） */
+    @Data
+    public static class MultiRunBody {
+        private String question;
+        private List<SubAgentSpecBody> subAgents;
+    }
+
+    /** 自定义子智能体规格 */
+    @Data
+    public static class SubAgentSpecBody {
+        private String name;
+        private String description;
+        private String systemMessage;
+        private String toolCategory;
     }
 
     @Data

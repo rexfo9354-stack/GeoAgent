@@ -5,10 +5,12 @@ import { ElMessage } from 'element-plus';
 import PageHead from '@/components/PageHead.vue';
 import {
   agentChatStream,
+  agentMultiRun,
   agentRecentRuns,
   agentRunDetail,
   type AgentChatHistoryTurn,
   type AgentChatResult,
+  type AgentMultiResult,
   type AgentRunRow
 } from '@/api/mag/agent';
 import { appList, type AgentApp } from '@/api/mag/model';
@@ -41,6 +43,10 @@ const listEl = ref<HTMLElement | null>(null);
 
 const apps = ref<AgentApp[]>([]);
 const boundAppKey = ref<string>('');
+
+// 阶段7：编排模式切换 —— single=AiServices 单智能体；multi=Supervisor 路由式多智能体
+const orchestrationMode = ref<'single' | 'multi'>('single');
+const multiResult = ref<AgentMultiResult | null>(null);
 
 const boundApp = computed(() => apps.value.find((a) => a.appKey === boundAppKey.value) ?? null);
 const assembly = computed(() => {
@@ -91,6 +97,10 @@ async function send() {
   const q = input.value.trim();
   if (!q) {
     ElMessage.warning('请输入问题');
+    return;
+  }
+  if (orchestrationMode.value === 'multi') {
+    await sendMulti(q);
     return;
   }
   const prior = history.value.slice(-8);
@@ -162,9 +172,44 @@ async function send() {
   }
 }
 
+/** 阶段7：Supervisor 路由式多智能体提问（同步长调用） */
+async function sendMulti(q: string) {
+  bubbles.value.push({ role: 'user', content: q });
+  bubbles.value.push({ role: 'assistant', content: '', meta: '多智能体 · Supervisor' });
+  const aiIndex = bubbles.value.length - 1;
+  loading.value = true;
+  input.value = '';
+  multiResult.value = null;
+  await scrollBottom();
+  try {
+    const res = await agentMultiRun(q);
+    const data = res.data;
+    const ai = bubbles.value[aiIndex];
+    if (ai) {
+      ai.content = data?.answer ?? '';
+      if (data?.degraded) {
+        ai.meta = '多智能体 · Supervisor · 降级';
+      }
+    }
+    multiResult.value = data ?? null;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : '多智能体调用失败';
+    const ai = bubbles.value[aiIndex];
+    if (ai) {
+      ai.content = `错误：${msg}`;
+      ai.meta = undefined;
+    }
+    ElMessage.error(msg);
+  } finally {
+    loading.value = false;
+    await scrollBottom();
+  }
+}
+
 function resetChat() {
   history.value = [];
   last.value = null;
+  multiResult.value = null;
   conversationId.value = newConversationId();
   bubbles.value = [
     {
@@ -228,7 +273,12 @@ onMounted(async () => {
       subtitle="地磁智航 · LangChain4j AiServices · 服务端会话记忆 · 工具由助手调用"
     >
       <template #actions>
+        <el-radio-group v-model="orchestrationMode" size="small">
+          <el-radio-button value="single">单智能体</el-radio-button>
+          <el-radio-button value="multi">多智能体 Supervisor</el-radio-button>
+        </el-radio-group>
         <el-select
+          v-if="orchestrationMode === 'single'"
           v-model="boundAppKey"
           clearable
           placeholder="绑定应用（装配摘要）"
@@ -282,7 +332,7 @@ onMounted(async () => {
             :rows="3"
             maxlength="1800"
             show-word-limit
-            placeholder="输入问题，例如：列出设备和近期任务"
+            :placeholder="orchestrationMode === 'multi' ? '多智能体：问设备/任务/告警、地磁知识、空间天气，Supervisor 自动路由到专业智能体' : '输入问题，例如：列出设备和近期任务'"
             @keydown.ctrl.enter="send"
           />
           <el-button type="primary" :loading="loading" @click="send">发送</el-button>
@@ -304,6 +354,38 @@ onMounted(async () => {
           <el-button link type="primary" @click="lineage.toMcp()">MCP 工具</el-button>
           <el-button v-if="assembly?.knowledge" link type="primary" @click="lineage.toKnowledge()">知识库</el-button>
         </div>
+
+        <h3>多智能体路由</h3>
+        <template v-if="multiResult">
+          <dl class="meta">
+            <dt>模式</dt>
+            <dd>{{ multiResult.mode }} {{ multiResult.degraded ? '· 降级' : '' }}</dd>
+            <dt>路由到</dt>
+            <dd>
+              <el-tag
+                v-for="a in multiResult.routedAgents || []"
+                :key="a"
+                size="small"
+                effect="light"
+                class="route-tag"
+              >{{ a }}</el-tag>
+              <span v-if="!multiResult.routedAgents?.length" class="hint">—</span>
+            </dd>
+            <dt>耗时</dt>
+            <dd>{{ multiResult.elapsedMs ?? '—' }}ms</dd>
+          </dl>
+          <template v-if="multiResult.trace?.length">
+            <h4>调度 Trace</h4>
+            <div v-for="(t, i) in multiResult.trace" :key="i" class="tc-card">
+              <div class="tc-head">
+                <el-tag size="small" effect="plain">{{ t.agent }}</el-tag>
+                <span>{{ t.ms }}ms</span>
+              </div>
+            </div>
+          </template>
+          <div v-if="multiResult.error" class="tc-err">错误：{{ multiResult.error }}</div>
+        </template>
+        <p v-else class="hint">多智能体模式下发送后显示 Supervisor 路由结果</p>
 
         <h3>本次运行</h3>
         <template v-if="last">
@@ -522,5 +604,8 @@ onMounted(async () => {
   color: #f56c6c;
   font-size: 12px;
   margin-bottom: 4px;
+}
+.route-tag {
+  margin: 2px 4px 2px 0;
 }
 </style>

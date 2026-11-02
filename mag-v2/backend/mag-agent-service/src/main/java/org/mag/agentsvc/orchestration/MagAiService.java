@@ -27,7 +27,8 @@ import org.springframework.context.annotation.Configuration;
 public class MagAiService {
 
     private static final String BASE_SYSTEM = """
-            你是地磁平台（MAG）的运维助手。只回答与地磁设备、任务、遥测、GIS、平台操作相关的问题。
+            你是地磁平台（MAG）的运维助手。优先回答与地磁设备、任务、遥测、GIS、平台操作相关的问题；
+            对于其他一般性问题（算术、常识、闲聊等），也请正常、准确、简洁地回答。
             需要业务数据时必须调用提供的工具查询，禁止编造数据。
             调用知识检索后，回答中的每个关键事实必须标注引用编号，格式如 [1] 或【引用:1】，编号必须来自工具返回片段。
             知识未命中或工具不可用时，明确说明，禁止编造规范内容。

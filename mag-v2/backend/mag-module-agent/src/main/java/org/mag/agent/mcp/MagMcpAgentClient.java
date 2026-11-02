@@ -188,6 +188,31 @@ public class MagMcpAgentClient {
         return data instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
     }
 
+    /**
+     * 多智能体 Supervisor 编排：POST /agent/v1/multi/run（动态路由 + 汇总）。
+     * 返回 answer / mode / trace / routedAgents / elapsedMs / degraded / runId。
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> supervisorRun(String question, String runId, int timeoutMs) {
+        return supervisorRun(question, runId, timeoutMs, List.of());
+    }
+
+    /**
+     * 多智能体 Supervisor 编排（自定义子智能体）：subAgents 由工作流 supervisor 节点子图解析而来。
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> supervisorRun(String question, String runId, int timeoutMs,
+                                             List<Map<String, Object>> subAgents) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("question", question == null || question.isBlank() ? "请简要说明当前平台状态" : question);
+        if (subAgents != null && !subAgents.isEmpty()) {
+            body.put("subAgents", subAgents);
+        }
+        Object data = exchangeWithRunId(HttpMethod.POST, "/agent/v1/multi/run", body,
+            resolveTimeout(timeoutMs), runId);
+        return data instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+    }
+
     private static String encode(String name) {
         return java.net.URLEncoder.encode(name == null ? "" : name, java.nio.charset.StandardCharsets.UTF_8)
             .replace("+", "%20");

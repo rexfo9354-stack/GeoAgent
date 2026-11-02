@@ -154,6 +154,26 @@ export function agentRecentRuns(limit = 20) {
   return request.get<any, ApiResult<AgentRunRow[]>>('/mag/agent/runs/recent', { params: { limit } });
 }
 
+export type AgentMultiResult = {
+  answer: string;
+  mode: string;
+  trace?: Array<{ agent: string; ms: number }>;
+  routedAgents?: string[];
+  elapsedMs?: number;
+  degraded?: boolean;
+  error?: string;
+  runId?: string;
+};
+
+/** 阶段7：Supervisor 路由式多智能体（设备运维/知识检索/空间天气 动态路由 + 汇总） */
+export function agentMultiRun(question: string) {
+  return request.post<any, ApiResult<AgentMultiResult>>(
+    '/mag/agent/multi/run',
+    { question },
+    { timeout: 120000 }
+  );
+}
+
 export function agentRunDetail(runId: string) {
   return request.get<any, ApiResult<{ run: AgentRunRow; toolCalls: unknown[] }>>(
     `/mag/agent/runs/${encodeURIComponent(runId)}`

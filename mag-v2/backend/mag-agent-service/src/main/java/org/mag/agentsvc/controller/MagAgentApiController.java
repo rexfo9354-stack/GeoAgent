@@ -13,6 +13,7 @@ import org.mag.agentsvc.knowledge.MagCitationGuard;
 import org.mag.agentsvc.orchestration.MagAiService.MagAssistant;
 import org.mag.agentsvc.orchestration.MagAiService.MagStreamAssistant;
 import org.mag.agentsvc.service.MagAgentBudgetService;
+import org.mag.agentsvc.supervisor.MagSupervisorService;
 import org.mag.common.core.R;
 import org.mag.common.core.exception.ServiceException;
 import org.springframework.beans.factory.ObjectProvider;
@@ -52,6 +53,7 @@ public class MagAgentApiController {
     private final ObjectProvider<MagStreamAssistant> streamAssistantProvider;
     private final ObjectProvider<DutyBriefingService> dutyProvider;
     private final ObjectProvider<DispatchApprovalService> dispatchProvider;
+    private final ObjectProvider<MagSupervisorService> supervisorProvider;
     private final ObjectProvider<org.mag.agentsvc.client.MagRunLogClient> runLogProvider;
     private final ObjectProvider<MagDialogStateMachine> dialogProvider;
     private final MagCitationGuard citationGuard;
@@ -436,6 +438,29 @@ public class MagAgentApiController {
         return R.ok(svc.decide(body.getRunId(), body.isApprove(), body.getNote()));
     }
 
+    /** 阶段7：Supervisor 路由式多智能体编排——调度中枢按问题动态路由到专业子智能体并汇总 */
+    @PostMapping("/multi/run")
+    public R<Map<String, Object>> multiRun(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
+                                           @RequestBody(required = false) MultiBody body) {
+        String memoryId = resolveMemoryId(runId);
+        budget.checkAndCount(memoryId);
+        MagSupervisorService svc = supervisorProvider.getIfAvailable();
+        if (svc == null) {
+            throw new ServiceException("Supervisor 多智能体编排未生效：需 MAG_AGENT_MODE=local 且 MAG_AGENT_AI_ENABLED=true");
+        }
+        List<MagSupervisorService.SubAgentSpec> specs = body == null || body.getSubAgents() == null
+            ? List.of()
+            : body.getSubAgents().stream()
+                .map(s -> new MagSupervisorService.SubAgentSpec(
+                    s.getName(), s.getDescription(), s.getSystemMessage(), s.getToolCategory()))
+                .toList();
+        Map<String, Object> vo = specs.isEmpty()
+            ? svc.ask(body == null ? null : body.getQuestion(), memoryId)
+            : svc.ask(body == null ? null : body.getQuestion(), memoryId, specs);
+        vo.putIfAbsent("runId", memoryId);
+        return R.ok(vo);
+    }
+
     /** 外部 MCP Server 连接诊断：只读，不计入工具调用预算 */
     @GetMapping("/mcp/servers")
     public R<List<Map<String, Object>>> mcpServers() {
@@ -599,6 +624,22 @@ public class MagAgentApiController {
     public static class DutyBody {
         private String question;
         private Integer limit;
+    }
+
+    /** 阶段7：Supervisor 路由式多智能体请求体（可携带自定义子智能体规格） */
+    @Data
+    public static class MultiBody {
+        private String question;
+        private List<SubAgentSpecBody> subAgents;
+    }
+
+    /** 自定义子智能体规格（由工作流 supervisor 节点子图节点解析而来） */
+    @Data
+    public static class SubAgentSpecBody {
+        private String name;
+        private String description;
+        private String systemMessage;
+        private String toolCategory;
     }
 
     /** 阶段7：HITL 派发启动体 */

@@ -42,8 +42,8 @@ public class MagLlmWorkflowExecutor {
 
     /** 单次运行最多执行节点数（防失控） */
     public static final int MAX_NODES_EXECUTED = 200;
-    /** 容器节点（迭代/循环）类型：超时上限放宽到 10 分钟 */
-    private static final Set<String> CONTAINER_TYPES = Set.of("iteration", "loop");
+    /** 容器节点（迭代/循环/多智能体编排）类型：超时上限放宽到 10 分钟 */
+    private static final Set<String> CONTAINER_TYPES = Set.of("iteration", "loop", "supervisor");
     /** trace 单字段落库上限（字符） */
     private static final int TRACE_VALUE_LIMIT = 32768;
 

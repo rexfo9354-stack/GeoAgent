@@ -18,6 +18,7 @@ export const NODE_META: Record<WorkflowNodeType, NodeMeta> = {
   tool: { label: 'MCP 工具', icon: '⚒', color: '#2b6cb0', hint: '调用 MCP Server 工具', group: '工具' },
   'agent-app': { label: '应用调用', icon: '◎', color: '#c2255c', hint: '按 appKey 调多智能体应用（含 FC）', group: '智能体' },
   'duty-briefing': { label: '值班简报', icon: '▣', color: '#e8590c', hint: '并行采集 + AI 汇总（agentic）', group: '智能体' },
+  supervisor: { label: '多智能体编排', icon: '☰', color: '#00d4ff', hint: '子图内自定义子智能体 + Supervisor 动态路由', group: '智能体' },
   condition: { label: '条件（旧）', icon: '◇', color: '#bfbfbf', hint: '单表达式，兼容旧图', group: '工具' }
 };
 
@@ -74,6 +75,8 @@ export function outputKeysOf(type: WorkflowNodeType): string[] {
       return ['answer', 'text', 'appKey', 'elapsedMs'];
     case 'duty-briefing':
       return ['briefing', 'text', 'answer', 'mode', 'elapsedMs'];
+    case 'supervisor':
+      return ['answer', 'text', 'mode', 'routedAgents', 'elapsedMs', 'degraded', 'runId'];
     case 'question-classifier':
       return ['class_id', 'class_name'];
     case 'iteration':
@@ -98,6 +101,7 @@ export const SUBGRAPH_NODE_TYPES: WorkflowNodeType[] = [
   'tool',
   'agent-app',
   'duty-briefing',
+  'supervisor',
   'if-else',
   'question-classifier',
   'aggregator',

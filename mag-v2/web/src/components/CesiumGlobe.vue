@@ -10,8 +10,12 @@ import {
   decimateIndexed,
   finiteRange,
   gridIndexAt,
+  gridZAt,
+  localEnToLonLat,
+  lonLatToLocalEn,
   rampCss,
   sampleColor,
+  sampleGridBilinear,
   surfaceColorRange,
   type HomeRing,
   type MagSurfaceGrid,
@@ -66,6 +70,34 @@ export type GlobeSpatial = {
   scenario?: string;
 };
 
+/** 实时遥测驱动的实体（与回放预览 craft 相互独立） */
+export type LiveCraftState = {
+  enabled: boolean;
+  lon: number;
+  lat: number;
+  alt: number;
+  heading: number;
+  sn: string;
+  online?: boolean;
+};
+
+/** 剖面采样结果（A→B 双线性采样，供父组件画断面图） */
+export type MagProfileData = {
+  field: 'F' | 'deltaF';
+  unit: string;
+  /** anomaly=磁异常网格取值；altitude=没有磁异常数据，退化为地形高程剖面 */
+  source: 'anomaly' | 'altitude';
+  lengthM: number;
+  /** 取值网格的格距（m），即剖面本身的物理分辨率 */
+  cellM: number;
+  lo: number;
+  hi: number;
+  a: { lon: number; lat: number };
+  b: { lon: number; lat: number };
+  /** dem：同一位置的色面高程（磁异常剖面时作为地形参照；高程剖面时为 null） */
+  samples: Array<{ distM: number; value: number | null; dem?: number | null }>;
+};
+
 const RESTRICT_TYPES = new Set([
   'restricted_zone',
   'temp_restricted_zone',
@@ -95,10 +127,14 @@ const props = withDefaults(
     /** 回放时显示 Cesium 时间轴，拖动后发出 replaySeek */
     replayTimeline?: boolean;
     magGrid?: MagSurfaceGrid | null;
+    /** 剖面专用取值网格（磁异常 ΔF）。省略时退回 magGrid（可能只是高程色面） */
+    profileGrid?: MagSurfaceGrid | null;
     /** 色面开关。关闭时父组件不传入 magGrid，工具条仍可再打开 */
     magSurfaceOn?: boolean;
     enableTrackColorToggle?: boolean;
     trackColorBusy?: boolean;
+    /** 实时遥测实体（监控视图的设备定位驱动） */
+    liveCraft?: LiveCraftState | null;
   }>(),
   {
     replayPoints: () => [],
@@ -115,9 +151,11 @@ const props = withDefaults(
     homeRing: null,
     replayTimeline: false,
     magGrid: null,
+    profileGrid: null,
     magSurfaceOn: true,
     enableTrackColorToggle: false,
-    trackColorBusy: false
+    trackColorBusy: false,
+    liveCraft: null
   }
 );
 
@@ -129,6 +167,10 @@ const emit = defineEmits<{
   magSurface: [visible: boolean];
   replaySeek: [index: number];
   pickMarker: [marker: TrackMarker];
+  snapshot: [];
+  magProfile: [data: MagProfileData];
+  /** 进入剖面模式时请求父组件准备磁异常网格（ΔF 需对齐磁测帧） */
+  requestProfile: [];
 }>();
 
 const host = ref<HTMLDivElement | null>(null);
@@ -183,6 +225,17 @@ let pipViewer: import('cesium').Viewer | null = null;
 let removeFollow: (() => void) | null = null;
 let removeClick: (() => void) | null = null;
 let posing = false;
+/** 实时遥测实体（liveCraft 驱动），与回放预览 craft 分数据源、可同屏 */
+let liveDs: import('cesium').CustomDataSource | null = null;
+let liveCraftEntity: import('cesium').Entity | null = null;
+const liveCraftBox = { on: false, lon: 0, lat: 0, alt: 80, heading: 0, sn: '' };
+/** 磁测剖面：色面上取 A/B 两点双线性采样 */
+let profileDs: import('cesium').CustomDataSource | null = null;
+let profilePts: Array<{ east: number; north: number }> = [];
+/** 当前剖面折线实体（换网格重建时先移除，避免叠加多条） */
+let profileLine: import('cesium').Entity | null = null;
+const profileMode = ref(false);
+const profileHint = ref('');
 
 /** 可变位姿盒：preRender / CallbackProperty 直接读，不依赖每帧换 Entity */
 const liveFlight = {
@@ -299,6 +352,8 @@ async function boot() {
     markerDs = new Cesium.CustomDataSource('track-markers');
     sweepDs = new Cesium.CustomDataSource('flight-sweep');
     labelDs = new Cesium.CustomDataSource('region-labels');
+    liveDs = new Cesium.CustomDataSource('live-craft');
+    profileDs = new Cesium.CustomDataSource('mag-profile');
     sweepPrimitives = new Cesium.PrimitiveCollection();
     viewer.scene.primitives.add(sweepPrimitives);
     viewer.dataSources.add(trackDs);
@@ -307,6 +362,8 @@ async function boot() {
     viewer.dataSources.add(flightDs);
     viewer.dataSources.add(sweepDs);
     viewer.dataSources.add(labelDs);
+    viewer.dataSources.add(liveDs);
+    viewer.dataSources.add(profileDs);
     bindSweepOrder();
     bindRegionClick();
     bindFollow();
@@ -318,6 +375,7 @@ async function boot() {
     void syncReplayClock();
     syncLabels();
     syncFlightFromProps();
+    syncLiveCraft();
     syncSwept();
     syncZoneAlerts();
     if (props.flight?.enabled && props.flight.showPip) void ensurePip();
@@ -1167,6 +1225,248 @@ function syncMagGrid() {
   viewer.scene.requestRender();
 }
 
+/* ---------- 实时遥测实体 ---------- */
+
+/** 只写 live 盒 + 确保实体存在一次；位姿由 CallbackProperty 每帧自取 */
+function syncLiveCraft() {
+  const Cesium = CesiumMod;
+  if (!liveDs || !Cesium) return;
+  const lc = props.liveCraft;
+  const ok = !!(
+    lc?.enabled &&
+    Number.isFinite(lc.lon) &&
+    Number.isFinite(lc.lat) &&
+    (lc.lon !== 0 || lc.lat !== 0)
+  );
+  liveCraftBox.on = ok;
+  if (ok && lc) {
+    liveCraftBox.lon = lc.lon;
+    liveCraftBox.lat = lc.lat;
+    liveCraftBox.alt = Number.isFinite(lc.alt) ? lc.alt : 80;
+    liveCraftBox.heading = Number.isFinite(lc.heading) ? lc.heading : 0;
+    liveCraftBox.sn = lc.sn || '实时';
+    if (!liveCraftEntity || !liveDs.entities.contains(liveCraftEntity)) {
+      liveCraftEntity = liveDs.entities.add({
+        name: '实时实体',
+        show: new Cesium.CallbackProperty(() => liveCraftBox.on, false) as unknown as boolean,
+        position: new Cesium.CallbackProperty(
+          () => Cesium.Cartesian3.fromDegrees(liveCraftBox.lon, liveCraftBox.lat, liveCraftBox.alt),
+          false
+        ) as unknown as import('cesium').PositionProperty,
+        orientation: new Cesium.CallbackProperty(() => {
+          const pos = Cesium.Cartesian3.fromDegrees(liveCraftBox.lon, liveCraftBox.lat, liveCraftBox.alt);
+          const hpr = new Cesium.HeadingPitchRoll(
+            Cesium.Math.toRadians(liveCraftBox.heading) - Math.PI / 2,
+            0,
+            0
+          );
+          return Cesium.Transforms.headingPitchRollQuaternion(pos, hpr);
+        }, false) as unknown as import('cesium').Property,
+        model: {
+          uri: '/pp/assets/uav-drone.gltf',
+          minimumPixelSize: 40,
+          maximumScale: 60,
+          scale: 2.5,
+          color: Cesium.Color.fromCssColorString('#00d4ff').withAlpha(0.92),
+          colorBlendMode: Cesium.ColorBlendMode.MIX,
+          colorBlendAmount: 0.55
+        },
+        label: {
+          text: new Cesium.CallbackProperty(() => liveCraftBox.sn, false) as unknown as import('cesium').Property,
+          font: '12px sans-serif',
+          fillColor: Cesium.Color.fromCssColorString('#00d4ff'),
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 2,
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          pixelOffset: new Cesium.Cartesian2(0, -30),
+          distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 80000)
+        },
+        point: {
+          pixelSize: 6,
+          color: Cesium.Color.fromCssColorString('#00d4ff'),
+          outlineColor: Cesium.Color.fromCssColorString('#e6f7ff'),
+          outlineWidth: 1
+        }
+      });
+    }
+  }
+  viewer?.scene.requestRender();
+}
+
+/* ---------- 磁测剖面（色面上取 A/B 两点 → 双线性采样） ---------- */
+
+function clearMagProfile() {
+  profilePts = [];
+  profileLine = null;
+  profileHint.value = profileMode.value ? '剖面：在色面上点选起点' : '';
+  profileDs?.entities.removeAll();
+  viewer?.scene.requestRender();
+}
+
+function toggleProfileMode() {
+  profileMode.value = !profileMode.value;
+  if (!profileMode.value) {
+    clearMagProfile();
+    return;
+  }
+  profileHint.value = props.magGrid
+    ? '剖面：在色面上点选起点'
+    : '剖面：当前没有色面网格，先打开色面或选择有磁图产品的任务';
+  // 让父组件按需准备磁异常网格（无产品网格时由对齐磁测帧生成），剖面优先取 ΔF
+  emit('requestProfile');
+}
+
+function addProfilePoint(Cesium: typeof import('cesium'), cartesian: import('cesium').Cartesian3) {
+  if (!magModelMatrix || !magGridLive || !profileDs) return;
+  const inv = Cesium.Matrix4.inverse(magModelMatrix, new Cesium.Matrix4());
+  const local = Cesium.Matrix4.multiplyByPoint(inv, cartesian, new Cesium.Cartesian3());
+  if (!gridIndexAt(magGridLive, local.x, local.y)) {
+    profileHint.value = '剖面取点需落在色面网格内';
+    return;
+  }
+  if (profilePts.length >= 2) clearMagProfile();
+  profilePts.push({ east: local.x, north: local.y });
+  const p = profilePts[profilePts.length - 1];
+  const ll = localEnToLonLat(magGridLive, p.east, p.north);
+  const v = sampleGridBilinear(magGridLive, p.east, p.north);
+  profileDs.entities.add({
+    position: Cesium.Cartesian3.fromDegrees(ll.lon, ll.lat, gridZAt(magGridLive, v ?? NaN) + 2),
+    point: {
+      pixelSize: 9,
+      color: Cesium.Color.fromCssColorString('#ffd700'),
+      outlineColor: Cesium.Color.fromCssColorString('#0d1117'),
+      outlineWidth: 2,
+      disableDepthTestDistance: Number.POSITIVE_INFINITY
+    }
+  });
+  if (profilePts.length === 1) {
+    profileHint.value = '剖面：点选终点';
+    return;
+  }
+  buildMagProfile(Cesium);
+}
+
+function buildMagProfile(Cesium: typeof import('cesium')) {
+  const surface = magGridLive;
+  if (!surface || !profileDs || profilePts.length < 2) return;
+  const [pa, pb] = profilePts;
+  const lengthM = Math.hypot(pb.east - pa.east, pb.north - pa.north);
+  if (lengthM < surface.cellM * 0.5) {
+    profileHint.value = '剖面起终点太近，请重新取点';
+    clearMagProfile();
+    return;
+  }
+  // 取值网格：优先磁异常网格（产品 ΔF 或对齐磁测帧生成），没有才退回色面网格（多为高程）
+  const valGrid = props.profileGrid ?? surface;
+  const isAnomaly = valGrid.field === 'deltaF';
+  // 采样密度按取值网格格距走，每半格一点；上限 320 点（断面图 Canvas 宽 520 足够）
+  const step = Math.max(valGrid.cellM * 0.5, 1);
+  const N = Math.max(40, Math.min(320, Math.round(lengthM / step)));
+  const samples: MagProfileData['samples'] = [];
+  const linePositions: import('cesium').Cartesian3[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const east = pa.east + (pb.east - pa.east) * t;
+    const north = pa.north + (pb.north - pa.north) * t;
+    const ll = localEnToLonLat(surface, east, north);
+    // 取值网格可能与色面网格不同源（中心/格距不同），必须换到它自己的局部坐标系再采样
+    const vl = valGrid === surface ? { east, north } : lonLatToLocalEn(valGrid, ll.lon, ll.lat);
+    const value = sampleGridBilinear(valGrid, vl.east, vl.north);
+    // 磁异常剖面时同时取一次色面高程，供断面图叠加地形参照线
+    const dem = isAnomaly ? sampleGridBilinear(surface, east, north) : null;
+    samples.push({ distM: lengthM * t, value, dem });
+    if (value != null) {
+      // 剖面线贴在色面上：高度用色面网格自身的值，颜色用磁异常值
+      const surfV = isAnomaly ? dem : value;
+      linePositions.push(Cesium.Cartesian3.fromDegrees(ll.lon, ll.lat, gridZAt(surface, surfV ?? NaN) + 3));
+    }
+  }
+  if (profileLine) profileDs.entities.remove(profileLine);
+  profileLine = profileDs.entities.add({
+    polyline: {
+      positions: linePositions,
+      width: 3,
+      material: Cesium.Color.fromCssColorString('#ffd700')
+    }
+  });
+  const range = surfaceColorRange(valGrid);  emit('magProfile', {
+    field: valGrid.field,
+    unit: valGrid.unit,
+    source: isAnomaly ? 'anomaly' : 'altitude',
+    lengthM,
+    cellM: valGrid.cellM,
+    lo: range?.min ?? 0,
+    hi: range?.max ?? 1,
+    a: localEnToLonLat(surface, pa.east, pa.north),
+    b: localEnToLonLat(surface, pb.east, pb.north),
+    samples
+  });
+  profileHint.value = isAnomaly ? '剖面已生成，查看断面图卡片' : '当前无磁异常网格，剖面为地形高程';
+  viewer?.scene.requestRender();
+}
+
+/** 磁异常网格异步到达（ΔF 对齐完成）后，用同一 A/B 点重算一次剖面 */
+watch(
+  () => props.profileGrid,
+  (grid) => {
+    if (!grid || !profileMode.value || profilePts.length < 2) return;
+    const Cesium = CesiumMod;
+    if (Cesium) buildMagProfile(Cesium);
+  }
+);
+
+/* ---------- 三维快照（WebGL 同帧抓取 + 信息条合成 + 下载） ---------- */
+
+function captureSnapshot(lines?: string[]): string | null {
+  const Cesium = CesiumMod;
+  if (!viewer || !Cesium) return null;
+  try {
+    // 同一 JS 回合内 render() 后立即取像素，无需 preserveDrawingBuffer
+    viewer.render();
+    const src = viewer.scene.canvas as HTMLCanvasElement;
+    const w = src.clientWidth || src.width;
+    const h = src.clientHeight || src.height;
+    if (!w || !h) return null;
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const ctx = out.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(src, 0, 0, w, h);
+    const stamp = new Date().toLocaleString('zh-CN', { hour12: false });
+    const infos = [...(lines ?? [])];
+    if (infos.length) {
+      const bannerH = 36 + infos.length * 20 + 10;
+      ctx.fillStyle = 'rgba(13, 17, 23, 0.82)';
+      ctx.fillRect(0, h - bannerH, w, bannerH);
+      ctx.fillStyle = '#e6edf3';
+      ctx.font = '500 15px sans-serif';
+      ctx.fillText('地磁平台 · 三维任务快照', 16, h - bannerH + 24);
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#9aa7b3';
+      let y = h - bannerH + 46;
+      for (const ln of infos) {
+        ctx.fillText(ln, 16, y);
+        y += 20;
+      }
+    }
+    ctx.font = '12px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(230, 237, 243, 0.85)';
+    ctx.fillText(stamp, w - 12, 22);
+    ctx.textAlign = 'left';
+    const url = out.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gis-3d-snapshot-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+    a.click();
+    return url;
+  } catch (e) {
+    console.warn('[CesiumGlobe] 快照失败', e);
+    return null;
+  }
+}
+
 function zoneAppearance(Cesium: typeof import('cesium')) {
   const options = {
     translucent: true,
@@ -1498,6 +1798,12 @@ function bindRegionClick() {
   if (!viewer || !Cesium) return;
   const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
   handler.setInputAction((movement: { position: import('cesium').Cartesian2 }) => {
+    // 剖面模式：点击优先作为 A/B 取点，不触发区域/标记选中
+    if (profileMode.value && magModelMatrix && magGridLive) {
+      const cartesian = viewer?.scene.pickPosition(movement.position);
+      if (cartesian) addProfilePoint(Cesium, cartesian);
+      return;
+    }
     const picked = viewer?.scene.pick(movement.position) as { id?: import('cesium').Entity } | undefined;
     const bag = picked?.id?.properties;
     const now = Cesium.JulianDate.now();
@@ -2072,7 +2378,19 @@ watch(
 
 watch(
   () => props.magGrid,
-  () => syncMagGrid()
+  () => {
+    clearMagProfile();
+    syncMagGrid();
+  }
+);
+
+watch(
+  () => {
+    const lc = props.liveCraft;
+    if (!lc) return null;
+    return [lc.enabled, lc.lon, lc.lat, lc.alt, lc.heading, lc.sn] as const;
+  },
+  () => syncLiveCraft()
 );
 
 watch(
@@ -2223,6 +2541,11 @@ onUnmounted(() => {
   sweepDs = null;
   sweepPrimitives = null;
   labelDs = null;
+  liveDs = null;
+  profileDs = null;
+  liveCraftEntity = null;
+  liveCraftBox.on = false;
+  profilePts = [];
   craftEntity = null;
   frustumPoly = null;
   frustumEdges = null;
@@ -2258,7 +2581,10 @@ defineExpose({
   terrainExaggeration,
   applyBookmark,
   setCameraOrbit,
-  currentCameraOrbit
+  currentCameraOrbit,
+  captureSnapshot,
+  clearMagProfile,
+  toggleProfileMode
 });
 </script>
 
@@ -2297,6 +2623,24 @@ defineExpose({
         <span>{{ buildingOpacityPct }}%</span>
       </label>
       <span v-if="terrainHint || buildingHint" class="building-hint">{{ terrainHint || buildingHint }}</span>
+      <button
+        type="button"
+        class="building-btn"
+        title="导出三维场景快照 PNG（含任务信息条）"
+        @click="emit('snapshot')"
+      >
+        快照
+      </button>
+      <button
+        type="button"
+        class="building-btn"
+        :class="{ active: profileMode }"
+        title="在色面上取 A/B 两点生成磁测剖面断面图"
+        @click="toggleProfileMode"
+      >
+        剖面
+      </button>
+      <span v-if="profileHint" class="building-hint">{{ profileHint }}</span>
       <template v-if="enableTrackColorToggle">
         <button
           type="button"

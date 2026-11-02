@@ -19,8 +19,11 @@ spring:
     locations: classpath:db/migration
     # 独立历史表（项目惯例）：与 model-gateway 共用 mag_knowledge 库但历史表分离，避免 checksum 冲突
     table: flyway_history_knowledge
-    # 历史表改名后在既有 schema 上视为全新历史：baseline 后低版本跳过，V3 新迁移仍会执行（既有迁移均幂等）
+    # 历史表改名后，已有对象的库没有新历史表。init 脚本会先装 vector，public 因此非空，
+    # baseline-on-migrate 会触发。默认 baseline 版本是 1，会把 V1（建 kb_chunk）当成已完成跳过，
+    # 全新 Linux 卷会在 V4 建索引时失败。baseline 设为 0，V1 起全部执行；V1–V3 均为幂等。
     baseline-on-migrate: true
+    baseline-version: 0
   servlet:
     multipart:
       # 文件上传入库：Tika 解析上限 50MB

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, markRaw, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, markRaw, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useVueFlow } from '@vue-flow/core';
 import type { Connection, Edge, EdgeMouseEvent, Node, NodeMouseEvent } from '@vue-flow/core';
@@ -117,6 +117,59 @@ function canvasRect(): DOMRect | undefined {
 
 const selectedNode = computed(() => flowNodes.value.find((n) => n.id === selectedId.value) || null);
 const selectedEdge = computed(() => flowEdges.value.find((e) => e.id === selectedEdgeId.value) || null);
+
+// ---------- supervisor 子智能体：节点内直选，属性在右侧主面板编辑（不走弹窗） ----------
+const selectedSubAgentId = ref('');
+const selectedSubAgent = computed(() => {
+  const n = selectedNode.value;
+  if (!n || n.data.nodeType !== 'supervisor') return null;
+  const nodes = (n.data.config?.subGraph?.nodes || []) as { id: string; name: string; config: Record<string, any> }[];
+  return nodes.find((s) => s.id === selectedSubAgentId.value) || null;
+});
+watch(selectedNode, (n) => {
+  if (!n || n.data.nodeType !== 'supervisor') selectedSubAgentId.value = '';
+});
+
+function ensureSupervisorSubGraph(n: WfNode): { nodes: Record<string, any>[]; edges: Record<string, any>[] } {
+  if (!n.data.config.subGraph || typeof n.data.config.subGraph !== 'object') {
+    n.data.config.subGraph = { nodes: [], edges: [] };
+  }
+  return n.data.config.subGraph;
+}
+
+/** 节点内子智能体动作（WorkflowNode 通过 inject 调用）：select 选中 / add 新增 / remove 删除 */
+function onSubAgentAction(nodeId: string, action: 'select' | 'add' | 'remove', agentId?: string) {
+  const n = flowNodes.value.find((x) => x.id === nodeId);
+  if (!n || n.data.nodeType !== 'supervisor') return;
+  const sg = ensureSupervisorSubGraph(n);
+  if (action === 'select') {
+    selectedId.value = nodeId;
+    selectedSubAgentId.value = agentId || '';
+    if (getSelectedNodes.value.length) removeSelectedNodes(getSelectedNodes.value);
+    addSelectedNodes([n as never]);
+    return;
+  }
+  if (action === 'add') {
+    selectedId.value = nodeId;
+    const used = new Set(sg.nodes.map((s) => String(s.name)));
+    let i = sg.nodes.length + 1;
+    while (used.has(`子智能体${i}`)) i++;
+    const id = `sub_${Date.now().toString(36)}_${Math.floor(Math.random() * 1000)}`;
+    sg.nodes.push({ id, type: 'llm', name: `子智能体${i}`, x: 0, y: 0, config: { role: '', toolCategory: '' } });
+    selectedSubAgentId.value = id;
+    if (getSelectedNodes.value.length) removeSelectedNodes(getSelectedNodes.value);
+    addSelectedNodes([n as never]);
+    markConfigChange();
+    return;
+  }
+  if (action === 'remove' && agentId) {
+    sg.nodes = sg.nodes.filter((s) => s.id !== agentId);
+    if (selectedSubAgentId.value === agentId) selectedSubAgentId.value = '';
+    markConfigChange();
+  }
+}
+provide('wfSubAgentAction', onSubAgentAction);
+provide('wfSelectedSubAgent', selectedSubAgentId);
 
 const groupedNodes = computed(() => {
   const groups: Record<string, { type: WorkflowNodeType; meta: (typeof NODE_META)[WorkflowNodeType] }[]> = {};
@@ -307,6 +360,23 @@ function defaultConfig(type: WorkflowNodeType): Record<string, any> {
       return { appKey: '', message: '{{question}}', outputVar: '', timeoutMs: 120000 };
     case 'duty-briefing':
       return { question: '{{question}}', limit: 10, outputVar: 'briefing', timeoutMs: 120000 };
+    case 'supervisor':
+      return {
+        question: '{{question}}',
+        outputVar: 'supervisorAnswer',
+        timeoutMs: 120000,
+        subGraph: {
+          nodes: [
+            { id: 'device-ops', type: 'llm', name: '设备运维', x: 0, y: 0,
+              config: { role: '地磁设备运维专家：查询设备在线状态、活动告警、任务列表与详情', toolCategory: 'platform' } },
+            { id: 'knowledge', type: 'llm', name: '知识检索', x: 0, y: 0,
+              config: { role: '知识检索专家：检索地磁探测原理、设备使用说明、平台操作指南等领域知识', toolCategory: 'knowledge' } },
+            { id: 'space-weather', type: 'llm', name: '空间天气', x: 0, y: 0,
+              config: { role: '空间天气专家：查询 Kp 指数、预报与磁暴等级，判断作业窗口', toolCategory: 'weather' } }
+          ],
+          edges: []
+        }
+      };
     case 'aggregator':
       return { variables: [], mode: 'first', separator: '\n' };
     case 'if-else':
@@ -432,6 +502,8 @@ function onNodeClick(payload: { node: Node }) {
   selectedId.value = payload.node.id;
   selectedEdgeId.value = '';
   panelTab.value = 'config';
+  // 点击节点本体（非子智能体行）→ 退出子智能体编辑，回到节点自身配置
+  if ((payload.node as WfNode).data?.nodeType === 'supervisor') selectedSubAgentId.value = '';
 }
 
 function onEdgeClick(payload: { edge: Edge }) {
@@ -989,12 +1061,25 @@ function openSubGraph() {
   const cur = (n.data.config.subGraph || { nodes: [], edges: [] }) as WorkflowGraph;
   const draft = clone(cur);
   if (!draft.nodes.length) {
-    // 新子图预置 start/end：调色板不含这两个节点，且后端要求子图单 start + 至少一个 end
-    draft.nodes = [
-      { id: 'start_1', type: 'start', name: '开始', x: 60, y: 120, config: { variables: [] } },
-      { id: 'end_1', type: 'end', name: '结束', x: 520, y: 120, config: { outputs: [] } }
-    ];
-    draft.edges = [{ from: 'start_1', to: 'end_1', condition: 'always' }];
+    if (n.data.nodeType === 'supervisor') {
+      // 多智能体编排：预置三个默认子智能体（设备运维 / 知识检索 / 空间天气），可自由增删改
+      draft.nodes = [
+        { id: 'device-ops', type: 'agent-app', name: '设备运维', x: 60, y: 60,
+          config: { role: '地磁设备运维专家：查询设备在线状态、活动告警、任务列表与详情', toolCategory: 'platform' } },
+        { id: 'knowledge', type: 'llm', name: '知识检索', x: 60, y: 200,
+          config: { role: '知识检索专家：检索地磁探测原理、设备使用说明、平台操作指南等领域知识', toolCategory: 'knowledge' } },
+        { id: 'space-weather', type: 'llm', name: '空间天气', x: 60, y: 340,
+          config: { role: '空间天气专家：查询 Kp 指数、预报与磁暴等级，判断作业窗口', toolCategory: 'weather' } }
+      ];
+      draft.edges = [];
+    } else {
+      // 新子图预置 start/end：调色板不含这两个节点，且后端要求子图单 start + 至少一个 end
+      draft.nodes = [
+        { id: 'start_1', type: 'start', name: '开始', x: 60, y: 120, config: { variables: [] } },
+        { id: 'end_1', type: 'end', name: '结束', x: 520, y: 120, config: { outputs: [] } }
+      ];
+      draft.edges = [{ from: 'start_1', to: 'end_1', condition: 'always' }];
+    }
   }
   subGraphDraft.value = draft;
   subGraphVisible.value = true;
@@ -1806,11 +1891,13 @@ onUnmounted(() => {
                   :preview-of="previewOf"
                   :run-result="nodeRunResult"
                   :node-running="nodeRunning === selectedNode.id"
+                  :sub-agent="selectedSubAgent"
                   @change="onPanelChange"
                   @use-var="useVar"
                   @run="runThisNode(selectedNode.id)"
                   @remove="confirmRemoveNode(selectedNode.id)"
                   @edit-subgraph="openSubGraph"
+                  @remove-subagent="onSubAgentAction(selectedNode.id, 'remove', selectedSubAgentId)"
                 />
 
               </template>
@@ -1934,6 +2021,7 @@ onUnmounted(() => {
       v-model:visible="subGraphVisible"
       :graph="subGraphDraft"
       :outer-vars="outerVarGroups"
+      :mode="selectedNode?.data.nodeType === 'supervisor' ? 'supervisor' : 'subflow'"
       @save="onSubGraphSave"
     />
 

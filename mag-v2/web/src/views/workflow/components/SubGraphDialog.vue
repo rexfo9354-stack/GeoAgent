@@ -49,6 +49,8 @@ const props = defineProps<{
   graph: WorkflowGraph | null;
   /** 父流程可见变量（子流程内可引用） */
   outerVars: { title: string; items: { path: string; label: string }[] }[];
+  /** 子图模式：subflow=迭代/循环子流程（需 start/end）；supervisor=多智能体子智能体编排 */
+  mode?: 'subflow' | 'supervisor';
 }>();
 
 const emit = defineEmits<{
@@ -60,6 +62,20 @@ const flowId = `wf-sub-${Math.random().toString(36).slice(2, 10)}`;
 const { fitView } = useVueFlow(flowId);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const nodeTypes: any = { workflow: markRaw(WorkflowNode) };
+
+/** supervisor 模式可用的「子智能体」节点类型（不含 start/end/容器/分支） */
+const SUPERVISOR_AGENT_TYPES: WorkflowNodeType[] = [
+  'agent-app',
+  'llm',
+  'knowledge',
+  'tool',
+  'duty-briefing'
+];
+
+/** 当前可用节点类型（subflow 用 SUBGRAPH_NODE_TYPES，supervisor 用 SUPERVISOR_AGENT_TYPES） */
+const paletteTypes = computed<WorkflowNodeType[]>(() =>
+  props.mode === 'supervisor' ? SUPERVISOR_AGENT_TYPES : SUBGRAPH_NODE_TYPES
+);
 
 const nodes = ref<SubNode[]>([]);
 const edges = ref<SubEdge[]>([]);
@@ -127,6 +143,7 @@ function addNode(type: WorkflowNodeType) {
   let i = nodes.value.length + 1;
   while (used.has(`n${i}`)) i++;
   const id = `n${i}`;
+  const isSupervisor = props.mode === 'supervisor';
   nodes.value.push({
     id,
     type: 'workflow',
@@ -136,13 +153,20 @@ function addNode(type: WorkflowNodeType) {
       name: meta.label,
       icon: meta.icon,
       color: meta.color,
-      config: {},
+      config: isSupervisor ? { role: '', toolCategory: inferToolCategory(type) } : {},
       branches: branchesOf(type, {}),
       status: ''
     }
   });
   selectedId.value = id;
   selectedEdgeId.value = '';
+}
+
+/** supervisor 子智能体节点：按类型推断默认工具面类别 */
+function inferToolCategory(type: WorkflowNodeType): string {
+  if (type === 'knowledge' || type === 'duty-briefing') return 'knowledge';
+  if (type === 'tool' || type === 'agent-app') return 'platform';
+  return '';
 }
 
 function onNodesChange(v: Node[]) {
@@ -323,6 +347,15 @@ function buildGraph(): WorkflowGraph {
 }
 
 function onSave() {
+  if (props.mode === 'supervisor') {
+    const agents = nodes.value.filter((n) => !['start', 'end'].includes(n.data.nodeType));
+    if (!agents.length) {
+      ElMessage.error('多智能体编排至少需要一个子智能体');
+      return;
+    }
+    emit('save', buildGraph());
+    return;
+  }
   const starts = nodes.value.filter((n) => n.data.nodeType === 'start');
   const ends = nodes.value.filter((n) => n.data.nodeType === 'end');
   if (starts.length !== 1) {
@@ -340,7 +373,7 @@ function onSave() {
 <template>
   <el-dialog
     :model-value="visible"
-    title="编辑子流程"
+    :title="mode === 'supervisor' ? '编辑子智能体编排' : '编辑子流程'"
     width="92%"
     top="5vh"
     append-to-body
@@ -349,14 +382,17 @@ function onSave() {
   >
     <div class="sub-editor">
       <div class="sub-palette">
-        <div class="sub-group-title">节点</div>
-        <button v-for="t in SUBGRAPH_NODE_TYPES" :key="t" class="sub-palette-item" @click="addNode(t)">
+        <div class="sub-group-title">{{ mode === 'supervisor' ? '子智能体' : '节点' }}</div>
+        <button v-for="t in paletteTypes" :key="t" class="sub-palette-item" @click="addNode(t)">
           <span class="sub-palette-icon" :style="{ color: NODE_META[t].color }">{{ NODE_META[t].icon }}</span>
           <span>
             <span class="sub-palette-name">{{ NODE_META[t].label }}</span>
             <span class="sub-palette-hint">{{ NODE_META[t].hint }}</span>
           </span>
         </button>
+        <div v-if="mode === 'supervisor'" class="sub-hint" style="margin-top: 8px">
+          每个节点即一个子智能体，连线表达编排关系；Supervisor 按子智能体角色描述动态路由。
+        </div>
       </div>
 
       <div class="sub-canvas">
@@ -395,6 +431,28 @@ function onSave() {
             <span :style="{ color: selectedNode.data.color }">{{ selectedNode.data.icon }}</span>
             {{ NODE_META[selectedNode.data.nodeType].label }} · {{ selectedNode.id }}
           </div>
+          <!-- supervisor 子智能体：角色描述 + 工具面（决定 Supervisor 路由与能力） -->
+          <template v-if="mode === 'supervisor' && !['start', 'end'].includes(selectedNode.data.nodeType)">
+            <el-form label-position="top" size="small">
+              <el-form-item label="角色描述（Supervisor 路由依据）">
+                <el-input
+                  v-model="selectedNode.data.config.role"
+                  type="textarea"
+                  :rows="3"
+                  placeholder="例如：地磁设备运维专家，查询设备在线状态、告警与任务"
+                />
+              </el-form-item>
+              <el-form-item label="绑定工具面">
+                <el-select v-model="selectedNode.data.config.toolCategory" style="width: 100%">
+                  <el-option label="无（纯对话）" value="" />
+                  <el-option label="平台（设备/告警/任务）" value="platform" />
+                  <el-option label="知识库（检索）" value="knowledge" />
+                  <el-option label="空间天气（NOAA/Kp）" value="weather" />
+                </el-select>
+              </el-form-item>
+            </el-form>
+            <div class="sub-hint">角色描述越清晰，Supervisor 路由越准；工具面决定子智能体能调用哪些数据能力。</div>
+          </template>
           <NodeConfigPanel
             :node="selectedNode"
             :variable-groups="variableGroups"
@@ -412,7 +470,7 @@ function onSave() {
 
     <template #footer>
       <el-button @click="emit('update:visible', false)">取消</el-button>
-      <el-button type="primary" @click="onSave">保存子流程</el-button>
+      <el-button type="primary" @click="onSave">{{ mode === 'supervisor' ? '保存子智能体' : '保存子流程' }}</el-button>
     </template>
   </el-dialog>
 </template>

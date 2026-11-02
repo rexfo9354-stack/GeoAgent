@@ -690,3 +690,64 @@ export function gridIndexAt(grid: MagSurfaceGrid, east: number, north: number): 
   if (col < 0 || row < 0 || col >= grid.cols || row >= grid.rows) return null;
   return { row, col };
 }
+
+/** 网格局部东北坐标（米，相对网格中心，与 buildSurfaceMesh 同一套）→ 经纬度。 */
+export function localEnToLonLat(
+  grid: MagSurfaceGrid,
+  east: number,
+  north: number
+): { lon: number; lat: number } {
+  const center = gridCenter(grid);
+  const mPerDegLon = 111320 * Math.cos((center.lat * Math.PI) / 180);
+  return {
+    lon: center.lon + east / mPerDegLon,
+    lat: center.lat + north / 111320
+  };
+}
+
+/** 经纬度 → 该网格的局部东北坐标（米，相对网格中心）。与 localEnToLonLat 互逆。 */
+export function lonLatToLocalEn(
+  grid: MagSurfaceGrid,
+  lon: number,
+  lat: number
+): { east: number; north: number } {
+  const center = gridCenter(grid);
+  const mPerDegLon = 111320 * Math.cos((center.lat * Math.PI) / 180);
+  return {
+    east: (lon - center.lon) * mPerDegLon,
+    north: (lat - center.lat) * 111320
+  };
+}
+
+/** 与 buildSurfaceMesh 相同的场值→高度（米）映射，用于剖面线贴着色面画。 */
+export function gridZAt(grid: MagSurfaceGrid, value: number): number {
+  if (!Number.isFinite(value)) return 4;
+  const range = surfaceColorRange(grid);
+  const lo = range?.min ?? 0;
+  const hi = range?.max ?? 1;
+  const span = Math.max(hi - lo, 1e-6);
+  const t = Math.max(0, Math.min(1, (value - lo) / span));
+  return 4 + t * (grid.zScale ?? 36);
+}
+
+/** 双线性采样网格场值（连续行列，非整格）。网格外或四邻全无效时返回 null。 */
+export function sampleGridBilinear(grid: MagSurfaceGrid, east: number, north: number): number | null {
+  const cf = east / grid.cellM + (grid.cols - 1) / 2;
+  const rf = north / grid.cellM + (grid.rows - 1) / 2;
+  if (cf < -0.5 || rf < -0.5 || cf > grid.cols - 0.5 || rf > grid.rows - 0.5) return null;
+  const c0 = Math.max(0, Math.min(grid.cols - 1, Math.floor(cf)));
+  const r0 = Math.max(0, Math.min(grid.rows - 1, Math.floor(rf)));
+  const c1 = Math.min(grid.cols - 1, c0 + 1);
+  const r1 = Math.min(grid.rows - 1, r0 + 1);
+  const tc = Math.min(1, Math.max(0, cf - c0));
+  const tr = Math.min(1, Math.max(0, rf - r0));
+  const v = (r: number, c: number) => grid.values[r * grid.cols + c];
+  const mix = (a: number, b: number, t: number) => {
+    if (Number.isFinite(a) && Number.isFinite(b)) return a * (1 - t) + b * t;
+    if (Number.isFinite(a)) return a;
+    if (Number.isFinite(b)) return b;
+    return NaN;
+  };
+  const out = mix(mix(v(r0, c0), v(r0, c1), tc), mix(v(r1, c0), v(r1, c1), tc), tr);
+  return Number.isFinite(out) ? out : null;
+}

@@ -27,7 +27,7 @@ import type { BaseMapKind, CameraOrbit, LayerFilterState, MapBookmark } from '@/
 import FlightPreviewHud from '@/components/FlightPreviewHud.vue';
 import type { FlightHudMission, FlightHudTelemetry } from '@/components/FlightPreviewHud.vue';
 import FlightAlertPanel from '@/components/FlightAlertPanel.vue';
-import type { GlobeDevice, GlobeSpatial } from '@/components/CesiumGlobe.vue';
+import type { GlobeDevice, GlobeSpatial, LiveCraftState, MagProfileData } from '@/components/CesiumGlobe.vue';
 import { createBaseLayer, createMagWmsLayer, createMagWmtsLayer } from '@/config/gis-basemap';
 import {
   createSpatial,
@@ -69,10 +69,14 @@ import {
 import {
   alignDeltaT,
   buildTrackMarkers,
+  finiteRange,
   gridFromSamples,
   parseHomeRing,
   parseRouteVertices,
   parseSurfaceGrid,
+  sampleColor,
+  surfaceColorRange,
+  SURFACE_STOPS,
   type HomeRing,
   type MagSurfaceGrid,
   type TrackMarker
@@ -123,6 +127,8 @@ const cesiumRef = ref<{
   applyBookmark: (view: { lon: number; lat: number; height?: number; heading?: number; pitch?: number }) => void;
   setCameraOrbit: (orbit: CameraOrbit) => void;
   currentCameraOrbit: () => CameraOrbit;
+  captureSnapshot: (lines?: string[]) => string | null;
+  clearMagProfile: () => void;
   ready?: boolean;
 } | null>(null);
 const dualSyncGate = createViewSyncGate(800);
@@ -713,6 +719,8 @@ function deviceKey(d: Record<string, unknown>): string {
 const monitorDeviceKey = ref('');
 /** 设备水平速度（由相邻两次定位差算得，m/s）；positions 接口不含速度字段 */
 const speedByDevice = ref<Record<string, number>>({});
+/** 设备航向（相邻两次定位的移动方位角，°，北为 0）；静止保持上次航向 */
+const headingByDevice = ref<Record<string, number>>({});
 const fixPrev = new globalThis.Map<string, { lat: number; lon: number; ts: number }>();
 
 /** 监控设备清单：包含无最新定位的设备（便于观察断流/电量），地图仅绘制有坐标的点 */
@@ -749,6 +757,18 @@ const {
 
 watch(monitorDeviceKey, () => resetMonitorAlerts());
 
+/** 移动方位角（°，正北 0 顺时针）。退化位移返回 null。 */
+function bearingDeg(lon1: number, lat1: number, lon2: number, lat2: number): number | null {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const p1 = toRad(lat1);
+  const p2 = toRad(lat2);
+  const dl = toRad(lon2 - lon1);
+  const y = Math.sin(dl) * Math.cos(p2);
+  const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  const deg = (Math.atan2(y, x) * 180) / Math.PI;
+  return Number.isFinite(deg) ? (deg + 360) % 360 : null;
+}
+
 /** 定位刷新 → 由位移/时间差估算速度，供超速告警使用（仅接受 0–200 m/s 的合理值） */
 watch(positions, (list) => {
   const at = Date.now();
@@ -765,6 +785,11 @@ watch(positions, (list) => {
       const v = dist / ((ts - prev.ts) / 1000);
       if (Number.isFinite(v) && v >= 0 && v < 200) {
         speedByDevice.value = { ...speedByDevice.value, [key]: v };
+      }
+      // 位移超过 2 m 才更新航向，避免漂移抖动
+      if (dist > 2) {
+        const brg = bearingDeg(prev.lon, prev.lat, lon, lat);
+        if (brg != null) headingByDevice.value = { ...headingByDevice.value, [key]: brg };
       }
     }
     fixPrev.set(key, { lat, lon, ts });
@@ -864,8 +889,12 @@ const { pushState: monitorPushState } = useTelemetrySocket(() => {
   markMonitorFrame();
   throttledMonitorReload();
 });
+/** 三维实时实体开关：开启时 WS 推送也会在 globe 视图刷新设备定位 */
+const showLiveCraft = ref(true);
+const globeViewOn = computed(() => view.value === 'dual' || view.value === 'dash' || view.value === 'layers');
 const throttledMonitorReload = useThrottledReload(() => {
   if (view.value === 'monitor') void loadPositions();
+  else if (showLiveCraft.value && globeViewOn.value) void loadPositions();
 }, 5000);
 /** WS 不可用时兜底轮询（8 s），保证监控数据持续刷新、断流判定不被 WS 状态误伤 */
 let monitorPollTimer = 0;
@@ -1037,8 +1066,37 @@ const sceneGrid = computed(() => {
     }
   );
 });
-const photoCard = ref<{
-  fileName: string;
+/**
+ * 剖面取值网格：剖面要回答的是「沿测线磁异常怎么变」，不是「地形多高」。
+ * 1) 磁图产品网格且是 ΔF → 直接用；
+ * 2) 否则用对齐后的磁测帧铺一张 ΔF 网格（与色面回退网格同几何）；
+ * 3) 都没有 → null，剖面退回色面（高程）并在卡片上明确标注。
+ */
+const anomalyGrid = computed<MagSurfaceGrid | null>(() => {
+  if (magGrid.value && magGrid.value.field === 'deltaF') return magGrid.value;
+  const scalars = trackScalars.value;
+  if (!scalars || !scalars.some((v) => v != null)) return null;
+  return gridFromSamples(
+    replayPoints.value.map((p, i) => ({ lon: Number(p.lon), lat: Number(p.lat), value: scalars[i] ?? null })),
+    { field: 'deltaF', legendTitle: 'ΔF', unit: 'nT' }
+  );
+});
+let anomalyBusy = false;
+/** 进入剖面模式时按需加载 ΔF（对齐磁测帧）；失败不阻塞，剖面退回高程并标注 */
+async function ensureAnomalyGrid() {
+  if (anomalyGrid.value || anomalyBusy || !showSceneTrack.value) return;
+  anomalyBusy = true;
+  try {
+    const scalars = await loadDeltaScalars();
+    if (scalars && scalars.some((v) => v != null)) trackScalars.value = scalars;
+  } catch {
+    // 静默：没有可对齐的磁测时，剖面只能显示高程
+  } finally {
+    anomalyBusy = false;
+  }
+}
+
+const photoCard = ref<{  fileName: string;
   lon: number | null;
   lat: number | null;
   alt: number | null;
@@ -1272,6 +1330,29 @@ const globeDevices = computed<GlobeDevice[]>(() =>
     }))
     .filter((d) => d.sn && Number.isFinite(d.lon) && Number.isFinite(d.lat))
 );
+
+/** 实时遥测实体：优先监控面板选中的设备，否则第一台有定位的设备 */
+const liveCraftState = computed<LiveCraftState | null>(() => {
+  if (!showLiveCraft.value) return null;
+  const list = globeDevices.value;
+  if (!list.length) return null;
+  const focused = monitorDeviceKey.value
+    ? list.find((d) => d.sn === monitorDeviceKey.value)
+    : null;
+  const hit = focused ?? list[0];
+  const raw = positions.value.find((p) => deviceKey(p) === hit.sn);
+  const alt = numOrNull(raw?.alt);
+  const heading = headingByDevice.value[hit.sn];
+  return {
+    enabled: true,
+    lon: hit.lon,
+    lat: hit.lat,
+    alt: alt != null ? alt : 80,
+    heading: heading != null ? heading : 0,
+    sn: hit.sn,
+    online: hit.online
+  };
+});
 
 async function loadMissions() {
   try {
@@ -1568,6 +1649,174 @@ watch(showSweptGround, (on) => {
 watch([flightPreview, showRegionLabels], () => {
   vectorSource.changed();
 });
+
+/* ---------- 三维快照 / 磁测剖面 ---------- */
+
+/** 工具条「快照」：拼任务信息条后由 Cesium 同帧抓帧导出 PNG */
+function onGlobeSnapshot() {
+  const lines: string[] = [];
+  const mission = missions.value.find((m) => m.id === selectedMissionId.value);
+  if (mission) lines.push(`任务：${mission.code || mission.name || `#${mission.id}`}`);
+  const cam = cesiumRef.value?.captureCameraState?.();
+  if (cam) lines.push(`视角：${cam.lon.toFixed(5)}, ${cam.lat.toFixed(5)} · 相机高度 ${Math.round(cam.height ?? 0)} m`);
+  if (showSceneTrack.value && replayPoints.value.length) {
+    lines.push(`航迹点：${replayPoints.value.length}`);
+    if (trackColorMode.value === 'deltaF' && trackScalars.value) {
+      const rng = finiteRange(trackScalars.value);
+      if (rng) lines.push(`ΔF 范围：${rng.min.toFixed(1)} ~ ${rng.max.toFixed(1)} nT`);
+    }
+  }
+  if (liveCraftState.value) lines.push(`实时实体：${liveCraftState.value.sn}${liveCraftState.value.online === false ? '（离线）' : ''}`);
+  lines.push(`时间：${new Date().toLocaleString('zh-CN', { hour12: false })}`);
+  const url = cesiumRef.value?.captureSnapshot?.(lines);
+  if (url) ElMessage.success('三维快照已导出');
+  else ElMessage.warning('快照失败：三维场景未就绪');
+}
+
+/** 剖面数据 + 断面图卡片 */
+const magProfileData = ref<MagProfileData | null>(null);
+const profileCanvasEl = ref<HTMLCanvasElement | null>(null);
+
+function onMagProfile(data: MagProfileData) {
+  magProfileData.value = data;
+}
+
+function closeMagProfile() {
+  magProfileData.value = null;
+  cesiumRef.value?.clearMagProfile?.();
+}
+
+watch(magProfileData, () => nextTick(drawProfileChart));
+
+function drawProfileChart() {
+  const data = magProfileData.value;
+  const canvas = profileCanvasEl.value;
+  if (!data || !canvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = canvas.clientWidth || 520;
+  const H = 220;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+  const isAnomaly = data.source === 'anomaly';
+  const label = data.field === 'deltaF' ? 'ΔF' : '高程';
+  const unit = data.unit || (isAnomaly ? 'nT' : 'm');
+  // 磁异常剖面右侧留出地形高程轴；高程剖面不需要
+  const pad = { l: 46, r: isAnomaly ? 44 : 12, t: 20, b: 26 };
+  const pts = data.samples.filter((s) => s.value != null) as Array<{ distM: number; value: number; dem?: number | null }>;
+  if (!pts.length) {
+    ctx.fillStyle = '#8b949e';
+    ctx.font = '12px sans-serif';
+    ctx.fillText('剖面线未命中有效网格值', pad.l, H / 2);
+    return;
+  }
+  let cLo = data.lo;
+  let cHi = data.hi;
+  const vals = pts.map((p) => p.value);
+  if (!(cHi > cLo)) {
+    cLo = Math.min(...vals);
+    cHi = Math.max(...vals);
+  }
+  // 色标用原始范围；坐标轴范围外扩 8% 留白
+  let aLo = cLo;
+  let aHi = cHi;
+  if (!(aHi > aLo)) aHi = aLo + 1;
+  const aSpan = aHi - aLo;
+  aLo -= aSpan * 0.08;
+  aHi += aSpan * 0.08;
+  const x = (d: number) => pad.l + (d / (data.lengthM || 1)) * (W - pad.l - pad.r);
+  const y = (v: number) => pad.t + (1 - (v - aLo) / (aHi - aLo)) * (H - pad.t - pad.b);
+  // 水平网格线 + 纵轴刻度
+  ctx.strokeStyle = 'rgba(139, 148, 158, 0.3)';
+  ctx.lineWidth = 1;
+  ctx.font = '10px sans-serif';
+  ctx.fillStyle = '#8b949e';
+  for (let i = 0; i <= 3; i++) {
+    const v = aLo + ((aHi - aLo) * i) / 3;
+    const yy = y(v);
+    ctx.beginPath();
+    ctx.moveTo(pad.l, yy);
+    ctx.lineTo(W - pad.r, yy);
+    ctx.stroke();
+    ctx.fillText(v.toFixed(0), 6, yy + 3);
+  }
+  // 横轴里程
+  ctx.textAlign = 'center';
+  for (let i = 0; i <= 4; i++) {
+    const d = (data.lengthM * i) / 4;
+    ctx.fillText(`${Math.round(d)} m`, x(d), H - 8);
+  }
+  ctx.textAlign = 'left';
+  // 纵轴名称 + 单位（明确这是磁异常还是高程，避免与海拔混淆）
+  ctx.fillStyle = isAnomaly ? '#7ee0ff' : '#c8cdd4';
+  ctx.fillText(`${label}（${unit}）`, 2, pad.t - 7);
+  // 地形高程参照线（虚线灰，独立缩放，右侧标 m）
+  const demPts = data.samples.filter((s) => s.dem != null) as Array<{ distM: number; dem: number }>;
+  if (isAnomaly && demPts.length > 1) {
+    let dLo = Math.min(...demPts.map((p) => p.dem));
+    let dHi = Math.max(...demPts.map((p) => p.dem));
+    if (!(dHi > dLo)) dHi = dLo + 1;
+    const dy = (v: number) => pad.t + (1 - (v - dLo) / (dHi - dLo)) * (H - pad.t - pad.b);
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = 'rgba(200, 205, 212, 0.5)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x(demPts[0].distM), dy(demPts[0].dem));
+    for (const p of demPts.slice(1)) ctx.lineTo(x(p.distM), dy(p.dem));
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(200, 205, 212, 0.7)';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${dHi.toFixed(0)} m`, W - 2, pad.t + 8);
+    ctx.fillText(`${dLo.toFixed(0)} m`, W - 2, H - pad.b - 2);
+    ctx.textAlign = 'left';
+  }
+  // 面积填充
+  ctx.beginPath();
+  ctx.moveTo(x(pts[0].distM), y(pts[0].value));
+  for (const p of pts.slice(1)) ctx.lineTo(x(p.distM), y(p.value));
+  ctx.lineTo(x(pts[pts.length - 1].distM), H - pad.b);
+  ctx.lineTo(x(pts[0].distM), H - pad.b);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(0, 212, 255, 0.10)';
+  ctx.fill();
+  // 逐段按色面着色
+  ctx.lineWidth = 2;
+  for (let i = 1; i < pts.length; i++) {
+    const rgb = sampleColor((pts[i - 1].value + pts[i].value) / 2, cLo, cHi, SURFACE_STOPS);
+    ctx.strokeStyle = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+    ctx.beginPath();
+    ctx.moveTo(x(pts[i - 1].distM), y(pts[i - 1].value));
+    ctx.lineTo(x(pts[i].distM), y(pts[i].value));
+    ctx.stroke();
+  }
+  // 极值标注：剖面最该看的就是峰谷位置与幅值
+  const mark = (p: { distM: number; value: number }, color: string, tag: string, above: boolean) => {
+    const px = x(p.distM);
+    const py = y(p.value);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(px, py, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = '10px sans-serif';
+    const text = `${tag} ${p.value.toFixed(0)} ${unit} @ ${Math.round(p.distM)} m`;
+    const tw = ctx.measureText(text).width;
+    const tx = Math.max(pad.l, Math.min(W - pad.r - tw, px - tw / 2));
+    const ty = above ? Math.max(pad.t + 12, py - 8) : Math.min(H - pad.b - 4, py + 14);
+    ctx.fillStyle = 'rgba(13, 17, 23, 0.72)';
+    ctx.fillRect(tx - 3, ty - 10, tw + 6, 13);
+    ctx.fillStyle = color;
+    ctx.fillText(text, tx, ty);
+  };
+  const maxP = pts.reduce((a, b) => (b.value > a.value ? b : a));
+  const minP = pts.reduce((a, b) => (b.value < a.value ? b : a));
+  mark(maxP, '#ff7b72', isAnomaly ? '异常峰' : '最高', true);
+  if (minP !== maxP) mark(minP, '#3fb950', isAnomaly ? '异常谷' : '最低', false);
+}
 
 let flightPosTimer = 0;
 watch(flightPreview, (on) => {
@@ -2256,8 +2505,13 @@ onUnmounted(() => {
             :home-ring="showSceneTrack ? homeRing : null"
             :replay-timeline="showSceneTrack && replayPoints.length > 1"
             :mag-grid="showMagSurface ? sceneGrid : null"
+            :profile-grid="anomalyGrid"
             :mag-surface-on="showMagSurface"
+            :live-craft="liveCraftState"
             @mag-surface="showMagSurface = $event"
+            @snapshot="onGlobeSnapshot"
+            @mag-profile="onMagProfile"
+            @request-profile="ensureAnomalyGrid"
             :enable-track-color-toggle="showSceneTrack"
             :track-color-busy="trackColorBusy"
             @camera-change="onCesiumCameraChange"
@@ -2280,6 +2534,25 @@ onUnmounted(() => {
               <div><dt>高度</dt><dd>{{ photoCard.alt != null ? photoCard.alt.toFixed(1) + ' m' : '—' }}</dd></div>
               <div><dt>航向</dt><dd>{{ photoCard.heading != null ? photoCard.heading.toFixed(1) + '°' : '—' }}</dd></div>
             </dl>
+          </aside>
+          <aside v-if="magProfileData" class="profile-card">
+            <header>
+              <b>{{ magProfileData.source === 'anomaly' ? 'ΔF 磁异常剖面 A→B' : '地形高程剖面 A→B' }}</b>
+              <button type="button" @click="closeMagProfile">关闭</button>
+            </header>
+            <p class="hint">
+              长度 {{ magProfileData.lengthM.toFixed(0) }} m · 采样 {{ magProfileData.samples.length }} 点 ·
+              格距 {{ magProfileData.cellM.toFixed(0) }} m ·
+              {{ magProfileData.a.lon.toFixed(5) }}, {{ magProfileData.a.lat.toFixed(5) }} →
+              {{ magProfileData.b.lon.toFixed(5) }}, {{ magProfileData.b.lat.toFixed(5) }}
+            </p>
+            <p v-if="magProfileData.source === 'anomaly'" class="hint muted-tip">
+              实线=磁异常 ΔF（左轴 nT）· 虚线=地形高程（右轴 m）
+            </p>
+            <p v-else class="hint warn-tip">
+              当前没有可用的磁异常网格（无 ΔF 磁图产品、或磁测帧无法对齐），本图仅为地形高程，不能用于磁异常解释。
+            </p>
+            <canvas ref="profileCanvasEl" class="profile-canvas"></canvas>
           </aside>
           <div v-if="flightPreview" class="flight-hud-overlay">
             <FlightPreviewHud :telemetry="flightHudTelemetry" :mission="flightHudMission" @locate="locateFlightScene" />
@@ -2370,6 +2643,10 @@ onUnmounted(() => {
       <div class="flight-switch">
         <span>色面</span>
         <el-switch v-model="showMagSurface" />
+      </div>
+      <div class="flight-switch">
+        <span>实时实体</span>
+        <el-switch v-model="showLiveCraft" />
       </div>
       <div class="flight-switch">
         <span>预览</span>
@@ -2801,6 +3078,51 @@ onUnmounted(() => {
 }
 .photo-card dd {
   margin: 0;
+}
+/* 磁测剖面断面图卡片 */
+.profile-card {
+  position: absolute;
+  z-index: 13;
+  top: 12px;
+  right: 12px;
+  width: 560px;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px;
+  background: rgba(13, 17, 23, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 4px;
+  color: #e6edf3;
+}
+.profile-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.profile-card header button {
+  border: 0;
+  background: transparent;
+  color: #8b949e;
+  cursor: pointer;
+}
+.profile-card .hint {
+  margin: 4px 0 6px;
+  color: #8b949e;
+  font-size: 11px;
+}
+.profile-card .muted-tip {
+  color: #7d8590;
+}
+.profile-card .warn-tip {
+  color: #e3b341;
+  border-left: 2px solid #e3b341;
+  padding-left: 6px;
+}
+.profile-canvas {
+  display: block;
+  width: 100%;
+  height: 220px;
 }
 .flight-hud-overlay {
   position: absolute;

@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# 在 Ubuntu WSL 自己的 Docker Engine 里跑完整生产栈。
+# 不编译。镜像须已经由 Windows 侧 docker save | docker load 进来。
+# 宿主端口整体错开，避免和正在运行的 Docker Desktop 栈抢同一端口。
+set -euo pipefail
+
+DOCKER=(/usr/bin/docker)
+if ! "${DOCKER[@]}" info >/dev/null 2>&1; then
+  DOCKER=(sudo -n /usr/bin/docker)
+fi
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+COMPOSE_FILE=script/docker/docker-compose.mag-stack.yml
+ENV_SRC="${MAG_ENV_FILE:-/mnt/c/ProgramData/mag-act-runner/env/mag-stack.env}"
+ENV_RUN=/tmp/mag-stack.linux.env
+
+"${DOCKER[@]}" info >/dev/null
+[ -f "$ENV_SRC" ] || { echo "ERR: 找不到 env: $ENV_SRC"; exit 1; }
+sed 's/\r$//' "$ENV_SRC" \
+  | grep -v -E '^(MAG_FRONT_PORT|MAG_FRONT_HTTPS_PORT|MAG_MQTT_PORT|MAG_MQTT_WS_PORT|MAG_N8N_PORT|MAG_GRAFANA_PORT|MAG_GITEA_PORT|MAG_GITEA_SSH_PORT|MAG_REGISTRY_PORT|MAG_REGISTRY_UI_PORT|MAG_BIND_HOST|SPRING_FLYWAY_BASELINE_VERSION)=' \
+  > "$ENV_RUN"
+# 写进 env 文件：sudo docker 会丢掉 shell export，--env-file 才是实际生效的来源
+cat >> "$ENV_RUN" <<'EOF'
+MAG_FRONT_PORT=18092
+MAG_FRONT_HTTPS_PORT=18443
+MAG_MQTT_PORT=28831
+MAG_MQTT_WS_PORT=29001
+MAG_N8N_PORT=15678
+MAG_GRAFANA_PORT=13000
+MAG_GITEA_PORT=13300
+MAG_GITEA_SSH_PORT=12222
+MAG_REGISTRY_PORT=15000
+MAG_REGISTRY_UI_PORT=15001
+SPRING_FLYWAY_BASELINE_VERSION=0
+MAG_BIND_HOST=0.0.0.0
+EOF
+chmod 600 "$ENV_RUN"
+
+SERVICES=(
+  ruoyi-mysql ruoyi-redis mqtt-broker mag-postgis mag-knowledge-db geoserver
+  mag-server mag-product-worker mag-telemetry-worker
+  mag-mission-service mag-device-service mag-spatial-service mag-alarm-service
+  mag-product-service mag-stream-service mag-algo-ppigrf
+  mag-agent-service mag-mcp-server mag-knowledge-service mag-model-gateway
+  device-gateway mag-front
+  mag-n8n-db mag-n8n prometheus grafana
+)
+
+# devops 镜像齐全才起；缺镜像时主栈仍可起来
+DEVOPS_IMAGES=(gitea/gitea:1.24 gitea/act_runner:latest registry:2.8.3 joxit/docker-registry-ui:main)
+DEVOPS_OK=1
+for img in "${DEVOPS_IMAGES[@]}"; do
+  "${DOCKER[@]}" image inspect "$img" >/dev/null 2>&1 || DEVOPS_OK=0
+done
+if [ "$DEVOPS_OK" = 1 ]; then
+  SERVICES+=(mag-gitea mag-gitea-runner mag-registry mag-registry-ui)
+  COMPOSE_PROFILES=(--profile devops)
+else
+  COMPOSE_PROFILES=()
+  echo "WARN: devops 镜像未齐，跳过 Gitea / registry"
+fi
+
+echo "== Linux Docker 起生产模拟栈（--no-build）=="
+"${DOCKER[@]}" compose --env-file "$ENV_RUN" -f "$COMPOSE_FILE" "${COMPOSE_PROFILES[@]}" up -d --no-build "${SERVICES[@]}"
+"${DOCKER[@]}" compose --env-file "$ENV_RUN" -f "$COMPOSE_FILE" "${COMPOSE_PROFILES[@]}" ps
+echo ""
+echo "Linux 入口: http://127.0.0.1:18092/pp/agent-chat"
+echo "Grafana http://127.0.0.1:13000  n8n http://127.0.0.1:15678  Gitea http://127.0.0.1:13300"
+echo "现有 Windows 栈仍在 http://127.0.0.1:8092"

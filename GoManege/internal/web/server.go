@@ -18,6 +18,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"gomanege/internal/cfg"
+	"gomanege/internal/cicdtrace"
 	"gomanege/internal/logx"
 	"gomanege/internal/monitor"
 	"gomanege/internal/mqttwatch"
@@ -146,21 +147,21 @@ func writeErr(w http.ResponseWriter, msg string) {
 
 func (s *Server) apiOverview(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":   true,
-		"now":  time.Now().UnixMilli(),
-		"panel": panelInfo(),
+		"ok":      true,
+		"now":     time.Now().UnixMilli(),
+		"panel":   panelInfo(),
 		"gateway": monitor.GatewayStatus(),
 		"broker": map[string]any{
 			"ok":   monitor.ProbeTCP(cfg.Global.Probe.MQTT, 400),
 			"addr": cfg.Global.Probe.MQTT,
 		},
 		"java": map[string]any{
-			"ok":   monitor.ProbeHTTP(cfg.Global.Probe.Java, 600),
-			"url":  cfg.Global.Probe.Java,
+			"ok":  monitor.ProbeHTTP(cfg.Global.Probe.Java, 600),
+			"url": cfg.Global.Probe.Java,
 		},
 		"frontend": map[string]any{
-			"ok":   monitor.ProbeHTTP(cfg.Global.Probe.Frontend, 600),
-			"url":  cfg.Global.Probe.Frontend,
+			"ok":  monitor.ProbeHTTP(cfg.Global.Probe.Frontend, 600),
+			"url": cfg.Global.Probe.Frontend,
 		},
 		"docker": monitor.DockerStatusAll(),
 		"mqtt":   mqttwatch.Default.Stats(),
@@ -173,9 +174,9 @@ func (s *Server) apiConfig(w http.ResponseWriter, _ *http.Request) {
 		gwCfg = map[string]any{"error": err.Error()}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":              true,
-		"gomanege":        cfg.Global.Masked(),
-		"device_gateway":  gwCfg,
+		"ok":             true,
+		"gomanege":       cfg.Global.Masked(),
+		"device_gateway": gwCfg,
 	})
 }
 
@@ -183,17 +184,17 @@ func (s *Server) apiSystem(w http.ResponseWriter, _ *http.Request) {
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true,
+		"ok":    true,
 		"panel": panelInfo(),
 		"runtime": map[string]any{
-			"goVersion":    runtime.Version(),
-			"goos":         runtime.GOOS,
-			"goarch":       runtime.GOARCH,
-			"numCPU":       runtime.NumCPU(),
-			"goroutines":   runtime.NumGoroutine(),
-			"memAllocMB":   roundMB(float64(ms.Alloc)),
-			"memSysMB":     roundMB(float64(ms.Sys)),
-			"gcRuns":       ms.NumGC,
+			"goVersion":  runtime.Version(),
+			"goos":       runtime.GOOS,
+			"goarch":     runtime.GOARCH,
+			"numCPU":     runtime.NumCPU(),
+			"goroutines": runtime.NumGoroutine(),
+			"memAllocMB": roundMB(float64(ms.Alloc)),
+			"memSysMB":   roundMB(float64(ms.Sys)),
+			"gcRuns":     ms.NumGC,
 		},
 		"pid": os.Getpid(),
 	})
@@ -329,10 +330,10 @@ func (s *Server) apiJavaStatus(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true,
 		"java": map[string]any{
-			"ok":    monitor.ProbeHTTP(cfg.Global.Probe.Java, 600),
-			"url":   cfg.Global.Probe.Java,
-			"pids":  pids,
-			"name":  "mag-server (mag-server.jar)",
+			"ok":   monitor.ProbeHTTP(cfg.Global.Probe.Java, 600),
+			"url":  cfg.Global.Probe.Java,
+			"pids": pids,
+			"name": "mag-server (mag-server.jar)",
 		},
 		"frontend": map[string]any{
 			"ok":  monitor.ProbeHTTP(cfg.Global.Probe.Frontend, 600),
@@ -348,8 +349,8 @@ func (s *Server) apiJavaStatus(w http.ResponseWriter, _ *http.Request) {
 			"addr": cfg.Global.Probe.Redis,
 		},
 		"mqtt": map[string]any{
-			"ok":          monitor.ProbeTCP(cfg.Global.Probe.MQTT, 400),
-			"addr":        cfg.Global.Probe.MQTT,
+			"ok":           monitor.ProbeTCP(cfg.Global.Probe.MQTT, 400),
+			"addr":         cfg.Global.Probe.MQTT,
 			"obsConnected": obsStats["connected"],
 		},
 		"actuator": map[string]any{
@@ -611,9 +612,9 @@ func (s *Server) apiCICDOverview(w http.ResponseWriter, _ *http.Request) {
 		"config": map[string]any{
 			"history": cfg.Global.Cicd.History,
 			"gitea": map[string]any{
-				"baseUrl": cfg.Global.Cicd.Gitea.BaseURL,
-				"owner":   cfg.Global.Cicd.Gitea.Owner,
-				"repo":    cfg.Global.Cicd.Gitea.Repo,
+				"baseUrl":    cfg.Global.Cicd.Gitea.BaseURL,
+				"owner":      cfg.Global.Cicd.Gitea.Owner,
+				"repo":       cfg.Global.Cicd.Gitea.Repo,
 				"configured": cfg.Global.Cicd.Gitea.BaseURL != "" && cfg.Global.Cicd.Gitea.Token != "" && cfg.Global.Cicd.Gitea.Owner != "" && cfg.Global.Cicd.Gitea.Repo != "",
 			},
 		},
@@ -648,7 +649,32 @@ func (s *Server) apiCICDOverview(w http.ResponseWriter, _ *http.Request) {
 		out["runners"] = map[string]any{"available": false, "reason": "not_configured"}
 	}
 
+	if root, err := magRepoRoot(); err != nil {
+		out["commitTrace"] = cicdtrace.Trace{Available: false, Reason: "找不到 mag-stack 仓库"}
+	} else if tr, err := cicdtrace.ReadHead(root); err != nil {
+		if tr.Reason == "" {
+			tr.Reason = err.Error()
+		}
+		tr.Available = false
+		out["commitTrace"] = tr
+	} else {
+		out["commitTrace"] = tr
+	}
+
 	writeJSON(w, http.StatusOK, out)
+}
+
+// magRepoRoot 由部署账本路径回推仓库根（.../script/docker/deploy_history.jsonl）。
+func magRepoRoot() (string, error) {
+	abs, err := resolvePath(cfg.Global.Cicd.History)
+	if err != nil {
+		return "", err
+	}
+	root := filepath.Dir(filepath.Dir(filepath.Dir(abs)))
+	if _, err := os.Stat(filepath.Join(root, ".git")); err != nil {
+		return "", err
+	}
+	return root, nil
 }
 
 // fetchGiteaActionsRuns 调用 Gitea Actions API 取最近 workflow runs。
@@ -824,9 +850,9 @@ func roundMB(b float64) float64 {
 
 func panelInfo() map[string]any {
 	return map[string]any{
-		"name":     cfg.Global.Server.Name,
-		"pid":      os.Getpid(),
+		"name":      cfg.Global.Server.Name,
+		"pid":       os.Getpid(),
 		"uptimeSec": int64(time.Since(panelStart).Seconds()),
-		"version":  "1.0.0",
+		"version":   "1.0.0",
 	}
 }

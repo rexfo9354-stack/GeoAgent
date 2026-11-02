@@ -1,5 +1,6 @@
 package org.mag.agent.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.mag.agent.dify.MagDifyKnowledgeClient;
@@ -24,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * gis-map「地磁智航」：知识 / 业务 / 场景命令统一入口。
@@ -37,7 +39,9 @@ public class MagGisAskService {
     private final MagAgentToolService toolService;
     private final MagDifyKnowledgeClient dify;
     private final GisSceneCommandParser sceneParser;
+    private final ObjectMapper objectMapper;
     private final RestTemplate knowledgeRestTemplate = createKnowledgeRestTemplate();
+    private final RestTemplate agentRestTemplate = createAgentRestTemplate();
 
     private static RestTemplate createKnowledgeRestTemplate() {
         SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
@@ -46,11 +50,25 @@ public class MagGisAskService {
         return new RestTemplate(f);
     }
 
+    private static RestTemplate createAgentRestTemplate() {
+        SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
+        f.setConnectTimeout(3000);
+        // LangChain4j 本地编排调用本地小模型推理（可达分钟级），放宽读超时
+        f.setReadTimeout(180000);
+        return new RestTemplate(f);
+    }
+
     @Value("${mag.agent.knowledge.base-url:}")
     private String knowledgeBaseUrl;
 
     @Value("${mag.agent.knowledge.key:}")
     private String knowledgeKey;
+
+    @Value("${mag.agent.mcp.base-url:}")
+    private String agentBaseUrl;
+
+    @Value("${mag.agent.tool-key:}")
+    private String toolKey;
 
     public Map<String, Object> ask(
         String question,
@@ -87,6 +105,20 @@ public class MagGisAskService {
         out.put("business", Map.of());
         out.put("sceneCommands", List.of());
 
+        // 接入大模型：自动模式下「识别不了」或「知识类」问题（且非场景操控），交给 LangChain4j 编排。
+        // 知识类走 agent-service 的 knowledgeSearch 工具（检索+重排+引用+生成），识别不了则自由回答。
+        // 失败（未配置/调用异常）则静默降级，继续走下方原有的知识检索兜底。
+        boolean autoMode = mode == null || mode.isBlank();
+        boolean llmCandidate = "unsupported".equals(bizName) || "knowledge".equals(bizName);
+        if (autoMode && llmCandidate && sceneCommands.isEmpty() && !sceneHint) {
+            String ai = callLc4j(q, conversationId, tenantId);
+            if (ai != null && !ai.isBlank()) {
+                out.put("intent", "llm");
+                out.put("answer", ai);
+                return out;
+            }
+        }
+
         if ("clarify".equals(route)) {
             out.put("answer", intent.getClarifyQuestion() != null && !intent.getClarifyQuestion().isBlank()
                 ? intent.getClarifyQuestion()
@@ -112,7 +144,9 @@ public class MagGisAskService {
             if ("mixed".equals(route) && sceneCommands.isEmpty()) {
                 appendFlyToFirstOnline(sceneCommands, observations);
             }
-            answer.append(formatBusiness(q, observations));
+            // 业务查询结果也交给大模型做自然语言汇总；失败/未配置则降级回结构化拼接。
+            String summary = autoMode ? summarizeBusiness(q, observations, conversationId, tenantId) : null;
+            answer.append(summary != null && !summary.isBlank() ? summary : formatBusiness(q, observations));
         }
 
         if ("knowledge".equals(route) || "mixed".equals(route)) {
@@ -294,6 +328,96 @@ public class MagGisAskService {
             if (("highlightSpatial".equals(c.getOp()) || "flyToSpatial".equals(c.getOp())) && c.getId() == null) {
                 c.setId(selectedId);
             }
+        }
+    }
+
+    /**
+     * 识别不了的问题转发给 mag-agent-service 的 LangChain4j 编排（/agent/v1/chat）。
+     * 返回大模型作答文本；失败返回 null 交由调用方降级。
+     */
+    @SuppressWarnings("unchecked")
+    private String callLc4j(String question, String conversationId, Long tenantId) {
+        if (agentBaseUrl == null || agentBaseUrl.isBlank()) {
+            return null;
+        }
+        try {
+            String url = agentBaseUrl.replaceAll("/$", "") + "/agent/v1/chat";
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            String memoryId = (conversationId == null || conversationId.isBlank())
+                ? "gis-" + UUID.randomUUID()
+                : "gis-" + conversationId.trim();
+            headers.set("X-Mag-Run-Id", memoryId);
+            if (tenantId != null) {
+                headers.set("X-Mag-Tenant-Id", String.valueOf(tenantId));
+            }
+            if (toolKey != null && !toolKey.isBlank()) {
+                headers.set("X-Mag-Agent-Key", toolKey);
+            }
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("question", question);
+            ResponseEntity<Map> resp = agentRestTemplate.exchange(
+                url, HttpMethod.POST, new HttpEntity<>(body, headers), Map.class);
+            Map<String, Object> map = resp.getBody();
+            if (map == null) {
+                return null;
+            }
+            Object code = map.get("code");
+            Object data = map.get("data");
+            if (!(code instanceof Number) || ((Number) code).intValue() != 200 || !(data instanceof Map<?, ?> raw)) {
+                return null;
+            }
+            Object answer = raw.get("answer");
+            if (answer == null || String.valueOf(answer).isBlank()) {
+                return null;
+            }
+            return String.valueOf(answer).trim();
+        } catch (Exception e) {
+            log.warn("gis-ask lc4j fallback fail: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 把业务查询的结构化结果交给大模型做自然语言汇总。
+     * 返回汇总文本；失败返回 null 交由调用方降级回 formatBusiness。
+     */
+    private String summarizeBusiness(String q, List<Map<String, Object>> observations,
+                                     String conversationId, Long tenantId) {
+        if (observations == null || observations.isEmpty()) {
+            return null;
+        }
+        try {
+            List<Map<String, Object>> slim = new ArrayList<>();
+            for (Map<String, Object> o : observations) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("tool", o.get("tool"));
+                row.put("ok", o.get("ok"));
+                if (Boolean.TRUE.equals(o.get("ok"))) {
+                    Object data = o.get("data");
+                    if (data instanceof List<?> list && list.size() > 10) {
+                        row.put("data", new ArrayList<>(list.subList(0, 10)));
+                    } else {
+                        row.put("data", data);
+                    }
+                } else {
+                    row.put("error", o.get("error"));
+                }
+                slim.add(row);
+            }
+            String json = objectMapper.writeValueAsString(slim);
+            if (json.length() > 6000) {
+                json = json.substring(0, 6000);
+            }
+            String prompt = "以下是已查询到的地磁平台业务数据（JSON）。请基于这些数据，"
+                + "对用户的问题做一段简洁、自然、准确的中文汇总回答。"
+                + "不要再次调用工具查询，直接基于下面的数据回答，并说明数据来源。\n\n"
+                + "用户问题：" + q + "\n\n"
+                + "业务数据（JSON）：\n" + json;
+            return callLc4j(prompt, conversationId, tenantId);
+        } catch (Exception e) {
+            log.warn("gis-ask business summarize fail: {}", e.getMessage());
+            return null;
         }
     }
 

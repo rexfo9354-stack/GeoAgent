@@ -89,11 +89,32 @@ body::before {
 
 /* ============ Architecture Diagram ============ */
 .arch-card { margin-bottom: 24px; }
-.mermaid-wrapper {
-  background: linear-gradient(180deg, rgba(58,107,255,0.02), rgba(0,201,167,0.02));
-  border-radius: 10px; padding: 16px 12px; overflow-x: auto;
+.arch-tools { display: flex; align-items: center; gap: 8px; }
+.arch-fit {
+  border: 1px solid var(--rule); background: #fff; color: var(--ink);
+  border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: pointer;
 }
-.mermaid-wrapper svg { max-width: 100%; height: auto; }
+.arch-viewport {
+  height: 560px; overflow: hidden; position: relative; border-radius: 10px; cursor: grab;
+  touch-action: none;
+  background: linear-gradient(180deg, rgba(58,107,255,0.03), rgba(0,201,167,0.03));
+}
+.arch-viewport.dragging { cursor: grabbing; }
+.arch-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.arch-edge { fill: none; stroke: rgba(29,36,51,0.16); stroke-width: 1.3; }
+.arch-edge.guide { stroke: #3a6bff; stroke-width: 2.2; }
+.arch-edge.guide.ahead, .arch-edge.guide.run { stroke-dasharray: 7 5; animation: arch-dash 0.9s linear infinite; }
+.arch-edge.guide.fail { stroke: #ef4444; }
+.arch-node.dim { opacity: 0.34; }
+.arch-node rect { fill: #fff; stroke: rgba(29,36,51,0.16); stroke-width: 1.2; }
+.arch-node.done rect { fill: #eef3ff; stroke: #3a6bff; stroke-width: 2; }
+.arch-node.run rect { fill: #fff8eb; stroke: #f59e0b; stroke-width: 2; }
+.arch-node.ahead rect { fill: #f4f7ff; stroke: #3a6bff; stroke-width: 1.6; stroke-dasharray: 5 3; }
+.arch-node.module rect { fill: #e7faf5; stroke: #00a88a; stroke-width: 2.6; }
+.arch-node.fail rect { fill: #fff1f1; stroke: #ef4444; stroke-width: 2.2; }
+.arch-node text { font-size: 12px; fill: #1d2433; font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.arch-node .sub { font-size: 10px; fill: #6b778c; }
+@keyframes arch-dash { to { stroke-dashoffset: -24; } }
 
 /* ============ Pipeline Detail ============ */
 .pipeline-list { display: flex; flex-direction: column; gap: 12px; }
@@ -252,69 +273,14 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
 <div class="card arch-card">
   <div class="section-title">
     <h2>CI/CD 全链路架构</h2>
-    <span class="hint">Gitea Actions + 双 Runner（容器 / 宿主）+ 镜像 Registry + 自动健康闸门</span>
+    <span class="hint" id="arch-trace">滚轮缩放 · 双击放大，已放大后再双击回到整图 · 拖动平移</span>
   </div>
-  <div class="mermaid-wrapper">
-<pre class="mermaid">
-flowchart LR
-    %% ===== REPO =====
-    subgraph Repo["📦 mag-stack (127.0.0.1:3300)"]
-        direction LR
-        A[Gitea 仓库<br>actions/checkout]
-        A --- A1{{"触发条件<br>PR / push main / push v* tag"}}
-    end
-
-    %% ===== RUNNERS =====
-    subgraph Runners["🏃 Runner 集群"]
-        direction TB
-        subgraph CR["容器 Runner · mag-gitea-runner"]
-            J1[runs-on: java<br>maven:3.9-jdk21]
-            J2[runs-on: ubuntu-latest<br>node:20-bookworm]
-        end
-        subgraph HR["宿主 Runner · Windows 服务"]
-            J3[runs-on: deploy<br>PowerShell + docker CLI]
-        end
-    end
-
-    %% ===== STAGES =====
-    subgraph CI["🛠 CI 闸门 (main / PR)"]
-        direction LR
-        B1[backend job<br>mvn test + inventory + golden drift]
-        B2[frontend job<br>npm ci + vue-tsc + vitest + build]
-    end
-
-    subgraph CD["🚀 CD 流水线 (main / v* tag)"]
-        direction TB
-        D1[needs: backend, frontend ✓]
-        D2[deploy job<br>resolve version + build + push]
-        D3[registry push<br>127.0.0.1:5000/mag-stack]
-        D4[docker compose up -d<br>mag-server]
-        D5{"健康闸门<br>/actuator/health = UP"}
-        D6[✅ 成功<br>写 deploy_history.jsonl]
-        D7[❌ 失败<br>自动回滚上一稳定版]
-    end
-
-    %% ===== INFRA =====
-    subgraph Infra["🏗 基础设施"]
-        Reg["Registry UI<br>127.0.0.1:5001"]
-        DB["SQLite (Gitea)<br>+ Docker volumes"]
-        Monitor["Prometheus 9091<br>Grafana 3000"]
-    end
-
-    %% ===== EDGES =====
-    A1 -- "触发" --> Runners
-    J1 --> B1
-    J2 --> B2
-    B1 -- "全绿" --> J3
-    B2 -- "全绿" --> J3
-    J3 --> CD
-    D1 --> D2 --> D3 --> D4 --> D5
-    D5 -- "UP" --> D6
-    D5 -- "DOWN × N" --> D7
-    D3 --> Reg
-    J1 & J2 & J3 --> DB
-    Monitor -.-> D4
-</pre>
+  <div class="arch-tools" style="margin: -6px 0 10px;">
+    <button type="button" class="arch-fit" id="arch-fit">适应窗口</button>
+    <span class="hint" id="arch-caption">正在读取最新提交…</span>
+  </div>
+  <div class="arch-viewport" id="arch-viewport" title="滚轮缩放，双击放大或回到整图，拖动平移">
+    <div class="arch-stage" id="arch-stage"></div>
   </div>
 </div>
 
@@ -388,7 +354,7 @@ flowchart LR
   <figure class="chart-figure card">
     <figcaption>
       部署历史 · 版本流转
-      <span class="legend">deploy_history.jsonl · 自动回滚 + Registry 标记</span>
+      <span class="legend">deploy_history.jsonl · 本地镜像标签 · 按服务回滚</span>
     </figcaption>
     <div class="chart-container" id="chart-deploy-history" style="min-height: 360px;"></div>
   </figure>
@@ -402,10 +368,8 @@ flowchart LR
 </div>
 
 <!-- ============ SCRIPTS ============ -->
-<script src="/static/mermaid.min.js"></script>
 <script src="/static/echarts.min.js"></script>
 <script>
-mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose', flowchart: { htmlLabels: true, curve: 'basis' } });
 
 /* ================= CI/CD 数据驱动面板 =================
    单一数据源：GET /api/cicd/overview
@@ -693,7 +657,7 @@ mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose'
         + '</div></div>';
       if (p.title) head += '<div class="commit-title" title="' + esc(p.title) + '">' + esc(p.title) + '</div>';
 
-      var jobOrder = { backend: 0, frontend: 1, deploy: 2 };
+      var jobOrder = { backend: 0, frontend: 1, go: 2, deploy: 3 };
       var jobs = p.jobs.slice().sort(function (a, b) { return (jobOrder[a.name] || 9) - (jobOrder[b.name] || 9); });
       head += '<div class="jobs-grid">' + jobs.map(function (j) {
         var jm = statusMeta(j.status);
@@ -865,7 +829,7 @@ mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose'
     }, true);
 
     /* 图2：Job 平均耗时（日聚合堆叠柱） */
-    var jobNames = ['backend', 'frontend', 'deploy'];
+    var jobNames = ['backend', 'frontend', 'go', 'deploy'];
     var durData = {};
     jobNames.forEach(function (n) { durData[n] = []; });
     days.forEach(function (day) {
@@ -888,7 +852,7 @@ mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose'
       grid: { top: 40, bottom: 30, left: 50, right: 20 },
       xAxis: { type: 'category', data: days.map(function (x) { return x.label; }), axisLine: { lineStyle: { color: rule } }, axisLabel: { color: muted } },
       yAxis: { type: 'value', name: '秒', nameTextStyle: { color: muted }, axisLine: { show: false }, splitLine: { lineStyle: { color: rule, type: 'dashed' } }, axisLabel: { color: muted } },
-      color: [accent, warn + 'cc', accent2],
+      color: [accent, warn + 'cc', '#8b5cf6', accent2],
       series: jobNames.map(function (n) { return { name: n, type: 'bar', stack: 't', data: durData[n] }; }),
       animation: false
     }, true);
@@ -947,6 +911,307 @@ mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose'
     }
   }
 
+  /* ---------- 拓扑：缩放 + 按最新提交引导 ---------- */
+  var NW = 148, NH = 48, CG = 36, GY = 12, APAD = 20;
+  var archView = { x: 0, y: 0, k: 1, fitK: 1, touched: false };
+
+  function svgEl(name, attrs) {
+    var n = document.createElementNS('http://www.w3.org/2000/svg', name);
+    if (attrs) Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    return n;
+  }
+  function modLabel(id) {
+    var map = {
+      'mag-server': 'server', 'mag-front': 'front', 'mag-agent-service': 'agent',
+      'mag-model-gateway': 'model-gw', 'mag-knowledge-service': 'knowledge',
+      'mag-mcp-server': 'mcp', 'mag-algo-ppigrf': 'algo', 'device-gateway': 'device-gw',
+      'mag-product-worker': 'product-w', 'mag-telemetry-worker': 'telemetry-w',
+      'mag-mission-service': 'mission', 'mag-device-service': 'device',
+      'mag-spatial-service': 'spatial', 'mag-alarm-service': 'alarm',
+      'mag-product-service': 'product', 'mag-stream-service': 'stream', 'GoManege': 'GoManege'
+    };
+    return map[id] || String(id).replace(/^mag-/, '');
+  }
+  function moduleJob(name) {
+    if (name === 'mag-front') return 'frontend';
+    if (name === 'device-gateway' || name === 'GoManege') return 'go';
+    if (name === 'mag-algo-ppigrf') return '';
+    return 'backend';
+  }
+  function findPipe(pipelines, sha) {
+    if (!sha) return null;
+    var hits = pipelines.filter(function (p) { return (p.sha || '').toLowerCase() === sha.toLowerCase(); });
+    hits.sort(function (a, b) { return (b.sortTs || 0) - (a.sortTs || 0); });
+    return hits[0] || null;
+  }
+  function jobStatus(pipe, name) {
+    if (!pipe) return 'ahead';
+    var j = null;
+    pipe.jobs.forEach(function (x) { if (x.name === name) j = x; });
+    if (!j) return 'ahead';
+    if (j.status === 'success') return 'done';
+    if (j.status === 'failure' || j.status === 'cancelled') return 'fail';
+    if (isActive(j.status)) return 'run';
+    if (j.status === 'skipped') return 'skip';
+    return 'ahead';
+  }
+  function applyArch() {
+    var stage = $('arch-stage');
+    if (stage) stage.style.transform = 'translate(' + archView.x + 'px,' + archView.y + 'px) scale(' + archView.k + ')';
+  }
+  function zoomArch(mx, my, next) {
+    var ratio = next / archView.k;
+    archView.x = mx - (mx - archView.x) * ratio;
+    archView.y = my - (my - archView.y) * ratio;
+    archView.k = next;
+    applyArch();
+  }
+  function archFit() {
+    var vp = $('arch-viewport');
+    var svg = vp && vp.querySelector('svg');
+    if (!svg) return;
+    var w = +svg.getAttribute('width'), h = +svg.getAttribute('height');
+    var k = Math.min(vp.clientWidth / w, vp.clientHeight / h, 1);
+    if (!isFinite(k) || k <= 0) k = 1;
+    archView.fitK = k;
+    archView.k = k;
+    archView.x = (vp.clientWidth - w * k) / 2;
+    archView.y = Math.max(8, (vp.clientHeight - h * k) / 2);
+    applyArch();
+  }
+  function bindArch() {
+    var vp = $('arch-viewport');
+    if (!vp || vp.dataset.bound) return;
+    vp.dataset.bound = '1';
+    vp.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      archView.touched = true;
+      var rect = vp.getBoundingClientRect();
+      var factor = e.deltaY < 0 ? 1.12 : (1 / 1.12);
+      zoomArch(e.clientX - rect.left, e.clientY - rect.top, Math.min(2.8, Math.max(0.45, archView.k * factor)));
+    }, { passive: false });
+    vp.addEventListener('dblclick', function (e) {
+      e.preventDefault();
+      archView.touched = true;
+      var rect = vp.getBoundingClientRect();
+      if (archView.k > archView.fitK * 1.15) archFit();
+      else zoomArch(e.clientX - rect.left, e.clientY - rect.top, Math.min(2.8, Math.max(archView.k * 1.65, archView.fitK * 1.65)));
+    });
+    var drag = null;
+    vp.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      drag = { x: e.clientX, y: e.clientY, ox: archView.x, oy: archView.y, moved: false };
+      vp.setPointerCapture(e.pointerId);
+    });
+    vp.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; archView.touched = true; vp.classList.add('dragging'); }
+      archView.x = drag.ox + dx;
+      archView.y = drag.oy + dy;
+      applyArch();
+    });
+    function endDrag() { drag = null; vp.classList.remove('dragging'); }
+    vp.addEventListener('pointerup', endDrag);
+    vp.addEventListener('pointercancel', endDrag);
+    var fitBtn = $('arch-fit');
+    if (fitBtn) fitBtn.addEventListener('click', function () { archView.touched = false; archFit(); });
+  }
+
+  function renderArch(d) {
+    bindArch();
+    var stage = $('arch-stage');
+    var cap = $('arch-caption');
+    if (!stage) return;
+    var trace = (d && d.commitTrace) || { available: false, reason: '无提交数据' };
+    var runs = (d.actions && d.actions.available) ? (d.actions.runs || []) : [];
+    var pipe = trace.available ? findPipe(groupPipelines(runs), trace.sha) : null;
+    var jobs = trace.jobs || [];
+    var services = trace.services || [];
+    var modules = (trace.modules && trace.modules.length) ? trace.modules : [];
+    var failed = jobs.some(function (n) { return jobStatus(pipe, n) === 'fail'; });
+    var cdOn = !!(trace.deploy && services.length && !failed);
+    var deployJob = null;
+    if (pipe) pipe.jobs.forEach(function (x) { if (x.name === 'deploy') deployJob = x; });
+    var cdState = 'off';
+    if (cdOn) {
+      if (!pipe || !deployJob) cdState = 'ahead';
+      else if (deployJob.status === 'success') cdState = 'done';
+      else if (deployJob.status === 'failure' || deployJob.status === 'cancelled') cdState = 'fail';
+      else if (deployJob.status === 'skipped') { cdState = 'off'; cdOn = false; }
+      else cdState = 'run';
+      if (cdOn && jobs.length && jobs.some(function (n) { return jobStatus(pipe, n) !== 'done'; }) && cdState === 'done') cdState = 'ahead';
+    }
+    var on = { A: true, A1: true };
+    if (jobs.indexOf('backend') >= 0) { on.J1 = true; on.B1 = true; }
+    if (jobs.indexOf('frontend') >= 0) { on.J2 = true; on.B2 = true; }
+    if (jobs.indexOf('go') >= 0) { on.J2 = true; on.B3 = true; }
+    modules.forEach(function (m) { on['M:' + m] = true; });
+    if (cdOn) {
+      on.J3 = true; on.D1 = true; on.D2 = true; on.D3 = true; on.D4 = true; on.D5 = true;
+      if (cdState === 'fail') on.D7 = true; else on.D6 = true;
+    }
+
+    function stateOf(id) {
+      if (!on[id]) return 'dim';
+      if (id === 'A' || id === 'A1') return 'done';
+      if (id === 'J1' || id === 'B1') return jobStatus(pipe, 'backend');
+      if (id === 'B2') return jobStatus(pipe, 'frontend');
+      if (id === 'B3') return jobStatus(pipe, 'go');
+      if (id === 'J2') {
+        var parts = [];
+        if (jobs.indexOf('frontend') >= 0) parts.push(jobStatus(pipe, 'frontend'));
+        if (jobs.indexOf('go') >= 0) parts.push(jobStatus(pipe, 'go'));
+        if (parts.indexOf('fail') >= 0) return 'fail';
+        if (parts.indexOf('run') >= 0) return 'run';
+        if (parts.length && parts.every(function (s) { return s === 'done'; })) return 'done';
+        return 'ahead';
+      }
+      if (id.indexOf('M:') === 0) {
+        if (!cdOn) {
+          var mj = moduleJob(id.slice(2));
+          var st = mj ? jobStatus(pipe, mj) : 'done';
+          return st === 'skip' ? 'ahead' : st;
+        }
+        return cdState;
+      }
+      if (id === 'D7') return cdState === 'fail' ? 'fail' : 'dim';
+      if (id === 'D6') return cdState === 'fail' ? 'dim' : cdState;
+      return cdState;
+    }
+
+    var hasAgent = services.indexOf('mag-agent-service') >= 0;
+    var nodes = [
+      { id: 'A', col: 0, title: 'Gitea', sub: 'checkout' },
+      { id: 'A1', col: 0, title: '触发', sub: 'PR / main / v*' },
+      { id: 'J1', col: 1, title: 'java', sub: 'JDK21' },
+      { id: 'J2', col: 1, title: 'ubuntu-latest', sub: 'node · runner-go' },
+      { id: 'B1', col: 2, title: 'backend', sub: 'test · golden' },
+      { id: 'B2', col: 2, title: 'frontend', sub: 'vue-tsc · vitest' },
+      { id: 'B3', col: 2, title: 'go', sub: 'gateway · 面板' },
+      { id: 'J3', col: 3, title: 'deploy 宿主', sub: 'PowerShell' },
+      { id: 'D1', col: 4, title: '三道闸门', sub: 'PR 不发布' },
+      { id: 'D2', col: 4, title: '路径差', sub: '无变更则跳过' },
+      { id: 'D3', col: 6, title: '本地 tag', sub: '不推本机仓库' },
+      { id: 'D4', col: 6, title: '只换应用', sub: '基础设施不动' },
+      { id: 'D5', col: 6, title: '健康闸门', sub: hasAgent ? 'actuator + LC4j' : 'actuator' },
+      { id: 'D6', col: 7, title: '写入账本', sub: '记下服务' },
+      { id: 'D7', col: 7, title: '按服务回滚', sub: '上一稳定版' },
+      { id: 'Reg', col: 8, title: 'Registry', sub: '仅远程 push' },
+      { id: 'DB', col: 8, title: 'Gitea SQLite', sub: 'Actions 日志' },
+      { id: 'Mon', col: 8, title: 'Prometheus', sub: 'Grafana' }
+    ];
+    var shown = modules.length ? modules : ['__none__'];
+    shown.forEach(function (m) {
+      nodes.push({
+        id: m === '__none__' ? 'M:__none__' : ('M:' + m),
+        col: 5,
+        title: m === '__none__' ? '无模块' : modLabel(m),
+        sub: m === '__none__' ? '这次不发布' : '本次提交',
+        module: m !== '__none__'
+      });
+    });
+
+    var by = {};
+    nodes.forEach(function (n) { (by[n.col] = by[n.col] || []).push(n); });
+    var maxH = 0;
+    Object.keys(by).forEach(function (c) {
+      var h = by[c].length * (NH + GY) - GY;
+      by[c].h = h;
+      if (h > maxH) maxH = h;
+    });
+    var maxCol = 0;
+    nodes.forEach(function (n) { if (n.col > maxCol) maxCol = n.col; });
+    Object.keys(by).forEach(function (c) {
+      var y0 = (maxH - by[c].h) / 2;
+      by[c].forEach(function (n, i) {
+        n.x = APAD + (+c) * (NW + CG);
+        n.y = APAD + y0 + i * (NH + GY);
+      });
+    });
+    var at = {};
+    nodes.forEach(function (n) { at[n.id] = n; });
+    var w = APAD * 2 + (maxCol + 1) * (NW + CG) - CG;
+    var h = APAD * 2 + maxH;
+
+    var edges = [
+      ['A', 'A1'], ['A1', 'J1'], ['A1', 'J2'], ['J1', 'B1'], ['J2', 'B2'], ['J2', 'B3'],
+      ['B1', 'J3'], ['B2', 'J3'], ['B3', 'J3'], ['J3', 'D1'], ['D1', 'D2'],
+      ['D3', 'D4'], ['D4', 'D5'], ['D5', 'D6'], ['D5', 'D7']
+    ];
+    var side = { 'D3|Reg': 1, 'J3|DB': 1, 'Mon|D4': 1 };
+    edges.push(['D3', 'Reg'], ['J3', 'DB'], ['Mon', 'D4']);
+    if (modules.length && cdOn) {
+      modules.forEach(function (m) { edges.push(['D2', 'M:' + m], ['M:' + m, 'D3']); });
+    } else if (modules.length) {
+      modules.forEach(function (m) {
+        var mj = moduleJob(m);
+        var from = mj === 'frontend' ? 'B2' : (mj === 'go' ? 'B3' : (mj === 'backend' ? 'B1' : 'A1'));
+        edges.push([from, 'M:' + m]);
+      });
+      edges.push(['D2', 'D3']);
+    } else {
+      edges.push(['D2', 'D3']);
+    }
+
+    var svg = svgEl('svg', { width: w, height: h, viewBox: '0 0 ' + w + ' ' + h });
+    var defs = svgEl('defs');
+    [['arch-arrow', '#3a6bff'], ['arch-arrow-fail', '#ef4444'], ['arch-arrow-dim', 'rgba(29,36,51,0.28)']].forEach(function (spec) {
+      var mk = svgEl('marker', { id: spec[0], viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' });
+      var p = svgEl('path', { d: 'M 0 1.2 L 9 5 L 0 8.8 z', fill: spec[1] });
+      mk.appendChild(p); defs.appendChild(mk);
+    });
+    svg.appendChild(defs);
+    edges.forEach(function (e) {
+      var a = at[e[0]], b = at[e[1]];
+      if (!a || !b) return;
+      var key = e[0] + '|' + e[1];
+      var sa = stateOf(e[0]), sb = stateOf(e[1]);
+      var guide = !side[key] && sa !== 'dim' && sb !== 'dim';
+      var cls = guide ? ('guide ' + (sb === 'dim' ? sa : sb)) : '';
+      var color = !guide ? 'url(#arch-arrow-dim)' : (sb === 'fail' ? 'url(#arch-arrow-fail)' : 'url(#arch-arrow)');
+      var x1 = a.x + NW, y1 = a.y + NH / 2, x2 = b.x, y2 = b.y + NH / 2;
+      if (a.col > b.col) { x1 = a.x; x2 = b.x + NW; }
+      var mx = (x1 + x2) / 2;
+      svg.appendChild(svgEl('path', {
+        d: 'M ' + x1 + ' ' + y1 + ' C ' + mx + ' ' + y1 + ', ' + mx + ' ' + y2 + ', ' + x2 + ' ' + y2,
+        class: 'arch-edge ' + cls,
+        'marker-end': color
+      }));
+    });
+    nodes.forEach(function (n) {
+      var st = stateOf(n.id);
+      if (n.module && st !== 'fail') st += ' module';
+      var g = svgEl('g', { class: 'arch-node ' + st, transform: 'translate(' + n.x + ',' + n.y + ')' });
+      g.appendChild(svgEl('rect', { width: NW, height: NH, rx: 8 }));
+      var title = svgEl('text', { x: NW / 2, y: 20, 'text-anchor': 'middle' });
+      title.textContent = n.title;
+      var sub = svgEl('text', { x: NW / 2, y: 36, 'text-anchor': 'middle', class: 'sub' });
+      sub.textContent = n.sub;
+      g.appendChild(title); g.appendChild(sub);
+      svg.appendChild(g);
+    });
+    stage.innerHTML = '';
+    stage.appendChild(svg);
+    if (!archView.touched) archFit();
+    else applyArch();
+
+    if (!cap) return;
+    if (!trace.available) { cap.textContent = trace.reason || '读不到最新提交'; return; }
+    var text = trace.short + ' · ' + (trace.branch || 'DETACHED');
+    if (trace.subject) text += ' · ' + (trace.subject.length > 42 ? trace.subject.slice(0, 42) + '…' : trace.subject);
+    text += modules.length ? (' · 模块 ' + modules.map(modLabel).join('、')) : ' · 未命中应用模块';
+    if (!trace.deploy) text += ' · 该分支只跑 CI';
+    else if (!services.length) text += ' · 无应用变更，不进入 CD';
+    else if (failed) text += ' · CI 失败，链路停在闸门';
+    else if (!pipe) text += ' · 已提交，流水线尚未出现，虚线是预计路径';
+    else if (cdState === 'fail') text += ' · deploy 失败，回滚分支已点亮';
+    else if (cdState === 'done') text += ' · 发布链路已走完';
+    else if (cdState === 'run') text += ' · 正在沿这条链路发布';
+    else text += ' · 虚线是这次提交要走的链路';
+    cap.textContent = text;
+  }
+
   /* ---------- 主流程 ---------- */
   function gotoPanel() { location.href = '/'; }
   window.gotoPanel = gotoPanel;
@@ -969,6 +1234,7 @@ mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose'
         renderRunners(d);
         renderEvents(d);
         renderCharts(d);
+        renderArch(d);
         $('last-refresh').textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false });
       })
       .catch(function (err) {

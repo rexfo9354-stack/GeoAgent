@@ -24,7 +24,7 @@ public class WorkflowGraphValidator {
     public static final Set<String> SUPPORTED_TYPES = Set.of(
         "start", "end", "llm", "knowledge", "condition", "if-else",
         "template", "http", "aggregator", "question-classifier", "iteration", "loop", "tool",
-        "agent-app", "duty-briefing");
+        "agent-app", "duty-briefing", "supervisor");
 
     public record Issue(String level, String nodeId, String message) {
     }
@@ -228,6 +228,15 @@ public class WorkflowGraphValidator {
             case "duty-briefing" -> {
                 // question 可空，后端默认「值班简报」
             }
+            case "supervisor" -> {
+                // question 可空，后端默认「请简要说明当前平台状态」；子智能体由图定义（subGraph）
+                JsonNode sub = c.path("subGraph");
+                if (!sub.isObject() || !sub.path("nodes").isArray() || sub.path("nodes").isEmpty()) {
+                    errors.add(new Issue("error", id, "多智能体编排节点缺少子智能体（subGraph）"));
+                } else {
+                    validateSupervisorSubGraph(id, c, errors, warnings, extraGlobals, depth);
+                }
+            }
             case "aggregator" -> {
                 JsonNode v = c.path("variables");
                 if (!v.isArray() || v.isEmpty()) {
@@ -318,6 +327,47 @@ public class WorkflowGraphValidator {
 
     private static String subRef(String nodeId) {
         return nodeId == null || nodeId.isBlank() ? "" : "/" + nodeId;
+    }
+
+    /**
+     * supervisor 节点子图校验（子智能体编排图）。
+     *
+     * <p>与迭代/循环子图不同，这里的子图节点是「子智能体定义」而非要完整 DAG 执行的工作流：
+     * 子智能体之间是并列可路由关系，连线仅用于可视化表达编排依赖。因此：
+     * <ul>
+     *   <li>不要求单 start / 至少一个 end；</li>
+     *   <li>不要求无环（Supervisor 动态路由不受子图连线的拓扑约束）；</li>
+     *   <li>仅要求每个子智能体节点 id 唯一、type 受支持、且有可识别名称。</li>
+     * </ul>
+     */
+    private void validateSupervisorSubGraph(String id, JsonNode c, List<Issue> errors, List<Issue> warnings,
+                                            Set<String> extraGlobals, int depth) {
+        JsonNode sub = c.path("subGraph");
+        JsonNode nodes = sub.path("nodes");
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        int agentCount = 0;
+        for (JsonNode n : nodes) {
+            String nodeId = n.path("id").asText("").trim();
+            if (nodeId.isBlank()) {
+                errors.add(new Issue("error", id, "子智能体存在缺少 id 的节点"));
+                continue;
+            }
+            if (!seen.add(nodeId)) {
+                errors.add(new Issue("error", id, "子智能体 id 重复: " + nodeId));
+            }
+            String type = n.path("type").asText("");
+            if ("start".equals(type) || "end".equals(type)) {
+                continue; // 子图出入口
+            }
+            if (!SUPPORTED_TYPES.contains(type)) {
+                errors.add(new Issue("error", id, "子智能体不支持的节点类型: " + type));
+                continue;
+            }
+            agentCount++;
+        }
+        if (agentCount == 0) {
+            errors.add(new Issue("error", id, "多智能体编排节点至少需要一个子智能体"));
+        }
     }
 
     private static String blankTo(String value, String def) {
