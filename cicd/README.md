@@ -63,12 +63,12 @@ CI job 用的自建镜像（需本机先构建一次，镜像不入库）：
 |---|---|
 | `backend` | `mvn -B test` + 接口清单比对（`564 endpoints`）+ 豁免清单双向一致 |
 | `frontend` | `vue-tsc --noEmit` + `vitest` + `vite build` |
-| `go` | device-gateway：`go build` + `go vet` + `go test ./...`；GoManege：`GOOS=windows` 交叉编译 + `go vet` + 可编译包的 `go test` |
+| `go` | device-gateway：`go build` + `go vet` + `go test ./...`；GoManege：`GOOS=windows` + `GOOS=linux` 双平台编译 + `go vet` + 可编译包的 `go test` |
 
-GoManege 的 `internal/monitor`、`internal/web` 直接 `import golang.org/x/sys/windows`，
-Linux 下连编译都不成立，因此测试只覆盖 `internal/cfg`（配置加载与凭据打码）、
-`internal/logx`（环形日志）、`internal/mqttwatch`（主题解析、历史滚动、广播）三个包；
-这两个包的编译正确性由 `GOOS=windows` 交叉编译 + `vet` 保证。
+GoManege 的 `internal/monitor` 原先把 `golang.org/x/sys/windows` 写在共享文件里，Linux 下连编译都不成立；
+现已按 build tag 拆到 `pid_windows.go` / `pid_unix.go`（端口反查：Windows `netstat -ano` vs Linux `ss -ltnp` / `lsof`），
+`internal/monitor` 因此进入测试范围（`ss_parse_test.go` 覆盖 `ss` 输出解析）。
+`internal/web` 无测试且依赖运行中的 docker，仍排除；CI 里两个平台各编一次，防止 windows 专用调用被写回共享文件。
 
 ```powershell
 # 日常手动操作仍可用：

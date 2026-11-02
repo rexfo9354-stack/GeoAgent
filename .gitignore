@@ -58,3 +58,6 @@ sql/backup/
 # 早期单文件原型面板，功能已并入 GoManege/static/cicd.html；
 # 需要留档时用 git add -f 单独入库，避免与正式面板长期双份并存
 cicd-monitor-dashboard/
+
+# Windows 保留名残留：脚本里 `> nul` 在 Git Bash 下会真的建出 15B 的空文件，删不掉也提交不得
+/nul

@@ -136,7 +136,32 @@ docker compose --env-file script/docker/.env.run \
   -f script/docker/docker-compose.mag-stack.yml --profile monitoring up -d
 ```
 
-**不入容器（Linux 同 Windows）**：`GoManege` 管理面板按设计宿主运行，Linux 编译 `cd GoManege && go build -o gomanege .` 后宿主起（`:8090`）。
+**不入容器（Linux 同 Windows）**：`GoManege` 管理面板按设计宿主运行，监听 **`:8090`**（`config.linux.yaml` 的 `server.address`），访问 `http://<主机IP>:8090`。
+
+平台相关代码已按 build tag 拆分（`internal/monitor/pid_windows.go` / `pid_unix.go` / `ss_parse.go`），Linux 可直接构建。已在 WSL Ubuntu（30 容器全部在跑）实测：`go build` 通过、`/` 返回 200、`/api/overview` 中 java/frontend/broker/mqtt 全部 `ok:true`、docker 段列出 10 个容器状态。
+
+```bash
+# ① 编译
+cd GoManege && go build -trimpath -o gomanege . && cd ..
+
+# ② 起面板（cwd 必须是仓库根：配置里的路径均为相对仓库根）
+./GoManege/gomanege -config GoManege/manifest/config/config.linux.yaml
+# 只给本机用： -addr 127.0.0.1:8090
+
+# ③ 或交 systemd 常驻（改 User / WorkingDirectory 为实际值）
+sudo cp GoManege/manifest/systemd/gomanege.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now gomanege
+```
+
+Linux 配置说明（`GoManege/manifest/config/config.linux.yaml`）：
+
+- 全部路径改为相对仓库根的 POSIX 路径，`goExe/javaExe` 留空走 PATH 探测（不再有 `E:/`、`D:/UE_Temp/opencode` 依赖）
+- `gateway.configPath` 指向容器版 `device-gateway/manifest/config/config.docker.yaml`（Linux 上网关在 compose 里）
+- `probe.java` 走 mag-front 反代 `http://127.0.0.1:8092/dev-api/`——**结尾斜杠必须保留**。mag-server 的 8083 未发布到宿主；而不带斜杠时 nginx 会 301 到 `http://127.0.0.1/dev-api/`（absolute_redirect + `$host` 丢端口），Go 客户端跟到 :80 直接连不上，面板会显示 mag-server 不健康
+- `broker.url` / `probe.mqtt|mysql|redis` 仍走 `127.0.0.1`（compose 默认 `MAG_BIND_HOST=127.0.0.1`，宿主进程直通）
+- 面板**无鉴权**，能启停容器：LAN 暴露前先 `sudo ufw allow from <内网段> to any port 8090`，公网一律走 SSH 隧道或前置 nginx basic auth
+- 面板要能用「容器启停」按钮，启动用户必须在 `docker` 组：`sudo usermod -aG docker <user>`
+- Linux 行为差异：托管进程进独立进程组，停止时整组 SIGTERM（`go run` 派生的服务子进程不会残留）；按端口反查 PID 依赖 `ss -ltnp`（缺失回退 `lsof`），非 root 且端口属其他用户时内核不回传 `pid=`，只能靠端口探测判「外部进程运行中」；`RestartPanel()` 仍仅 Windows 可用
 
 ---
 
