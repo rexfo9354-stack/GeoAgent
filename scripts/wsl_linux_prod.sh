@@ -34,6 +34,26 @@ MAG_REGISTRY_UI_PORT=15001
 SPRING_FLYWAY_BASELINE_VERSION=0
 MAG_BIND_HOST=0.0.0.0
 EOF
+# WSL 原生 Docker 里 host.docker.internal 指向 WSL 自身(172.17.0.1)而非 Windows，
+# 所有走宿主 Ollama 的 LLM/Embedding 地址须改为 Windows 宿主网关 IP（每次启动动态计算）
+WIN_GW=$(ip route | awk '/default/{print $3; exit}')
+if [ -n "${WIN_GW:-}" ] && curl -s -m 3 "http://${WIN_GW}:11434/api/tags" >/dev/null 2>&1; then
+  cat >> "$ENV_RUN" <<EOF
+MAG_MODEL_DEFAULT_BASE_URL=http://${WIN_GW}:11434/v1
+MAG_KNOWLEDGE_EMBEDDING_BASE_URL=http://${WIN_GW}:11434/v1
+EOF
+  # model-gateway 的上游以 DB model_provider 表为准（yml-seed 写死 host.docker.internal），同步改写
+  "${DOCKER[@]}" exec mag-model-gateway env >/dev/null 2>&1 || true
+  if "${DOCKER[@]}" ps --format '{{.Names}}' | grep -q '^mag-knowledge-db$'; then
+    "${DOCKER[@]}" exec mag-knowledge-db psql -U mag_knowledge_w -d mag_knowledge -c \
+      "UPDATE model_provider SET base_url='http://${WIN_GW}:11434/v1', updated_at=now() WHERE base_url LIKE '%host.docker.internal%';" >/dev/null 2>&1 \
+      && echo "model_provider.base_url 已改写为 ${WIN_GW}:11434" \
+      || echo "WARN: model_provider 改写失败（权限？），网关将无法连 Ollama" >&2
+  fi
+  echo "LLM 上游指向 Windows 宿主 Ollama: ${WIN_GW}:11434"
+else
+  echo "WARN: Windows 宿主 Ollama(${WIN_GW:-?}:11434) 不可达，LLM 网关保持 env 原值" >&2
+fi
 chmod 600 "$ENV_RUN"
 
 SERVICES=(
@@ -63,6 +83,16 @@ fi
 echo "== Linux Docker 起生产模拟栈（--no-build）=="
 "${DOCKER[@]}" compose --env-file "$ENV_RUN" -f "$COMPOSE_FILE" "${COMPOSE_PROFILES[@]}" up -d --no-build "${SERVICES[@]}"
 "${DOCKER[@]}" compose --env-file "$ENV_RUN" -f "$COMPOSE_FILE" "${COMPOSE_PROFILES[@]}" ps
+
+# —— LLM 上游收尾：起栈后再改写一次 model_provider（首次部署此时库才可用），若发生改写则重启网关使其生效 ——
+if [ -n "${WIN_GW:-}" ]; then
+  UPDATED=$("${DOCKER[@]}" exec mag-knowledge-db psql -U mag_knowledge_w -d mag_knowledge -tAc \
+    "UPDATE model_provider SET base_url='http://${WIN_GW}:11434/v1', updated_at=now() WHERE base_url LIKE '%host.docker.internal%'; SELECT count(*) FROM model_provider WHERE base_url='http://${WIN_GW}:11434/v1';" 2>/dev/null | tail -1 || echo 0)
+  if [ "${UPDATED:-0}" -gt 0 ] 2>/dev/null; then
+    "${DOCKER[@]}" restart mag-model-gateway >/dev/null 2>&1 && echo "model-gateway 已重启（LLM 上游 ${WIN_GW}:11434）"
+  fi
+fi
+
 echo ""
 echo "Linux 入口: http://127.0.0.1:18092/pp/agent-chat"
 echo "Grafana http://127.0.0.1:13000  n8n http://127.0.0.1:15678  Gitea http://127.0.0.1:13300"
