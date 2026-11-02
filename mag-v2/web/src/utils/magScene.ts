@@ -683,6 +683,166 @@ export function gridFromSamples(
   };
 }
 
+/**
+ * 按**指定格距**把散点重采样成规则网格（产品级色面用）。
+ *
+ * 与 {@link gridFromSamples} 的区别：格距由调用方给（通常取产品的 resolution_m），
+ * 格子数可以到几万，因此用格桶邻域搜索 + 反距离加权（IDW），复杂度近似 O(格子数)。
+ * 邻域 3×3 格内无样本时才向外扩环，仍为空则用最近点，保证色面不出洞。
+ */
+export function gridFromPointsResampled(
+  points: Array<{ lon: number; lat: number; value: number | null }>,
+  opts: {
+    cellM: number;
+    maxCells?: number;
+    padRatio?: number;
+    field?: 'F' | 'deltaF';
+    legendTitle?: string;
+    unit?: 'nT' | 'm';
+    zScale?: number;
+  }
+): MagSurfaceGrid | null {
+  const ok = points.filter(
+    (s) => Number.isFinite(s.lon) && Number.isFinite(s.lat) && s.value != null && Number.isFinite(s.value)
+  ) as Array<{ lon: number; lat: number; value: number }>;
+  if (ok.length < 8) return null;
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  for (const s of ok) {
+    minLon = Math.min(minLon, s.lon);
+    maxLon = Math.max(maxLon, s.lon);
+    minLat = Math.min(minLat, s.lat);
+    maxLat = Math.max(maxLat, s.lat);
+  }
+  const pad = Math.max(0, opts.padRatio ?? 0.05);
+  const padLon = Math.max((maxLon - minLon) * pad, 0.0004);
+  const padLat = Math.max((maxLat - minLat) * pad, 0.0004);
+  minLon -= padLon;
+  maxLon += padLon;
+  minLat -= padLat;
+  maxLat += padLat;
+  const originLon = (minLon + maxLon) / 2;
+  const originLat = (minLat + maxLat) / 2;
+  const mPerDegLon = 111320 * Math.cos((originLat * Math.PI) / 180) || 111320;
+  const widthM = Math.max((maxLon - minLon) * mPerDegLon, opts.cellM);
+  const heightM = Math.max((maxLat - minLat) * 111320, opts.cellM);
+  const maxCells = Math.max(400, opts.maxCells ?? 60_000);
+  let cellM = Math.max(opts.cellM, 0.5);
+  let cols = Math.max(2, Math.min(1000, Math.ceil(widthM / cellM) + 1));
+  let rows = Math.max(2, Math.min(1000, Math.ceil(heightM / cellM) + 1));
+  // 超上限时按比例放大格距再算，保证 cols*rows <= maxCells
+  while (cols * rows > maxCells && cellM < 100_000) {
+    cellM *= Math.sqrt((cols * rows) / maxCells) * 1.02;
+    cols = Math.max(2, Math.min(1000, Math.ceil(widthM / cellM) + 1));
+    rows = Math.max(2, Math.min(1000, Math.ceil(heightM / cellM) + 1));
+  }
+  // 格桶：桶边长=格距，邻域 3×3 覆盖
+  const bucket = new Map<string, number[]>();
+  const bx = (lon: number) => Math.floor((lon - minLon) / (cellM / mPerDegLon));
+  const by = (lat: number) => Math.floor((lat - minLat) / (cellM / 111320));
+  ok.forEach((s, i) => {
+    const k = `${bx(s.lon)}:${by(s.lat)}`;
+    const arr = bucket.get(k);
+    if (arr) arr.push(i);
+    else bucket.set(k, [i]);
+  });
+  const values: number[] = new Array(cols * rows);
+  const w2 = cellM * cellM;
+  for (let r = 0; r < rows; r++) {
+    const north = (r - (rows - 1) / 2) * cellM;
+    const lat = originLat + north / 111320;
+    for (let c = 0; c < cols; c++) {
+      const east = (c - (cols - 1) / 2) * cellM;
+      const lon = originLon + east / mPerDegLon;
+      const kx = bx(lon);
+      const ky = by(lat);
+      let acc = 0;
+      let wsum = 0;
+      let found = false;
+      for (let ring = 0; ring <= 2 && !found; ring++) {
+        for (let dy = -ring; dy <= ring; dy++) {
+          for (let dx = -ring; dx <= ring; dx++) {
+            if (ring > 0 && Math.abs(dx) !== ring && Math.abs(dy) !== ring) continue;
+            const idx = bucket.get(`${kx + dx}:${ky + dy}`);
+            if (!idx) continue;
+            for (const i of idx) {
+              const s = ok[i];
+              const ddx = (s.lon - lon) * mPerDegLon;
+              const ddy = (s.lat - lat) * 111320;
+              const d2 = ddx * ddx + ddy * ddy;
+              const w = 1 / (d2 + w2 * 0.25);
+              acc += s.value * w;
+              wsum += w;
+              found = true;
+            }
+          }
+        }
+      }
+      values[r * cols + c] = found ? acc / wsum : Number.NaN;
+    }
+  }
+  // 仍然空着的格子用邻居膨胀补齐（避免色面破洞），最多 8 轮
+  const known = values.map((v) => Number.isFinite(v));
+  for (let pass = 0; pass < 8; pass++) {
+    let changed = 0;
+    const snapshot = values.slice();
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        if (known[i]) continue;
+        let acc = 0;
+        let n = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const rr = r + dy;
+            const cc = c + dx;
+            if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue;
+            const j = rr * cols + cc;
+            if (known[j]) {
+              acc += snapshot[j];
+              n++;
+            }
+          }
+        }
+        if (n > 0) {
+          values[i] = acc / n;
+          changed++;
+        }
+      }
+    }
+    if (!changed) break;
+    for (let i = 0; i < values.length; i++) known[i] = Number.isFinite(values[i]);
+  }
+  // 极端残留空值按 0 处理（膨胀 8 轮后基本不会有）
+  let finiteCount = 0;
+  for (let i = 0; i < values.length; i++) {
+    if (!Number.isFinite(values[i])) values[i] = 0;
+    else finiteCount++;
+  }
+  if (!finiteCount) return null;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const field = opts.field ?? 'deltaF';
+  return {
+    originLon,
+    originLat,
+    origin: 'center',
+    cols,
+    rows,
+    cellM,
+    values,
+    field,
+    unit: opts.unit ?? (field === 'deltaF' ? 'nT' : 'm'),
+    crs: 'EPSG:4326',
+    rampId: field === 'deltaF' ? 'delta-surface' : 'alt-surface',
+    legendTitle: opts.legendTitle ?? (field === 'deltaF' ? 'ΔF' : '高度'),
+    vMin: quantile(sorted, 0.05),
+    vMax: quantile(sorted, 0.95),
+    zScale: opts.zScale ?? 80
+  };
+}
+
 /** 用东北天局部坐标反算行列。越界返回 null。 */
 export function gridIndexAt(grid: MagSurfaceGrid, east: number, north: number): { row: number; col: number } | null {
   const col = Math.round(east / grid.cellM + (grid.cols - 1) / 2);

@@ -2,12 +2,15 @@ package org.mag.product.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.mag.product.dto.SurfaceGridPayload;
 import org.mag.product.service.MagMapProdService;
 import org.mag.product.service.MagMapProdStateService;
+import org.mag.product.service.MagSurfaceGridService;
 import org.mag.common.core.PageResult;
 import org.mag.common.core.R;
 import org.mag.product.entity.MagMapProduct;
 import org.mag.domain.page.PageQuery;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -27,6 +30,7 @@ public class MagMapProdController {
 
     private final MagMapProdService mapProdService;
     private final MagMapProdStateService mapProdStateService;
+    private final MagSurfaceGridService surfaceGridService;
 
     @GetMapping("/list")
     public R<PageResult<MagMapProduct>> list(MagMapProduct query, @Validated PageQuery pageQuery) {
@@ -74,5 +78,27 @@ public class MagMapProdController {
     @PostMapping("/{id}/retest")
     public R<MagMapProduct> retest(@PathVariable Long id) {
         return R.ok(mapProdStateService.retest(id));
+    }
+
+    /**
+     * 写入/刷新三维起伏面网格（meta_json.surfaceGrid）。
+     * 前端拿到磁异常 ΔF 测点后按产品 resolution_m 建格网，落库一次即可复用。
+     */
+    @PutMapping("/{id}/surface-grid")
+    public R<JsonNode> saveSurfaceGrid(@PathVariable Long id, @RequestBody SurfaceGridPayload payload) {
+        try {
+            return R.ok(surfaceGridService.save(id, payload));
+        } catch (IllegalArgumentException e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    @GetMapping("/{id}/surface-grid")
+    public R<JsonNode> getSurfaceGrid(@PathVariable Long id) {
+        try {
+            return R.ok(surfaceGridService.read(id));
+        } catch (IllegalArgumentException e) {
+            return R.fail(e.getMessage());
+        }
     }
 }

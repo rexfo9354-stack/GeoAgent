@@ -41,7 +41,7 @@ import { fetchMonitorPositions } from '@/api/mag/monitor';
 import { fetchReplayMeta, fetchReplayNav } from '@/api/mag/replay';
 import { listMissions } from '@/api/mag/mission';
 import { listPlans } from '@/api/mag/plan';
-import { listMapProducts } from '@/api/mag/mapprod';
+import { listMapProducts, saveMapProductSurfaceGrid } from '@/api/mag/mapprod';
 import { listDevices } from '@/api/mag/device';
 import { fetchAlignedMagFrames, type AlignedMagFrameDto } from '@/api/mag/mag-frames';
 import { fetchWaypointPhotoBlob, fetchWaypointPhotos, type WaypointPhoto } from '@/api/mag/waypointPhoto';
@@ -71,6 +71,7 @@ import {
   buildTrackMarkers,
   finiteRange,
   gridFromSamples,
+  gridFromPointsResampled,
   parseHomeRing,
   parseRouteVertices,
   parseSurfaceGrid,
@@ -1045,6 +1046,10 @@ const trackColorBusy = ref(false);
 const trackMarkers = ref<TrackMarker[]>([]);
 const homeRing = ref<HomeRing | null>(null);
 const magGrid = ref<MagSurfaceGrid | null>(null);
+/** 当前任务色面归属的磁图产品（把 ΔF 网格写进 meta_json.surfaceGrid 时用） */
+const gridProductId = ref<number | null>(null);
+const gridProductResolution = ref<number | null>(null);
+const surfaceSaving = ref(false);
 const showMagSurface = ref(true);
 const showSceneTrack = computed(
   () => view.value === 'replay' || view.value === 'dual' || view.value === 'dash' || flightPreview.value
@@ -1096,7 +1101,88 @@ async function ensureAnomalyGrid() {
   }
 }
 
-const photoCard = ref<{  fileName: string;
+/** 逐测点的对齐 ΔF（经纬度 + nT），供剖面按「剖面走廊」直接取实测点，而不是从网格插值 */
+const profileFrames = computed<Array<{ lon: number; lat: number; value: number }>>(() => {
+  const scalars = trackScalars.value;
+  if (!scalars) return [];
+  const out: Array<{ lon: number; lat: number; value: number }> = [];
+  replayPoints.value.forEach((p, i) => {
+    const v = scalars[i];
+    const lon = Number(p.lon);
+    const lat = Number(p.lat);
+    if (v == null || !Number.isFinite(v) || !Number.isFinite(lon) || !Number.isFinite(lat)) return;
+    out.push({ lon, lat, value: v });
+  });
+  return out;
+});
+
+/**
+ * 把当前任务的磁异常 ΔF 按产品标称分辨率重采样成规则网格，写入产品 meta_json.surfaceGrid。
+ * 写完后 3D 色面/剖面直接用产品网格（不依赖产品是否由算法产物生成），刷新页面也还在。
+ */
+async function saveAnomalySurface() {
+  if (surfaceSaving.value) return;
+  const pid = gridProductId.value;
+  if (pid == null) {
+    ElMessage.warning('当前任务所属项目没有磁图产品，无法写入色面');
+    return;
+  }
+  const pts = profileFrames.value;
+  if (pts.length < 20) {
+    ElMessage.warning(`可对齐的磁测点只有 ${pts.length} 个，不足以生成色面`);
+    return;
+  }
+  surfaceSaving.value = true;
+  try {
+    const cellM = Math.max(gridProductResolution.value ?? 10, 2);
+    const grid = gridFromPointsResampled(pts, {
+      cellM,
+      maxCells: 60_000,
+      field: 'deltaF',
+      unit: 'nT',
+      legendTitle: 'ΔF',
+      zScale: 80
+    });
+    if (!grid) {
+      ElMessage.warning('网格生成失败：有效磁测点不足');
+      return;
+    }
+    const tsList = replayPoints.value
+      .map((p) => (p.ts == null ? null : String(p.ts)))
+      .filter((v): v is string => !!v);
+    await saveMapProductSurfaceGrid(pid, {
+      originLon: grid.originLon,
+      originLat: grid.originLat,
+      origin: 'center',
+      cols: grid.cols,
+      rows: grid.rows,
+      cellM: grid.cellM,
+      values: grid.values,
+      field: 'deltaF',
+      unit: 'nT',
+      rampId: 'delta-surface',
+      vMin: grid.vMin,
+      vMax: grid.vMax,
+      zScale: grid.zScale ?? 80,
+      magFrame: 'IGRF-14',
+      windowStart: tsList[0],
+      windowEnd: tsList[tsList.length - 1],
+      frameCount: pts.length,
+      algorithm: 'idw+igrf(frontend-align)'
+    });
+    magGrid.value = { ...grid, rampId: 'delta-surface' };
+    ElMessage.success(
+      `已写入产品 #${pid} 色面：${grid.cols}×${grid.rows}，格距 ${grid.cellM.toFixed(0)} m`
+    );
+  } catch (e) {
+    toastErr(e, '写入产品色面失败');
+  } finally {
+    surfaceSaving.value = false;
+  }
+}
+
+const photoCard = ref<{
+  fileName: string;
   lon: number | null;
   lat: number | null;
   alt: number | null;
@@ -1949,11 +2035,21 @@ async function loadReplayDecor() {
   trackMarkers.value = buildTrackMarkers(vertices, photos, alt);
   homeRing.value = home;
   magGrid.value = null;
+  gridProductId.value = null;
+  gridProductResolution.value = null;
   const projectIdForGrid = mission?.projectId;
   if (projectIdForGrid == null) return;
   try {
     const prod = await listMapProducts({ pageNum: 1, pageSize: 20, projectId: projectIdForGrid });
-    for (const row of prod.data?.rows ?? []) {
+    const rows = (prod.data?.rows ?? []) as Array<{ id?: number | string; status?: string; resolutionM?: number | string; metaJson?: unknown }>;
+    // 优先取 CURRENT 产品做色面归属，退而取第一条（写色面时需要落到具体产品上）
+    const pick = rows.find((r) => String(r.status ?? '').toUpperCase() === 'CURRENT') ?? rows[0];
+    if (pick?.id != null) {
+      gridProductId.value = Number(pick.id);
+      const res = Number(pick.resolutionM);
+      gridProductResolution.value = Number.isFinite(res) && res > 0 ? res : null;
+    }
+    for (const row of rows) {
       const grid = parseSurfaceGrid(row.metaJson);
       if (grid) {
         magGrid.value = grid;
@@ -2506,6 +2602,7 @@ onUnmounted(() => {
             :replay-timeline="showSceneTrack && replayPoints.length > 1"
             :mag-grid="showMagSurface ? sceneGrid : null"
             :profile-grid="anomalyGrid"
+            :profile-frames="profileFrames"
             :mag-surface-on="showMagSurface"
             :live-craft="liveCraftState"
             @mag-surface="showMagSurface = $event"
@@ -2548,11 +2645,31 @@ onUnmounted(() => {
             </p>
             <p v-if="magProfileData.source === 'anomaly'" class="hint muted-tip">
               实线=磁异常 ΔF（左轴 nT）· 虚线=地形高程（右轴 m）
+              <template v-if="magProfileData.sampled === 'frames'">
+                · 实测点（走廊 ±{{ Math.round(magProfileData.corridorM ?? 0) }} m）
+              </template>
+              <template v-else>· 网格插值</template>
             </p>
             <p v-else class="hint warn-tip">
               当前没有可用的磁异常网格（无 ΔF 磁图产品、或磁测帧无法对齐），本图仅为地形高程，不能用于磁异常解释。
             </p>
             <canvas ref="profileCanvasEl" class="profile-canvas"></canvas>
+            <div class="profile-actions">
+              <button
+                type="button"
+                :disabled="surfaceSaving || magProfileData.source !== 'anomaly' || gridProductId == null"
+                @click="saveAnomalySurface"
+              >
+                {{ surfaceSaving ? '写入中…' : '写入产品色面' }}
+              </button>
+              <span class="hint">
+                {{
+                  gridProductId == null
+                    ? '该项目无磁图产品'
+                    : `产品 #${gridProductId}${gridProductResolution ? ' · 标称 ' + gridProductResolution + ' m' : ''}`
+                }}
+              </span>
+            </div>
           </aside>
           <div v-if="flightPreview" class="flight-hud-overlay">
             <FlightPreviewHud :telemetry="flightHudTelemetry" :mission="flightHudMission" @locate="locateFlightScene" />
@@ -3123,6 +3240,30 @@ onUnmounted(() => {
   display: block;
   width: 100%;
   height: 220px;
+}
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.profile-actions button {
+  border: 1px solid rgba(126, 224, 255, 0.45);
+  background: rgba(0, 212, 255, 0.12);
+  color: #7ee0ff;
+  border-radius: 3px;
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.profile-actions button:disabled {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: #6e7681;
+  cursor: not-allowed;
+}
+.profile-actions .hint {
+  margin: 0;
 }
 .flight-hud-overlay {
   position: absolute;

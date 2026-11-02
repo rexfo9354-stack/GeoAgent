@@ -2018,6 +2018,13 @@
  {
   "module": "other",
   "class": "MagAgentApiController",
+  "method": "multiRun",
+  "verb": "POST",
+  "path": "/agent/v1/multi/run"
+ },
+ {
+  "module": "other",
+  "class": "MagAgentApiController",
   "method": "devices",
   "verb": "GET",
   "path": "/agent/v1/tools/devices"
@@ -2161,6 +2168,13 @@
   "method": "gisAsk",
   "verb": "POST",
   "path": "/mag/agent/gis-ask"
+ },
+ {
+  "module": "other",
+  "class": "MagAgentChatController",
+  "method": "multiRun",
+  "verb": "POST",
+  "path": "/mag/agent/multi/run"
  },
  {
   "module": "other",
@@ -3057,6 +3071,20 @@
   "method": "retest",
   "verb": "POST",
   "path": "/mag/mapprod/{id}/retest"
+ },
+ {
+  "module": "other",
+  "class": "MagMapProdController",
+  "method": "getSurfaceGrid",
+  "verb": "GET",
+  "path": "/mag/mapprod/{id}/surface-grid"
+ },
+ {
+  "module": "other",
+  "class": "MagMapProdController",
+  "method": "saveSurfaceGrid",
+  "verb": "PUT",
+  "path": "/mag/mapprod/{id}/surface-grid"
  },
  {
   "module": "other",

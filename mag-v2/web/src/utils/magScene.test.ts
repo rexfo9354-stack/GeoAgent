@@ -6,7 +6,10 @@ import {
   colorAt,
   decimateIndexed,
   gridFromSamples,
+  gridFromPointsResampled,
   gridIndexAt,
+  localEnToLonLat,
+  lonLatToLocalEn,
   parseHomeRing,
   parseRouteVertices,
   parseSurfaceGrid,
@@ -139,5 +142,39 @@ describe('magScene', () => {
     expect(grid!.values.every((v) => Number.isFinite(v))).toBe(true);
     expect(grid!.legendTitle).toBe('高度');
     expect(() => buildSurfaceMesh(grid!)).not.toThrow();
+  });
+
+  it('经纬度与局部东北坐标互逆', () => {
+    const grid = gridFromSamples(
+      [
+        { lon: 116.4, lat: 39.9, value: 1 },
+        { lon: 116.41, lat: 39.9, value: 2 },
+        { lon: 116.4, lat: 39.91, value: 3 },
+        { lon: 116.41, lat: 39.91, value: 4 }
+      ],
+      { field: 'deltaF', unit: 'nT' }
+    )!;
+    const ll = localEnToLonLat(grid, 320, -180);
+    const en = lonLatToLocalEn(grid, ll.lon, ll.lat);
+    expect(en.east).toBeCloseTo(320, 6);
+    expect(en.north).toBeCloseTo(-180, 6);
+  });
+
+  it('按产品分辨率重采样：格子数受 maxCells 约束且无空洞', () => {
+    const pts: Array<{ lon: number; lat: number; value: number }> = [];
+    for (let i = 0; i < 120; i++) {
+      const lon = 116.40 + (i % 12) * 0.0009;
+      const lat = 39.90 + Math.floor(i / 12) * 0.0009;
+      pts.push({ lon, lat, value: 40 * Math.sin(i / 7) });
+    }
+    const grid = gridFromPointsResampled(pts, { cellM: 50, maxCells: 20000, field: 'deltaF' })!;
+    expect(grid).not.toBeNull();
+    expect(grid.cols * grid.rows).toBeLessThanOrEqual(20000);
+    expect(grid.values).toHaveLength(grid.cols * grid.rows);
+    expect(grid.values.every((v) => Number.isFinite(v))).toBe(true);
+    expect(grid.field).toBe('deltaF');
+    expect(grid.unit).toBe('nT');
+    expect(grid.vMax).toBeGreaterThan(grid.vMin!);
+    expect(() => buildSurfaceMesh(grid)).not.toThrow();
   });
 });

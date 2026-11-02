@@ -6,8 +6,8 @@
 | 维度 | 数据 |
 |---|---|
 | Controller | 98 个 |
-| 端点总数 | **564** |
-| HTTP 动词 | GET 260 · POST 184 · PUT 69 · DELETE 51 |
+| 端点总数 | **568** |
+| HTTP 动词 | GET 261 · POST 186 · PUT 70 · DELETE 51 |
 
 **按模块：**
 
@@ -20,15 +20,15 @@
 | `mag-module-system` | 147 |
 | `mag-module-workflow` | 61 |
 | `mag-security` | 6 |
-| `other` | 295 |
+| `other` | 299 |
 
 **按路径前缀 TOP：**
 
 ```
 mag/model                                    37
 model/v1                                     33
-agent/v1                                     27
-mag/agent                                    21
+agent/v1                                     28
+mag/agent                                    22
 system/user                                  20
 knowledge/v1                                 18
 mag/knowledge                                17
@@ -42,7 +42,7 @@ workflow/definition                          13
 ## 2. RESTful 风格画像（脚本口径：静态可判部分）
 | 样式 | 数量 |
 |---|---|
-| 集合资源（同路径多动词复用） | 51 |
+| 集合资源（同路径多动词复用） | 52 |
 | 动作型/列表型端点（list / export / getInfo / sync…） | 105 |
 | 标准资源 路径参数 `{…Id}` 结尾形态估算 | 127 |
 
@@ -374,7 +374,7 @@ workflow/definition                          13
 | POST | `/auth/switch-tenant` | AuthController.switchTenant |
 | GET | `/auth/tenants` | AuthController.tenants |
 
-### `other`（295）
+### `other`（299）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
@@ -398,6 +398,7 @@ workflow/definition                          13
 | DELETE | `/agent/v1/mcp/servers/{name}` | MagAgentApiController.mcpDeleteServer |
 | POST | `/agent/v1/mcp/servers/{name}/refresh` | MagAgentApiController.mcpRefreshServer |
 | GET | `/agent/v1/mcp/tools` | MagAgentApiController.mcpTools |
+| POST | `/agent/v1/multi/run` | MagAgentApiController.multiRun |
 | GET | `/agent/v1/tools/devices` | MagAgentApiController.devices |
 | POST | `/agent/v1/tools/geomag/grid` | MagAgentApiController.geomagGrid |
 | POST | `/agent/v1/tools/geomag/point` | MagAgentApiController.geomagPoint |
@@ -433,6 +434,7 @@ workflow/definition                          13
 | POST | `/mag/agent/dashboard-chat` | MagAgentChatController.dashboardChat |
 | POST | `/mag/agent/duty/briefing` | MagAgentChatController.dutyBriefing |
 | POST | `/mag/agent/gis-ask` | MagAgentChatController.gisAsk |
+| POST | `/mag/agent/multi/run` | MagAgentChatController.multiRun |
 | GET | `/mag/agent/runs/recent` | MagAgentChatController.recent |
 | GET | `/mag/agent/runs/{runId}` | MagAgentChatController.run |
 | GET | `/mag/agent/tools/alarms` | MagAgentToolController.alarms |
@@ -530,6 +532,8 @@ workflow/definition                          13
 | POST | `/mag/mapprod/{id}/gray` | MagMapProdController.gray |
 | POST | `/mag/mapprod/{id}/publish` | MagMapProdController.publish |
 | POST | `/mag/mapprod/{id}/retest` | MagMapProdController.retest |
+| GET | `/mag/mapprod/{id}/surface-grid` | MagMapProdController.getSurfaceGrid |
+| PUT | `/mag/mapprod/{id}/surface-grid` | MagMapProdController.saveSurfaceGrid |
 | GET | `/mag/mcp/servers` | MagMcpServerController.list |
 | POST | `/mag/mcp/servers` | MagMcpServerController.create |
 | DELETE | `/mag/mcp/servers/{id}` | MagMcpServerController.delete |

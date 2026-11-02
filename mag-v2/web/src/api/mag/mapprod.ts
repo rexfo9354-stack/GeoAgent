@@ -40,6 +40,39 @@ export function retestMapProduct(id: number) {
   return request.post<any, ApiResult<MagMapProduct>>(`${BASE}/${id}/retest`);
 }
 
+/** 三维起伏面网格载荷（后端写入 meta_json.surfaceGrid） */
+export type SurfaceGridPayload = {
+  originLon: number;
+  originLat: number;
+  origin?: 'center' | 'sw';
+  cols: number;
+  rows: number;
+  cellM: number;
+  values: number[];
+  field?: 'F' | 'deltaF';
+  unit?: 'nT';
+  crs?: string;
+  rampId?: string;
+  vMin?: number;
+  vMax?: number;
+  zScale?: number;
+  magFrame?: string;
+  deviceSn?: string;
+  windowStart?: string;
+  windowEnd?: string;
+  frameCount?: number;
+  algorithm?: string;
+};
+
+/** 写入/刷新磁图产品色面网格；返回落库后的 surfaceGrid */
+export function saveMapProductSurfaceGrid(id: number, payload: SurfaceGridPayload) {
+  return request.put<any, ApiResult<Record<string, unknown>>>(`${BASE}/${id}/surface-grid`, payload);
+}
+
+export function getMapProductSurfaceGrid(id: number) {
+  return request.get<any, ApiResult<Record<string, unknown> | null>>(`${BASE}/${id}/surface-grid`);
+}
+
 /** 磁图产品 bootstrap（含发布历史） */
 export function fetchMagmapBootstrap() {
   return request.get<any, ApiResult<Record<string, unknown>>>('/mag/magmap/bootstrap');

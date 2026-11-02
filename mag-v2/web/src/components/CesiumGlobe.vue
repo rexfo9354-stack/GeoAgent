@@ -87,6 +87,10 @@ export type MagProfileData = {
   unit: string;
   /** anomaly=磁异常网格取值；altitude=没有磁异常数据，退化为地形高程剖面 */
   source: 'anomaly' | 'altitude';
+  /** frames=沿剖面走廊取实测点；grid=从网格插值 */
+  sampled: 'frames' | 'grid';
+  /** 走廊半宽（m），仅 sampled=frames 时给出 */
+  corridorM?: number;
   lengthM: number;
   /** 取值网格的格距（m），即剖面本身的物理分辨率 */
   cellM: number;
@@ -129,6 +133,8 @@ const props = withDefaults(
     magGrid?: MagSurfaceGrid | null;
     /** 剖面专用取值网格（磁异常 ΔF）。省略时退回 magGrid（可能只是高程色面） */
     profileGrid?: MagSurfaceGrid | null;
+    /** 剖面的实测磁异常点（lng/lat/ΔF）。给定时优先按"剖面走廊"直接取实测点 */
+    profileFrames?: Array<{ lon: number; lat: number; value: number }> | null;
     /** 色面开关。关闭时父组件不传入 magGrid，工具条仍可再打开 */
     magSurfaceOn?: boolean;
     enableTrackColorToggle?: boolean;
@@ -152,6 +158,7 @@ const props = withDefaults(
     replayTimeline: false,
     magGrid: null,
     profileGrid: null,
+    profileFrames: null,
     magSurfaceOn: true,
     enableTrackColorToggle: false,
     trackColorBusy: false,
@@ -1359,27 +1366,68 @@ function buildMagProfile(Cesium: typeof import('cesium')) {
   // 取值网格：优先磁异常网格（产品 ΔF 或对齐磁测帧生成），没有才退回色面网格（多为高程）
   const valGrid = props.profileGrid ?? surface;
   const isAnomaly = valGrid.field === 'deltaF';
-  // 采样密度按取值网格格距走，每半格一点；上限 320 点（断面图 Canvas 宽 520 足够）
-  const step = Math.max(valGrid.cellM * 0.5, 1);
-  const N = Math.max(40, Math.min(320, Math.round(lengthM / step)));
+  // 只有色面本身就是高程场时，才能当地形参照线
+  const demGrid = surface.unit === 'm' ? surface : null;
+  const abx = pb.east - pa.east;
+  const aby = pb.north - pa.north;
+  const ab2 = abx * abx + aby * aby || 1;
+  const corridorM = Math.max(surface.cellM * 0.5, 15);
   const samples: MagProfileData['samples'] = [];
-  const linePositions: import('cesium').Cartesian3[] = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    const east = pa.east + (pb.east - pa.east) * t;
-    const north = pa.north + (pb.north - pa.north) * t;
-    const ll = localEnToLonLat(surface, east, north);
-    // 取值网格可能与色面网格不同源（中心/格距不同），必须换到它自己的局部坐标系再采样
-    const vl = valGrid === surface ? { east, north } : lonLatToLocalEn(valGrid, ll.lon, ll.lat);
-    const value = sampleGridBilinear(valGrid, vl.east, vl.north);
-    // 磁异常剖面时同时取一次色面高程，供断面图叠加地形参照线
-    const dem = isAnomaly ? sampleGridBilinear(surface, east, north) : null;
-    samples.push({ distM: lengthM * t, value, dem });
-    if (value != null) {
-      // 剖面线贴在色面上：高度用色面网格自身的值，颜色用磁异常值
-      const surfV = isAnomaly ? dem : value;
-      linePositions.push(Cesium.Cartesian3.fromDegrees(ll.lon, ll.lat, gridZAt(surface, surfV ?? NaN) + 3));
+  let sampledFrom: 'frames' | 'grid' = 'grid';
+
+  // ① 优先：沿剖面走廊（±半格距）直接取实测 ΔF 测点，剖面密度由测点决定而不是网格格距
+  const frames = props.profileFrames ?? [];
+  if (isAnomaly && frames.length >= 20) {
+    const picked: Array<{ distM: number; value: number; dem: number | null }> = [];
+    for (const f of frames) {
+      const p = lonLatToLocalEn(surface, f.lon, f.lat);
+      const t = ((p.east - pa.east) * abx + (p.north - pa.north) * aby) / ab2;
+      if (t < 0 || t > 1) continue;
+      const projx = pa.east + abx * t;
+      const projy = pa.north + aby * t;
+      if (Math.hypot(p.east - projx, p.north - projy) > corridorM) continue;
+      picked.push({
+        distM: t * lengthM,
+        value: f.value,
+        dem: demGrid ? sampleGridBilinear(demGrid, projx, projy) : null
+      });
     }
+    if (picked.length >= 20) {
+      picked.sort((a, b) => a.distM - b.distM);
+      // 断面图最多画 400 个点，超出等间隔抽稀（保留首尾）
+      const stride = Math.max(1, Math.ceil(picked.length / 400));
+      for (let i = 0; i < picked.length; i += stride) samples.push(picked[i]);
+      sampledFrom = 'frames';
+    }
+  }
+
+  // ② 兜底：按取值网格半格距插值采样
+  if (!samples.length) {
+    const step = Math.max(valGrid.cellM * 0.5, 1);
+    const N = Math.max(40, Math.min(320, Math.round(lengthM / step)));
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const east = pa.east + abx * t;
+      const north = pa.north + aby * t;
+      const ll = localEnToLonLat(surface, east, north);
+      // 取值网格可能与色面网格不同源（中心/格距不同），必须换到它自己的局部坐标系再采样
+      const vl = valGrid === surface ? { east, north } : lonLatToLocalEn(valGrid, ll.lon, ll.lat);
+      const value = sampleGridBilinear(valGrid, vl.east, vl.north);
+      const dem = demGrid && demGrid !== valGrid ? sampleGridBilinear(demGrid, east, north) : null;
+      samples.push({ distM: t * lengthM, value, dem });
+    }
+  }
+
+  // 剖面线贴色面画：位置按里程反算，高度用色面网格自身的场值映射
+  const linePositions: import('cesium').Cartesian3[] = [];
+  for (const s of samples) {
+    if (s.value == null) continue;
+    const t = lengthM > 0 ? s.distM / lengthM : 0;
+    const east = pa.east + abx * t;
+    const north = pa.north + aby * t;
+    const ll = localEnToLonLat(surface, east, north);
+    const surfV = sampleGridBilinear(surface, east, north);
+    linePositions.push(Cesium.Cartesian3.fromDegrees(ll.lon, ll.lat, gridZAt(surface, surfV ?? NaN) + 3));
   }
   if (profileLine) profileDs.entities.remove(profileLine);
   profileLine = profileDs.entities.add({
@@ -1389,10 +1437,13 @@ function buildMagProfile(Cesium: typeof import('cesium')) {
       material: Cesium.Color.fromCssColorString('#ffd700')
     }
   });
-  const range = surfaceColorRange(valGrid);  emit('magProfile', {
+  const range = surfaceColorRange(valGrid);
+  emit('magProfile', {
     field: valGrid.field,
     unit: valGrid.unit,
     source: isAnomaly ? 'anomaly' : 'altitude',
+    sampled: sampledFrom,
+    corridorM: sampledFrom === 'frames' ? corridorM : undefined,
     lengthM,
     cellM: valGrid.cellM,
     lo: range?.min ?? 0,
@@ -1401,15 +1452,18 @@ function buildMagProfile(Cesium: typeof import('cesium')) {
     b: localEnToLonLat(surface, pb.east, pb.north),
     samples
   });
-  profileHint.value = isAnomaly ? '剖面已生成，查看断面图卡片' : '当前无磁异常网格，剖面为地形高程';
+  profileHint.value = isAnomaly
+    ? `剖面已生成（${sampledFrom === 'frames' ? `实测 ${samples.length} 点` : '网格插值'}）`
+    : '当前无磁异常网格，剖面为地形高程';
   viewer?.scene.requestRender();
 }
 
-/** 磁异常网格异步到达（ΔF 对齐完成）后，用同一 A/B 点重算一次剖面 */
+/** 磁异常网格/实测点异步到达后，用同一 A/B 点重算一次剖面 */
 watch(
-  () => props.profileGrid,
-  (grid) => {
-    if (!grid || !profileMode.value || profilePts.length < 2) return;
+  () => [props.profileGrid, props.profileFrames],
+  ([grid, frames]) => {
+    if (!profileMode.value || profilePts.length < 2) return;
+    if (!grid && !(Array.isArray(frames) && frames.length)) return;
     const Cesium = CesiumMod;
     if (Cesium) buildMagProfile(Cesium);
   }
