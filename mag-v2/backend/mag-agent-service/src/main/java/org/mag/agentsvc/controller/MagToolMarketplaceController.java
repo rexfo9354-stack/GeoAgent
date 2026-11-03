@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Agent 工具市场：catalog + 一键安装（Redis 绑定）。
+ * Agent 工具库：catalog + 一键安装（Redis 绑定）。
  */
 @RestController
 @RequiredArgsConstructor

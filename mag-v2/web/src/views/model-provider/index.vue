@@ -411,7 +411,7 @@ onMounted(async () => {
     <el-card shadow="never" v-loading="marketLoading">
       <div class="dif-head" style="margin-bottom: 12px">
         <div class="dif-head-main">
-          <div class="dif-title" style="font-size: 15px">模型供应商市场</div>
+          <div class="dif-title" style="font-size: 15px">模型供应商列表</div>
           <div class="dif-desc">一键写入 model_provider；密钥不进仓库，安装时可选填写。</div>
         </div>
       </div>
@@ -450,7 +450,7 @@ onMounted(async () => {
     <el-card shadow="never" v-loading="toolMarketLoading">
       <div class="dif-head" style="margin-bottom: 12px">
         <div class="dif-head-main">
-          <div class="dif-title" style="font-size: 15px">Agent 工具市场</div>
+          <div class="dif-title" style="font-size: 15px">Agent 工具库</div>
           <div class="dif-desc">
             可调用的 HTTP 工具安装后到「应用管理」勾选。MCP 需 HTTP 端点。待封装的库只登记，不会挂上工具。
           </div>

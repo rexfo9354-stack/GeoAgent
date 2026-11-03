@@ -424,7 +424,7 @@ public class MagModelBffController {
         return R.ok(forward("GET", "/model/v1/providers/" + name + "/models", null));
     }
 
-    // ---------- 模型供应商市场（本地 catalog → 一键安装到 model_provider） ----------
+    // ---------- 模型供应商列表（本地 catalog → 一键安装到 model_provider） ----------
 
     @GetMapping("/marketplace")
     public R<Object> marketplaceList() {
@@ -462,7 +462,7 @@ public class MagModelBffController {
         return R.ok(forward("GET", "/model/v1/usage/breakdown?dim=" + dim + "&hours=" + hours, null));
     }
 
-    // ---------- Agent 工具市场（本地 tools catalog → Redis 绑定） ----------
+    // ---------- Agent 工具库（本地 tools catalog → Redis 绑定） ----------
 
     @GetMapping("/marketplace/tools")
     public R<Object> toolMarketplaceList() {

@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 本地模型供应商市场：目录 catalog + 一键安装到 model_provider。
+ * 本地模型供应商列表：目录 catalog + 一键安装到 model_provider。
  */
 @RestController
 @RequiredArgsConstructor

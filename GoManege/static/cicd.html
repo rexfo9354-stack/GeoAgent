@@ -1117,9 +1117,17 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
     var runs = (d.actions && d.actions.available) ? (d.actions.runs || []) : [];
     var pipe = trace.available ? findPipe(groupPipelines(runs), trace.sha) : null;
     var jobs = trace.jobs || [];
+    // 闸门点亮 = 路径预测 ∪ 该流水线实际跑过的 CI job。
+    // ci.yml 三个闸门对每次 push 全量执行（无路径过滤），backend 可能没改一行 Java 也失败
+    // （如 secret scan 拦截）；只按路径预测会漏掉真实失败，链路上看不到红灯。
+    var pipeJobs = pipe ? pipe.jobs.map(function (x) { return x.name; }) : [];
+    var gateJobs = jobs.slice();
+    ['backend', 'frontend', 'go'].forEach(function (g) {
+      if (pipeJobs.indexOf(g) >= 0 && gateJobs.indexOf(g) < 0) gateJobs.push(g);
+    });
     var services = trace.services || [];
     var modules = (trace.modules && trace.modules.length) ? trace.modules : [];
-    var failed = jobs.some(function (n) { return jobStatus(pipe, n) === 'fail'; });
+    var failed = gateJobs.some(function (n) { return jobStatus(pipe, n) === 'fail'; });
     var cdOn = !!(trace.deploy && services.length && !failed);
     var deployJob = null;
     if (pipe) pipe.jobs.forEach(function (x) { if (x.name === 'deploy') deployJob = x; });
@@ -1134,9 +1142,9 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
     }
     var on = { A: true, A1: true,
       GM1: true, GM2: true, F1: true, F2: true, F3: true, F4: true, F5: true };
-    if (jobs.indexOf('backend') >= 0) { on.J1 = true; on.B1 = true; }
-    if (jobs.indexOf('frontend') >= 0) { on.J2 = true; on.B2 = true; }
-    if (jobs.indexOf('go') >= 0) { on.J2 = true; on.B3 = true; }
+    if (gateJobs.indexOf('backend') >= 0) { on.J1 = true; on.B1 = true; }
+    if (gateJobs.indexOf('frontend') >= 0) { on.J2 = true; on.B2 = true; }
+    if (gateJobs.indexOf('go') >= 0) { on.J2 = true; on.B3 = true; }
     modules.forEach(function (m) { on['M:' + m] = true; });
     if (cdOn) {
       on.J3 = true; on.D1 = true; on.D2 = true; on.D3 = true; on.D4 = true; on.D5 = true;
@@ -1153,8 +1161,8 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
       if (id === 'B3') return jobStatus(pipe, 'go');
       if (id === 'J2') {
         var parts = [];
-        if (jobs.indexOf('frontend') >= 0) parts.push(jobStatus(pipe, 'frontend'));
-        if (jobs.indexOf('go') >= 0) parts.push(jobStatus(pipe, 'go'));
+        if (gateJobs.indexOf('frontend') >= 0) parts.push(jobStatus(pipe, 'frontend'));
+        if (gateJobs.indexOf('go') >= 0) parts.push(jobStatus(pipe, 'go'));
         if (parts.indexOf('fail') >= 0) return 'fail';
         if (parts.indexOf('run') >= 0) return 'run';
         if (parts.length && parts.every(function (s) { return s === 'done'; })) return 'done';

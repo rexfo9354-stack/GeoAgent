@@ -355,7 +355,7 @@ export function providerModels(name: string) {
   return request.get<any, ApiResult<string[]>>(`/mag/model/providers/${name}/models`, { timeout: 30000 });
 }
 
-// ---------- 模型供应商市场（本地 catalog → 一键安装） ----------
+// ---------- 模型供应商列表（本地 catalog → 一键安装） ----------
 
 export type MarketplaceItem = {
   id: string;
@@ -386,7 +386,7 @@ export function marketplaceInstall(id: string, body?: { apiKey?: string; enable?
   );
 }
 
-// ---------- Agent 工具市场（marketplace/tools → Redis 绑定） ----------
+// ---------- Agent 工具库（marketplace/tools → Redis 绑定） ----------
 
 export type ToolMarketplaceItem = {
   id: string;
