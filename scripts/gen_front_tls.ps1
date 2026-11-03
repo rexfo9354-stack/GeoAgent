@@ -37,13 +37,36 @@ cert = (
 (out / "mag.crt").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
 print("OK", out / "mag.crt", out / "mag.key")
 '@
-# EAP=Stop 下 native stderr 即使 2>$null 也会终止脚本(run#164),必须降级调用
-$eapSave = $ErrorActionPreference
-$ErrorActionPreference = 'Continue'
-try {
-    python -c $py $out 2>$null
-    $pyRc = $LASTEXITCODE
-} finally { $ErrorActionPreference = $eapSave }
+# EAP=Stop 下 native stderr 即使 2>$null 也会终止脚本(run#164),必须降级调用。
+# 另外：宿主/runner 的 PATH 上未必有 python（本机只有 wework 会话注入的那份），
+# 直接 `python ...` 会抛 CommandNotFoundException 并让整个部署挂掉（run#52/#53），
+# 所以先探测解释器，找不到就当作「不可用」直接走 openssl 兜底，而不是让它抛错。
+function Resolve-PythonCmd {
+    foreach ($n in @($env:MAG_PYTHON, 'python', 'python3', 'py')) {
+        if (-not $n) { continue }
+        $c = Get-Command $n -ErrorAction SilentlyContinue
+        if ($c) {
+            if ($n -eq 'py') { return @{ Exe = $c.Source; Pre = @('-3') } }
+            return @{ Exe = $c.Source; Pre = @() }
+        }
+    }
+    return $null
+}
+
+$pyCmd = Resolve-PythonCmd
+$pyRc = 1
+if ($pyCmd) {
+    $eapSave = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $pyCmd.Exe @($pyCmd.Pre) -c $py $out 2>$null
+        $pyRc = $LASTEXITCODE
+    } catch {
+        $pyRc = 1
+    } finally { $ErrorActionPreference = $eapSave }
+} else {
+    Write-Host '宿主 PATH 无 python,直接改用 openssl 生成…' -ForegroundColor Yellow
+}
 if ($pyRc -ne 0) {
     # 兜底：宿主 python 没有 cryptography 时用 Git for Windows 自带的 openssl。
     # CI 干净环境里这条才是主路径（run#156 复盘：certs 不入库，构建前必须能自给自足）。
