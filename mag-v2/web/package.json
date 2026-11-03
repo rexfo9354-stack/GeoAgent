@@ -11,6 +11,7 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "build:deploy": "node scripts/sync-pp.mjs && vue-tsc --noEmit && vite build && powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/deploy_quick.ps1 -NoPause",
+    "build:deploy:git": "node scripts/sync-pp.mjs && vue-tsc --noEmit && vite build && powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/deploy_quick.ps1 -NoPause git",
     "test": "vitest run",
     "preview": "vite preview"
   },
