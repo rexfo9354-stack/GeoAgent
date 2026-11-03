@@ -58,6 +58,9 @@ $env:CODEBUDDY_SAFE_DELETE_ENABLED = '0'
 $composeFile = (Resolve-Path 'script/docker/docker-compose.mag-stack.yml').Path
 if (-not (Test-Path $EnvFile)) { throw "env file not found: $EnvFile" }
 $envFilePath = (Resolve-Path $EnvFile).Path
+# 子脚本（backup_data 等走 magenv.ps1）优先读 MAG_ENV_FILE；不设就会退回 script/docker/.env，
+# 而那份在干净 checkout 里不存在（.gitignore:50）。统一成本次部署实际用的 env。
+if (-not $env:MAG_ENV_FILE) { $env:MAG_ENV_FILE = $envFilePath }
 
 # --- env 完整性前置校验 -------------------------------------------------------
 # compose 里 `${VAR:?...}` 是硬必填：缺一个就整份文件解析失败，且在 `compose up` 阶段才炸
