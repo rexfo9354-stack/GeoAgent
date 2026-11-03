@@ -101,30 +101,48 @@ body::before {
 }
 .arch-viewport.dragging { cursor: grabbing; }
 .arch-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.arch-edge { fill: none; stroke: #333; stroke-width: 1.3; }
-.arch-edge.guide { stroke: #333; stroke-width: 2.2; }
-/* 蚂蚁线只在「正在行进」的边(run)与失败边(fail)流动；走完的边(done)静止高亮；颜色统一 #333，仅以虚线动画区分状态 */
-.arch-edge.guide.done { stroke-dasharray: none; }
-.arch-edge.guide.run { stroke: #333; stroke-dasharray: 6 4; stroke-width: 2.6; animation: arch-dash 0.55s linear infinite; }
-.arch-edge.guide.fail { stroke: #333; stroke-dasharray: 6 4; animation: arch-dash 0.7s linear infinite; }
-.arch-node.dim { opacity: 0.34; }
-.arch-node rect { fill: #fff; stroke: #333; stroke-width: 1.2; }
-.arch-node.done rect { fill: #eef3ff; stroke: #333; stroke-width: 2; }
-.arch-node.run rect { fill: #fff8eb; stroke: #333; stroke-width: 2.4; animation: arch-node-pulse 1.2s ease-in-out infinite; }
-.arch-node.ahead rect { fill: #f4f7ff; stroke: #333; stroke-width: 1.6; stroke-dasharray: 5 3; }
-.arch-node.module rect { fill: #e7faf5; stroke: #333; stroke-width: 2.6; }
-.arch-node.fail rect { fill: #fff1f1; stroke: #333; stroke-width: 2.2; }
-.arch-node text { font-size: 12px; fill: #333; font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
-.arch-node .sub { font-size: 10px; fill: #333; }
-.arch-node.manual rect { fill: #fffaf0; stroke: #333; stroke-width: 1.6; stroke-dasharray: 5 3; }
-.arch-edge.guide.manual { stroke: #333; }
-.arch-band-sep { stroke: #333; stroke-dasharray: 6 6; stroke-width: 1; }
-.arch-band-label { font-size: 10px; fill: #333; font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.arch-edge { fill: none; stroke: #cbd5e1; stroke-width: 1.3; }
+/* 状态语义色：绿=成功走完 / 蓝=正在行进 / 红=失败 / 灰=未到。
+   蚂蚁线只出现在「正在行进(run)」与「失败(fail)」的边上，走完(done)为静止实线。 */
+.arch-edge.guide { stroke: #16a34a; stroke-width: 2.2; }
+.arch-edge.guide.done { stroke: #16a34a; stroke-dasharray: none; }
+.arch-edge.guide.run { stroke: #2563eb; stroke-dasharray: 6 4; stroke-width: 2.8; animation: arch-dash 0.55s linear infinite; }
+.arch-edge.guide.fail { stroke: #dc2626; stroke-dasharray: 6 4; stroke-width: 2.6; animation: arch-dash 0.7s linear infinite; }
+.arch-node.dim { opacity: 0.32; }
+.arch-node rect { fill: #fff; stroke: #cbd5e1; stroke-width: 1.2; }
+.arch-node.done rect { fill: #e7f8ee; stroke: #16a34a; stroke-width: 2.2; }
+.arch-node.done text { fill: #14532d; }
+.arch-node.run rect { fill: #e6efff; stroke: #2563eb; stroke-width: 2.4; animation: arch-node-pulse 1.2s ease-in-out infinite; }
+.arch-node.run text { fill: #1e3a8a; }
+.arch-node.ahead rect { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.6; stroke-dasharray: 5 3; }
+.arch-node.skip rect { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.4; stroke-dasharray: 4 3; }
+.arch-node.module rect { stroke-width: 3; }
+.arch-node.module.done rect { fill: #d5f5e3; }
+.arch-node.module.run rect { fill: #d7e6ff; }
+.arch-node.module.ahead rect { fill: #f1f5f9; }
+.arch-node.fail rect { fill: #fdeaea; stroke: #dc2626; stroke-width: 2.4; }
+.arch-node.fail text { fill: #7f1d1d; }
+.arch-node text { font-size: 12px; fill: #1d2433; font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.arch-node .sub { font-size: 10px; fill: #475569; }
+.arch-node.done .sub { fill: #15803d; }
+.arch-node.run .sub { fill: #2563eb; }
+.arch-node.fail .sub { fill: #b91c1c; }
+.arch-node.manual rect { fill: #fff; stroke: #94a3b8; stroke-width: 1.6; stroke-dasharray: 5 3; }
+.arch-edge.guide.manual { stroke: #94a3b8; }
+.arch-band-sep { stroke: #cbd5e1; stroke-dasharray: 6 6; stroke-width: 1; }
+.arch-band-label { font-size: 10px; fill: #64748b; font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
 @keyframes arch-dash { to { stroke-dashoffset: -24; } }
 @keyframes arch-node-pulse {
   0%, 100% { stroke-width: 2.4; }
   50% { stroke-width: 3.6; }
 }
+/* 架构图状态图例 */
+.arch-legend { display: flex; align-items: center; gap: 14px; font-size: 12px; color: #64748b; flex-wrap: wrap; }
+.arch-legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 2px solid; }
+.arch-legend .lg-ok i { background: #e7f8ee; border-color: #16a34a; }
+.arch-legend .lg-run i { background: #e6efff; border-color: #2563eb; }
+.arch-legend .lg-fail i { background: #fdeaea; border-color: #dc2626; }
+.arch-legend .lg-idle i { background: #fff; border-color: #cbd5e1; }
 
 /* ============ Pipeline Detail ============ */
 .pipeline-list { display: flex; flex-direction: column; gap: 12px; }
@@ -351,6 +369,12 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
   </div>
   <div class="arch-tools" style="margin: -6px 0 10px;">
     <button type="button" class="arch-fit" id="arch-fit">适应窗口</button>
+    <span class="arch-legend">
+      <span class="lg-ok"><i></i>成功 / 已走完</span>
+      <span class="lg-run"><i></i>正在执行</span>
+      <span class="lg-fail"><i></i>失败</span>
+      <span class="lg-idle"><i></i>未到达</span>
+    </span>
     <span class="hint" id="arch-caption">正在读取最新提交…</span>
   </div>
   <div class="arch-viewport" id="arch-viewport" title="滚轮缩放，双击放大或回到整图，拖动平移">
@@ -1306,7 +1330,8 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
 
     var svg = svgEl('svg', { width: w, height: h, viewBox: '0 0 ' + w + ' ' + h });
     var defs = svgEl('defs');
-    [['arch-arrow', '#3a6bff'], ['arch-arrow-fail', '#ef4444'], ['arch-arrow-dim', 'rgba(29,36,51,0.28)'], ['arch-arrow-manual', '#d97706'], ['arch-arrow-run', '#f59e0b']].forEach(function (spec) {
+    // 箭头颜色与节点状态一致：绿=成功 / 蓝=进行中 / 红=失败 / 灰=未到
+    [['arch-arrow', '#16a34a'], ['arch-arrow-fail', '#dc2626'], ['arch-arrow-dim', 'rgba(29,36,51,0.22)'], ['arch-arrow-manual', '#94a3b8'], ['arch-arrow-run', '#2563eb']].forEach(function (spec) {
       var mk = svgEl('marker', { id: spec[0], viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' });
       var p = svgEl('path', { d: 'M 0 1.2 L 9 5 L 0 8.8 z', fill: spec[1] });
       mk.appendChild(p); defs.appendChild(mk);
