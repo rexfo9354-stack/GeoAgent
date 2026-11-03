@@ -496,6 +496,12 @@ cat <&3
                 if ($LASTEXITCODE -ne 0) { throw 'TLS 证书生成失败' }
             }
             if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw '发布 mag-front 需要本机 npm' }
+            # 宿主 runner 是常驻进程，可能继承了某个旧会话的代理变量（本机 59211 这类端口随会话变化）。
+            # npm 只认环境变量里的 proxy，一旦指向已关闭的端口，全部 tarball 都会 ETIMEDOUT
+            # （run#54/#56 复盘：npmjs 与 npmmirror 双双超时，清掉环境变量后同样的包 27s 装完）。
+            foreach ($pv in 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy') {
+                if (Test-Path "env:$pv") { Remove-Item "env:$pv" -ErrorAction SilentlyContinue }
+            }
             Write-Host '构建前端 dist…' -ForegroundColor Cyan
             Push-Location 'mag-v2/web'
             try {
