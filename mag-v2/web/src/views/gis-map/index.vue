@@ -130,6 +130,7 @@ const cesiumRef = ref<{
   currentCameraOrbit: () => CameraOrbit;
   captureSnapshot: (lines?: string[]) => string | null;
   clearMagProfile: () => void;
+  setMagProfileHover?: (distM: number | null) => void;
   ready?: boolean;
 } | null>(null);
 const dualSyncGate = createViewSyncGate(800);
@@ -1774,6 +1775,173 @@ function closeMagProfile() {
 
 watch(magProfileData, () => nextTick(drawProfileChart));
 
+/* ---------- 剖面分析：视图模式 / 去趋势 / hover 联动 / 导出 ---------- */
+type MagProfilePt = { distM: number; value: number; dem?: number | null };
+/** 视图模式：curve=ΔF 曲线 · gradient=沿线水平梯度 · smooth=平滑对比 */
+const profileView = ref<'curve' | 'gradient' | 'smooth'>('curve');
+/** 线性去趋势：扣除区域背景梯度（日变/航向漂移常让长剖面整体倾斜） */
+const profileDetrend = ref(false);
+/** hover 里程（m），与三维色面标记双向联动 */
+const profileHoverM = ref<number | null>(null);
+
+/** 有效样本（value 非 null）；去趋势开启时做最小二乘线性扣除 */
+function profileBasePts(data: MagProfileData): MagProfilePt[] {
+  const raw = data.samples.filter((s) => s.value != null) as MagProfilePt[];
+  if (!profileDetrend.value || raw.length < 3) return raw.map((p) => ({ ...p }));
+  const n = raw.length;
+  let sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (const p of raw) {
+    sx += p.distM;
+    sy += p.value;
+    sxx += p.distM * p.distM;
+    sxy += p.distM * p.value;
+  }
+  const den = n * sxx - sx * sx;
+  if (!den) return raw.map((p) => ({ ...p }));
+  const k = (n * sxy - sx * sy) / den;
+  const b = (sy - k * sx) / n;
+  return raw.map((p) => ({ ...p, value: p.value - (k * p.distM + b) }));
+}
+
+/** 沿线水平梯度（中央差分，nT/m）：梯度极值对应磁性体边界，定位比峰谷更准 */
+function profileGradient(pts: MagProfilePt[]): MagProfilePt[] {
+  const out: MagProfilePt[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)];
+    const c = pts[Math.min(pts.length - 1, i + 1)];
+    const dd = c.distM - a.distM;
+    out.push({ distM: pts[i].distM, dem: pts[i].dem, value: dd > 0.01 ? (c.value - a.value) / dd : 0 });
+  }
+  return out;
+}
+
+/** 滑动平均（窗口 ≈ 点数/40，奇数，保底 3）：粗线看趋势，细线看原始噪声 */
+function profileSmooth(pts: MagProfilePt[]): MagProfilePt[] {
+  if (pts.length < 5) return pts;
+  const win = Math.max(3, Math.round(pts.length / 40) | 1);
+  const half = Math.floor(win / 2);
+  return pts.map((p, i) => {
+    let s = 0;
+    let c = 0;
+    for (let j = Math.max(0, i - half); j <= Math.min(pts.length - 1, i + half); j++) {
+      s += pts[j].value;
+      c++;
+    }
+    return { ...p, value: s / c };
+  });
+}
+
+/**
+ * 半宽法埋深粗估：h ≈ (1.0~1.3)×半幅值点半宽（水平圆柱~球体近似）。
+ * 基线近似 0（去趋势后更稳）；峰不孤立（半宽 > 60% 剖面长）时放弃。
+ */
+function profileDepth(pts: MagProfilePt[], lengthM: number) {
+  if (pts.length < 8) return null;
+  const pi = pts.reduce((a, p, i) => (p.value > pts[a].value ? i : a), 0);
+  const peak = pts[pi];
+  if (peak.value <= 0) return null;
+  const half = peak.value / 2;
+  let xl: number | null = null;
+  let xr: number | null = null;
+  for (let i = pi - 1; i >= 0; i--) {
+    if (pts[i].value < half) {
+      const t = (half - pts[i].value) / (pts[i + 1].value - pts[i].value || 1);
+      xl = pts[i].distM + t * (pts[i + 1].distM - pts[i].distM);
+      break;
+    }
+  }
+  for (let i = pi + 1; i < pts.length; i++) {
+    if (pts[i].value < half) {
+      const t = (half - pts[i].value) / (pts[i - 1].value - pts[i].value || 1);
+      xr = pts[i].distM - t * (pts[i].distM - pts[i - 1].distM);
+      break;
+    }
+  }
+  if (xl == null || xr == null || xr <= xl) return null;
+  const halfW = (xr - xl) / 2;
+  if (halfW > lengthM * 0.6) return null;
+  return { loM: halfW, hiM: halfW * 1.3, atM: peak.distM };
+}
+
+/** 统计摘要：峰峰值 / σ / 最大梯度，及埋深粗估（只对 ΔF 有意义） */
+const profileStats = computed(() => {
+  const data = magProfileData.value;
+  if (!data || data.source !== 'anomaly') return null;
+  const pts = profileBasePts(data);
+  if (pts.length < 2) return null;
+  const vals = pts.map((p) => p.value);
+  const max = Math.max(...vals);
+  const min = Math.min(...vals);
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const sd = Math.sqrt(vals.reduce((a, v) => a + (v - mean) ** 2, 0) / vals.length);
+  const g = profileGradient(pts);
+  const mg = g.reduce((a, b) => (Math.abs(b.value) > Math.abs(a.value) ? b : a));
+  return {
+    p2p: max - min,
+    sd,
+    gradAbs: Math.abs(mg.value),
+    gradAt: mg.distM,
+    depth: profileDepth(pts, data.lengthM)
+  };
+});
+
+watch([profileView, profileDetrend], () => drawProfileChart());
+
+/** hover → 三维：按里程反查 A→B 位置，在色面上放标记 */
+function onProfileHoverMove(e: MouseEvent) {
+  const data = magProfileData.value;
+  const canvas = profileCanvasEl.value;
+  if (!data || !canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const padL = 46;
+  const padR = data.source === 'anomaly' ? 44 : 12;
+  const W = canvas.clientWidth || 520;
+  const m = ((e.clientX - rect.left - padL) / (W - padL - padR)) * data.lengthM;
+  if (m < 0 || m > data.lengthM) {
+    profileHoverM.value = null;
+    cesiumRef.value?.setMagProfileHover?.(null);
+  } else {
+    profileHoverM.value = m;
+    cesiumRef.value?.setMagProfileHover?.(m);
+  }
+  drawProfileChart();
+}
+function onProfileHoverLeave() {
+  if (profileHoverM.value == null) return;
+  profileHoverM.value = null;
+  cesiumRef.value?.setMagProfileHover?.(null);
+  drawProfileChart();
+}
+
+function downloadProfileBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+/** 导出剖面原始样本（dist / ΔF / 地形），供外部解释与报告 */
+function exportProfileCsv() {
+  const data = magProfileData.value;
+  if (!data) return;
+  const rows = ['dist_m,value,unit,dem_m'];
+  for (const s of data.samples) {
+    rows.push(
+      `${s.distM.toFixed(2)},${s.value != null ? s.value.toFixed(3) : ''},${data.unit || ''},${s.dem != null ? s.dem.toFixed(2) : ''}`
+    );
+  }
+  downloadProfileBlob(new Blob(['\ufeff' + rows.join('\n')], { type: 'text/csv;charset=utf-8' }), 'mag-profile.csv');
+}
+/** 导出断面图 PNG（含当前视图模式与标注） */
+function exportProfilePng() {
+  const canvas = profileCanvasEl.value;
+  if (!canvas) return;
+  canvas.toBlob((b) => {
+    if (b) downloadProfileBlob(b, 'mag-profile.png');
+  });
+}
+
 function drawProfileChart() {
   const data = magProfileData.value;
   const canvas = profileCanvasEl.value;
@@ -1788,24 +1956,35 @@ function drawProfileChart() {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, W, H);
   const isAnomaly = data.source === 'anomaly';
-  const label = data.field === 'deltaF' ? 'ΔF' : '高程';
-  const unit = data.unit || (isAnomaly ? 'nT' : 'm');
+  const mode = isAnomaly ? profileView.value : 'curve';
+  const label = mode === 'gradient' ? '水平梯度' : data.field === 'deltaF' ? 'ΔF' : '高程';
+  const unit = mode === 'gradient' ? 'nT/m' : data.unit || (isAnomaly ? 'nT' : 'm');
   // 磁异常剖面右侧留出地形高程轴；高程剖面不需要
   const pad = { l: 46, r: isAnomaly ? 44 : 12, t: 20, b: 26 };
-  const pts = data.samples.filter((s) => s.value != null) as Array<{ distM: number; value: number; dem?: number | null }>;
-  if (!pts.length) {
+  const base = profileBasePts(data);
+  if (!base.length) {
     ctx.fillStyle = '#8b949e';
     ctx.font = '12px sans-serif';
     ctx.fillText('剖面线未命中有效网格值', pad.l, H / 2);
     return;
   }
-  let cLo = data.lo;
-  let cHi = data.hi;
-  const vals = pts.map((p) => p.value);
-  if (!(cHi > cLo)) {
-    cLo = Math.min(...vals);
-    cHi = Math.max(...vals);
+  let drawPts = base;
+  let rawPts: MagProfilePt[] | null = null;
+  if (mode === 'gradient') drawPts = profileGradient(base);
+  else if (mode === 'smooth') {
+    rawPts = base;
+    drawPts = profileSmooth(base);
   }
+  let cLo: number;
+  let cHi: number;
+  if (mode === 'curve' && !profileDetrend.value) {
+    cLo = data.lo;
+    cHi = data.hi;
+  } else {
+    cLo = Math.min(...drawPts.map((p) => p.value));
+    cHi = Math.max(...drawPts.map((p) => p.value));
+  }
+  if (!(cHi > cLo)) cHi = cLo + 1;
   // 色标用原始范围；坐标轴范围外扩 8% 留白
   let aLo = cLo;
   let aHi = cHi;
@@ -1861,23 +2040,35 @@ function drawProfileChart() {
     ctx.fillText(`${dLo.toFixed(0)} m`, W - 2, H - pad.b - 2);
     ctx.textAlign = 'left';
   }
+  // 平滑对比：原始细线（灰）打底
+  if (rawPts) {
+    ctx.beginPath();
+    ctx.moveTo(x(rawPts[0].distM), y(rawPts[0].value));
+    for (const p of rawPts.slice(1)) ctx.lineTo(x(p.distM), y(p.value));
+    ctx.strokeStyle = 'rgba(139, 148, 158, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
   // 面积填充
   ctx.beginPath();
-  ctx.moveTo(x(pts[0].distM), y(pts[0].value));
-  for (const p of pts.slice(1)) ctx.lineTo(x(p.distM), y(p.value));
-  ctx.lineTo(x(pts[pts.length - 1].distM), H - pad.b);
-  ctx.lineTo(x(pts[0].distM), H - pad.b);
+  ctx.moveTo(x(drawPts[0].distM), y(drawPts[0].value));
+  for (const p of drawPts.slice(1)) ctx.lineTo(x(p.distM), y(p.value));
+  ctx.lineTo(x(drawPts[drawPts.length - 1].distM), H - pad.b);
+  ctx.lineTo(x(drawPts[0].distM), H - pad.b);
   ctx.closePath();
-  ctx.fillStyle = 'rgba(0, 212, 255, 0.10)';
+  ctx.fillStyle = mode === 'gradient' ? 'rgba(227, 179, 65, 0.10)' : 'rgba(0, 212, 255, 0.10)';
   ctx.fill();
-  // 逐段按色面着色
+  // 逐段着色（梯度模式单色琥珀，其余按色标）
   ctx.lineWidth = 2;
-  for (let i = 1; i < pts.length; i++) {
-    const rgb = sampleColor((pts[i - 1].value + pts[i].value) / 2, cLo, cHi, SURFACE_STOPS);
-    ctx.strokeStyle = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+  for (let i = 1; i < drawPts.length; i++) {
+    if (mode === 'gradient') ctx.strokeStyle = '#e3b341';
+    else {
+      const rgb = sampleColor((drawPts[i - 1].value + drawPts[i].value) / 2, cLo, cHi, SURFACE_STOPS);
+      ctx.strokeStyle = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+    }
     ctx.beginPath();
-    ctx.moveTo(x(pts[i - 1].distM), y(pts[i - 1].value));
-    ctx.lineTo(x(pts[i].distM), y(pts[i].value));
+    ctx.moveTo(x(drawPts[i - 1].distM), y(drawPts[i - 1].value));
+    ctx.lineTo(x(drawPts[i].distM), y(drawPts[i].value));
     ctx.stroke();
   }
   // 极值标注：剖面最该看的就是峰谷位置与幅值
@@ -1889,7 +2080,7 @@ function drawProfileChart() {
     ctx.arc(px, py, 2.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.font = '10px sans-serif';
-    const text = `${tag} ${p.value.toFixed(0)} ${unit} @ ${Math.round(p.distM)} m`;
+    const text = `${tag} ${p.value.toFixed(mode === 'gradient' ? 2 : 0)} ${unit} @ ${Math.round(p.distM)} m`;
     const tw = ctx.measureText(text).width;
     const tx = Math.max(pad.l, Math.min(W - pad.r - tw, px - tw / 2));
     const ty = above ? Math.max(pad.t + 12, py - 8) : Math.min(H - pad.b - 4, py + 14);
@@ -1898,10 +2089,48 @@ function drawProfileChart() {
     ctx.fillStyle = color;
     ctx.fillText(text, tx, ty);
   };
-  const maxP = pts.reduce((a, b) => (b.value > a.value ? b : a));
-  const minP = pts.reduce((a, b) => (b.value < a.value ? b : a));
-  mark(maxP, '#ff7b72', isAnomaly ? '异常峰' : '最高', true);
-  if (minP !== maxP) mark(minP, '#3fb950', isAnomaly ? '异常谷' : '最低', false);
+  const maxP = drawPts.reduce((a, b) => (b.value > a.value ? b : a));
+  const minP = drawPts.reduce((a, b) => (b.value < a.value ? b : a));
+  if (mode === 'gradient') {
+    mark(maxP, '#ff7b72', '梯度峰', true);
+    if (minP !== maxP) mark(minP, '#3fb950', '梯度谷', false);
+  } else {
+    mark(maxP, '#ff7b72', isAnomaly ? '异常峰' : '最高', true);
+    if (minP !== maxP) mark(minP, '#3fb950', isAnomaly ? '异常谷' : '最低', false);
+    // 半宽法埋深粗估（孤立峰才有意义），标在顶部
+    if (isAnomaly) {
+      const dep = profileDepth(drawPts, data.lengthM);
+      if (dep) {
+        const text = `埋深≈${Math.round(dep.loM)}–${Math.round(dep.hiM)} m（半宽法）`;
+        ctx.font = '10px sans-serif';
+        const tw = ctx.measureText(text).width;
+        const px = Math.max(pad.l, Math.min(W - pad.r - tw, x(dep.atM) - tw / 2));
+        ctx.fillStyle = '#d29922';
+        ctx.fillText(text, px, pad.t + 12 + (x(dep.atM) < W / 2 ? 12 : 0));
+      }
+    }
+  }
+  // hover 十字线：与三维色面标记双向联动
+  if (profileHoverM.value != null) {
+    const px = x(profileHoverM.value);
+    if (px >= pad.l && px <= W - pad.r) {
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px, pad.t);
+      ctx.lineTo(px, H - pad.b);
+      ctx.stroke();
+      ctx.restore();
+      let best = drawPts[0];
+      for (const p of drawPts) if (Math.abs(p.distM - profileHoverM.value!) < Math.abs(best.distM - profileHoverM.value!)) best = p;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(x(best.distM), y(best.value), 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 let flightPosTimer = 0;
@@ -2653,7 +2882,31 @@ onUnmounted(() => {
             <p v-else class="hint warn-tip">
               当前没有可用的磁异常网格（无 ΔF 磁图产品、或磁测帧无法对齐），本图仅为地形高程，不能用于磁异常解释。
             </p>
-            <canvas ref="profileCanvasEl" class="profile-canvas"></canvas>
+            <div v-if="magProfileData.source === 'anomaly'" class="profile-view-row">
+              <span class="seg">
+                <button type="button" :class="{ on: profileView === 'curve' }" @click="profileView = 'curve'">曲线</button>
+                <button type="button" :class="{ on: profileView === 'gradient' }" @click="profileView = 'gradient'">梯度</button>
+                <button type="button" :class="{ on: profileView === 'smooth' }" @click="profileView = 'smooth'">平滑对比</button>
+              </span>
+              <label class="detrend"><input v-model="profileDetrend" type="checkbox" />去趋势</label>
+              <span class="exp">
+                <button type="button" @click="exportProfileCsv" title="导出原始样本（里程/ΔF/地形）">CSV</button>
+                <button type="button" @click="exportProfilePng" title="导出断面图 PNG">PNG</button>
+              </span>
+            </div>
+            <p v-if="profileStats" class="hint stats-tip">
+              峰峰 {{ profileStats.p2p.toFixed(0) }} nT · σ {{ profileStats.sd.toFixed(1) }} ·
+              最大梯度 {{ profileStats.gradAbs.toFixed(2) }} nT/m @ {{ Math.round(profileStats.gradAt) }} m
+              <template v-if="profileStats.depth">
+                · 埋深粗估 ≈{{ Math.round(profileStats.depth.loM) }}–{{ Math.round(profileStats.depth.hiM) }} m（半宽法）
+              </template>
+            </p>
+            <canvas
+              ref="profileCanvasEl"
+              class="profile-canvas"
+              @mousemove="onProfileHoverMove"
+              @mouseleave="onProfileHoverLeave"
+            ></canvas>
             <div class="profile-actions">
               <button
                 type="button"
@@ -3235,6 +3488,49 @@ onUnmounted(() => {
   color: #e3b341;
   border-left: 2px solid #e3b341;
   padding-left: 6px;
+}
+.profile-card .stats-tip {
+  color: #79c0ff;
+}
+.profile-view-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 6px;
+  font-size: 11px;
+}
+.profile-view-row .seg,
+.profile-view-row .exp {
+  display: inline-flex;
+  gap: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  padding: 1px;
+}
+.profile-view-row button {
+  border: 0;
+  background: transparent;
+  color: #8b949e;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.profile-view-row button.on {
+  background: rgba(56, 139, 253, 0.35);
+  color: #fff;
+}
+.profile-view-row .detrend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #8b949e;
+  cursor: pointer;
+  user-select: none;
+}
+.profile-view-row .exp {
+  margin-left: auto;
+  border-style: dashed;
 }
 .profile-canvas {
   display: block;

@@ -1302,11 +1302,53 @@ function syncLiveCraft() {
 
 /* ---------- 磁测剖面（色面上取 A/B 两点 → 双线性采样） ---------- */
 
+/** 已生成剖面的几何（A/B 局部坐标 + 网格），供断面图 hover 反查三维位置 */
+let profileGeom: {
+  pa: { east: number; north: number };
+  pb: { east: number; north: number };
+  lengthM: number;
+  surface: MagSurfaceGrid;
+} | null = null;
+let profileHover: import('cesium').Entity | null = null;
+
 function clearMagProfile() {
   profilePts = [];
   profileLine = null;
+  profileGeom = null;
+  profileHover = null;
   profileHint.value = profileMode.value ? '剖面：在色面上点选起点' : '';
   profileDs?.entities.removeAll();
+  viewer?.scene.requestRender();
+}
+
+/** 断面图 hover 联动：按里程在三维色面上放置/清除标记点 */
+function setMagProfileHover(distM: number | null) {
+  const Cesium = CesiumMod;
+  if (!Cesium || !profileDs || !profileGeom) return;
+  if (profileHover) {
+    profileDs.entities.remove(profileHover);
+    profileHover = null;
+  }
+  if (distM != null && distM >= 0 && distM <= profileGeom.lengthM) {
+    const { pa, pb, lengthM, surface } = profileGeom;
+    const t = lengthM > 0 ? distM / lengthM : 0;
+    const east = pa.east + (pb.east - pa.east) * t;
+    const north = pa.north + (pb.north - pa.north) * t;
+    const ll = localEnToLonLat(surface, east, north);
+    const z = gridZAt(surface, sampleGridBilinear(surface, east, north) ?? NaN) + 8;
+    if (Number.isFinite(ll.lon) && Number.isFinite(ll.lat) && Number.isFinite(z)) {
+      profileHover = profileDs.entities.add({
+        position: Cesium.Cartesian3.fromDegrees(ll.lon, ll.lat, z),
+        point: {
+          pixelSize: 12,
+          color: Cesium.Color.fromCssColorString('#ffffff'),
+          outlineColor: Cesium.Color.fromCssColorString('#ff7b72'),
+          outlineWidth: 3,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        }
+      });
+    }
+  }
   viewer?.scene.requestRender();
 }
 
@@ -1437,6 +1479,7 @@ function buildMagProfile(Cesium: typeof import('cesium')) {
       material: Cesium.Color.fromCssColorString('#ffd700')
     }
   });
+  profileGeom = { pa, pb, lengthM, surface };
   const range = surfaceColorRange(valGrid);
   emit('magProfile', {
     field: valGrid.field,
@@ -2638,6 +2681,7 @@ defineExpose({
   currentCameraOrbit,
   captureSnapshot,
   clearMagProfile,
+  setMagProfileHover,
   toggleProfileMode
 });
 </script>
