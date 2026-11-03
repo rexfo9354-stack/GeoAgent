@@ -1,0 +1,4 @@
+# 行尾规范：bash 脚本必须在任何平台检出都是 LF
+# （宿主 runner 以 autocrlf=true 检出 CI 工作区时，CRLF 会让 WSL 内 bash 报 '\r' 错）
+*.sh text eol=lf
+*.env text eol=lf
