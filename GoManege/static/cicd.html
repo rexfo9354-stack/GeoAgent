@@ -1213,12 +1213,12 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
     var nodes = [
       { id: 'A', col: 0, title: 'Gitea', sub: 'checkout' },
       { id: 'A1', col: 0, title: '触发', sub: 'PR / main / v*' },
-      { id: 'J1', col: 1, title: 'java', sub: 'JDK21' },
-      { id: 'J2', col: 1, title: 'ubuntu-latest', sub: 'node · runner-go' },
+      { id: 'J1', col: 1, title: 'java', sub: 'Linux 容器 · JDK21/Maven' },
+      { id: 'J2', col: 1, title: 'ubuntu-latest', sub: 'Linux 容器 · node20/go1.25' },
       { id: 'B1', col: 2, title: 'backend', sub: 'test · 接口清单比对' },
       { id: 'B2', col: 2, title: 'frontend', sub: 'vue-tsc · vitest · build' },
       { id: 'B3', col: 2, title: 'go', sub: '网关 + 面板双平台' },
-      { id: 'J3', col: 3, title: 'deploy 宿主', sub: '宿主 runner · deploy 标签' },
+      { id: 'J3', col: 3, title: 'deploy 宿主', sub: 'Windows 宿主 · PowerShell/docker' },
       { id: 'D1', col: 4, title: '三道闸门', sub: 'PR 不发布' },
       { id: 'D2', col: 4, title: '路径差', sub: '无变更则跳过' },
       { id: 'D3', col: 6, title: '本地 tag', sub: 'mag-server:sha-xxx' },
@@ -1333,7 +1333,7 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
     if (rows0 && rows1) {
       svg.appendChild(svgEl('line', { x1: 0, y1: sepY, x2: w, y2: sepY, class: 'arch-band-sep' }));
       var lb1 = svgEl('text', { x: 2, y: sepY - 6, class: 'arch-band-label' });
-      lb1.textContent = '▲ 自动链路 · Gitea Actions（提交驱动 · 双栈 CD：Windows 宿主 + WSL Linux）';
+      lb1.textContent = '▲ 自动链路 · Gitea Actions（提交驱动 · CI 三闸门均在 Linux 容器编译 · CD：Windows 宿主 + WSL Linux）';
       svg.appendChild(lb1);
       var lb2 = svgEl('text', { x: 2, y: sepY + 15, class: 'arch-band-label' });
       lb2.textContent = '▼ 手工链路 · 面板「部署流水线控制台」触发（前端 dist 外置热发布 / 面板自更新，免重建镜像）';
