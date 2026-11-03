@@ -435,6 +435,7 @@ cat <&3
                 if ($j.target -eq $T.Label) { Write-Host $_ }
             } | Select-Object -Last 20
         } else { Write-Host '(空)' }
+        $script:deployOk = $true   # 只读命令，别让 finally 写「失败现场」假告警
         return
     }
 
@@ -454,6 +455,7 @@ cat <&3
             Set-Content -Path $currentFile -Value $target -NoNewline
             New-HistoryRecord $target 'rollback' 'ok' "回滚目标=$target" ($rolled -join ',')
             Write-Host "✔ 回滚完成,当前版本=$target" -ForegroundColor Green
+            $script:deployOk = $true   # 回滚成功也是成功终止，不写假告警
         } else {
             New-HistoryRecord $target 'rollback' 'fail' '回滚后健康闸门仍不过'
             throw '回滚失败:目标版本健康检查未通过,请人工介入'
@@ -468,6 +470,7 @@ cat <&3
     if ($release.Count -eq 0) {
         New-HistoryRecord $Version 'deploy' 'skipped' "git=$sha 无应用层改动"
         Write-Host "无应用层改动，跳过构建和重启。数据库、MQTT、地图、监控、Gitea 保持原样。版本指针仍是 $(if ($current) { $current } else { '无' })" -ForegroundColor Green
+        $script:deployOk = $true   # 跳过是正常终止（run#63 实测会误写 aborted 告警）
         return
     }
     Write-Host "本次发布: $($release -join ', ')" -ForegroundColor Cyan
