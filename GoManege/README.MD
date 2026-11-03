@@ -25,6 +25,7 @@ GoManege/
 │   ├── logx/      # 面板事件环形日志 + 文件尾部读取
 │   ├── monitor/   # 端口探活、网关进程 启/停/重启、面板自重启
 │   ├── mqttwatch/ # MQTT 旁路观察者：订阅 platform/device/#，统计/设备表/历史环形缓冲
+│   ├── deploy/    # 部署流水线引擎：白名单阶段命令、取消、日志落盘、run 账本
 │   └── web/       # 路由、JSON API、/ws/stream WebSocket、日志中间件
 └── static/index.html            # 单页控制台（深色主题，内联 CSS/JS）
 ```
@@ -38,6 +39,26 @@ GoManege/
 | 设备列表 | 观察到的设备：消息量、最近上报、在线状态 |
 | 配置查看 | device-gateway 与 GoManege 配置 JSON 视图（敏感字段已打码） |
 | 网关管理 | 网关进程 启动/停止/重启，stdout/stderr 日志实时尾部 |
+| CI/CD 监控（/cicd） | Gitea Actions 流水线 + 部署账本 + 部署流水线控制台（见下） |
+
+## 部署流水线控制台（/cicd 页）
+
+按平台展示可直接执行的部署流程，一键触发、实时跟踪：
+
+| 平台 | 流程 | 阶段 |
+| --- | --- | --- |
+| Windows | 构建与打包 | `build_mag_backend.ps1` → `pack_front.sh`（vite build） |
+| Windows | 离线导出包 | `export_bundle.ps1` |
+| Windows | 起栈与体检 | `stack_up.ps1` → `stack_health.ps1`；另有 `phase4_governance_check.ps1` |
+| Linux | 前端发布（dist 外置） | `pack_front.sh` 构建 → `--skip-build --local-dir /opt/mag-stack/frontend/dist` 发布 |
+| Linux | 起栈与体检 | `wsl_linux_prod.sh` → `stack_health.sh` |
+| Linux | 数据回灌 | `wsl_restore_data.sh`；另有 `docker compose build mag-front` 镜像重建 |
+
+- 命令白名单硬编码在 `internal/deploy/plan.go`，API 只接受 pipeline/stage 标识
+- 阶段顺序执行、失败即止；运行中可终止（进程组整杀）；单阶段超时 10–90 分钟
+- 日志实时落盘 `logs/deploy/<run>.log`，run 结果追加 `logs/deploy/deploy_runs.jsonl`（重启后自动恢复最近 100 条）
+- 平台不匹配的流程只读展示（灰显），防止在 Windows 面板误触发 Linux 流程
+- API：`GET /api/deploy/plan` · `POST /api/deploy/run` · `GET /api/deploy/status?tail=N` · `POST /api/deploy/cancel`
 | 事件日志 | 面板自身事件（HTTP / MQTT / 网关管理动作） |
 
 ### 核心接口
@@ -102,9 +123,9 @@ Linux 侧行为差异（详见 `DEPLOY_LINUX_OPS.md` §3）：
 server:
   address: ":8090"                       # 面板监听
 gateway:
-  dir: "E:/项目/地磁/device-gateway"      # 网关工程目录（启动 go run 的 cwd）
-  configPath: "E:/项目/地磁/device-gateway/manifest/config/config.yaml"  # 只读展示
-  log: "E:/项目/地磁/logs/gateway.run.log" # 面板托管网关的 stdout/stderr 落盘
+  dir: "E:/GeoAgent/geomag/device-gateway"      # 网关工程目录（启动 go run 的 cwd）
+  configPath: "E:/GeoAgent/geomag/device-gateway/manifest/config/config.yaml"  # 只读展示
+  log: "E:/GeoAgent/geomag/logs/gateway.run.log" # 面板托管网关的 stdout/stderr 落盘
   goExe: "D:/UE_Temp/opencode/go/bin/go.exe"  # 为空时自动探测 PATH/GOROOT
   runArgs: ["run", "main.go"]
   probePorts: [8000, 9090]               # 网关 HTTP / gRPC 探活端口

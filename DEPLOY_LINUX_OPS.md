@@ -184,6 +184,48 @@ bash scripts/stack_health.sh
 
 > ⚠ 健康脚本对网关的探活路径是 `/api/gateway/health`（期待 `ok:true` 且 `mqtt ok:true`，与仓库 PS 版判据一致），不是 8000 根路径（根路由 404 是正常的）。
 
+### 5.1 前端更新：只换 dist，不重建镜像
+
+`mag-front` 的静态文件默认是**镜像里的快照**（`Dockerfile.mag-front` 的 `COPY mag-v2/web/dist`），宿主机改源码后不重建镜像，`https://:8443` 看到的仍是旧包。三条路按场景选：
+
+| 方式 | 命令 | 何时用 | 代价 |
+|---|---|---|---|
+| **A 挂载宿主目录**（推荐） | `MAG_FRONT_DIST_DIR=/opt/mag-stack/frontend/dist` + `-f compose.front-dist.yml` | 日常迭代 | 需重建一次容器（首次），之后只传文件 + `up -d` |
+| B 覆盖运行中容器 | `docker cp dist/. mag-front:/usr/share/nginx/html/ && docker exec mag-front nginx -s reload` | 紧急热修 | 容器重建即失效，无痕 |
+| C 重建镜像 | `docker compose ... build mag-front` | 正式发版/离线分发 | 慢，但产物可 `docker save` 带走 |
+
+**A 的完整流程**（本机 Windows 构建 → Linux 部署）：
+
+```bash
+# ① 本机构建并投递二选一
+./scripts/pack_front.sh --local-dir /opt/mag-stack/frontend/dist   # 同机 / WSL 内直接落地
+./scripts/pack_front.sh --deploy <user>@<linux-host> --remote-dir /opt/mag-stack/frontend/dist  # 远程
+#    只构建不传：   ./scripts/pack_front.sh
+#    复用已有 dist： ./scripts/pack_front.sh --skip-build --local-dir ...
+
+# ② Linux 上带 override 起（首次会重建容器，约 10s）
+cd <仓库根>
+MAG_FRONT_DIST_DIR=/opt/mag-stack/frontend/dist \
+docker compose --env-file script/docker/.env \
+  -f script/docker/docker-compose.mag-stack.yml \
+  -f script/docker/compose.front-dist.yml up -d --no-deps mag-front
+
+# ③ 验证入口 hash 与本地一致
+curl -sk https://127.0.0.1:8443/ | grep -oE 'assets/[^"]+\.js' | head -1
+```
+
+**后续每次发版**只需 ① 再跑一次（脚本会先清空目录再解压，避免 hash 命名的旧 chunk 堆积），**不用再动 compose**——bind 挂载下 nginx 每次请求都读宿主文件，新包落盘即生效，连 `nginx -s reload` 都不需要（实测写入探针文件后立即 200 命中）。
+
+**Linux 生产模拟栈（`scripts/wsl_linux_prod.sh`）**：默认仍用镜像内 dist；要常态外置，起栈时带上环境变量即可，脚本会自动叠加 override 且保留 18092/18443 端口：
+
+```bash
+MAG_FRONT_DIST_DIR=/opt/mag-stack/frontend/dist ./scripts/wsl_linux_prod.sh
+```
+
+目录约定：**挂到 `/usr/share/nginx/html` 的必须是 dist 内容本身**（`index.html` 直接在该目录下），不能挂 `mag-v2/web` 整个目录。挂载为 `:ro`，nginx 只读；镜像内原 dist 被遮蔽，回滚只需去掉 `-f compose.front-dist.yml` 重启。
+
+> 已实测（WSL Ubuntu 30 容器栈）：`pack_front.sh --local-dir` 解压 1658 个文件/71MB 到 `/opt/mag-stack/frontend/dist` → `up -d --no-deps mag-front` 重建容器（`10b3264cd0db`→`242f2e58ebf0`）→ 端口保持 `18092→80` / `18443→443`、`healthy`、挂载 `bind ... rw=false`；`GET :18092/` 与 `https://:18443/` 均 200，入口 `assets/index-CCmQLNck.js` 与包内一致。
+
 ---
 
 ## 6. 常见故障（Linux 侧速查）

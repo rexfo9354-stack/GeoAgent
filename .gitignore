@@ -10,6 +10,8 @@ mag-v2/backend/**/target/
 mag-v2/web/dist/
 mag-v2/web/node_modules/
 mag-v2/web/.vite/
+# 前端打包产物（scripts/pack_front.sh 输出）
+dist-pkg/
 device-gateway/main.exe
 *.exe
 # 手工回滚留下的二进制副本（面板 exe 替换为 gomanege.exe.prev 这类）

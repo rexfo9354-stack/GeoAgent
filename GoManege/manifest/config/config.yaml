@@ -4,13 +4,14 @@ server:
   name: "GoManege"
 
 # 被管理的设备网关（Go 业务）相关配置
+# 路径统一走 ASCII 别名 E:/GeoAgent/geomag（junction → E:/项目/地磁），避免中文路径问题
 gateway:
   # 网关工程目录（启动 go run 的 cwd）
-  dir: "E:/项目/地磁/device-gateway"
+  dir: "E:/GeoAgent/geomag/device-gateway"
   # 网关配置文件路径（面板只读展示，自动打码 password）
-  configPath: "E:/项目/地磁/device-gateway/manifest/config/config.yaml"
+  configPath: "E:/GeoAgent/geomag/device-gateway/manifest/config/config.yaml"
   # 面板托管网关启动时，将其 stdout/stderr 重定向到的日志文件
-  log: "E:/项目/地磁/logs/gateway.run.log"
+  log: "E:/GeoAgent/geomag/logs/gateway.run.log"
   # 启动命令：固定写绝对路径 go，避免依赖 PATH
   # goExe 为空时面板自动探测 (PATH / GOROOT)
   goExe: "C:/Program Files/Go/bin/go.exe"
@@ -47,20 +48,20 @@ probe:
 
 # Java 平台(mag-server)启停控制与日志文件尾读
 java:
-  logOut: "E:/项目/地磁/logs/mag8083.out.log"
-  logErr: "E:/项目/地磁/logs/mag8083.err.log"
-  jar: "E:/项目/地磁/mag-v2/backend/mag-boot/target/mag-server.jar"
-  dir: "E:/项目/地磁/mag-v2/backend"
+  logOut: "E:/GeoAgent/geomag/logs/mag8083.out.log"
+  logErr: "E:/GeoAgent/geomag/logs/mag8083.err.log"
+  jar: "E:/GeoAgent/geomag/mag-v2/backend/mag-boot/target/mag-server.jar"
+  dir: "E:/GeoAgent/geomag/mag-v2/backend"
   javaExe: "D:/UE_Temp/opencode/jdk21/jdk-21.0.12.1+1/bin/java.exe"
   args: []
   port: 8083
 
 # Vue 前端(mag-web)启停控制
 vue:
-  dir: "E:/项目/地磁/mag-v2/web"
+  dir: "E:/GeoAgent/geomag/mag-v2/web"
   exe: "npm"
   args: ["run", "dev"]
-  log: "E:/项目/地磁/logs/vue5199.out.log"
+  log: "E:/GeoAgent/geomag/logs/vue5199.out.log"
   port: 5199
   probeUrl: "http://127.0.0.1:5199"
 

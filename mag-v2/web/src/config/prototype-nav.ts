@@ -40,7 +40,6 @@ export const NAV_ITEMS: NavItem[] = [
   { path: 'prompt', title: 'Prompt 模板', group: 'agent-admin', groupTitle: '智能体管理', placement: 'system' },
   { path: 'agent-app', title: '应用管理', group: 'agent-admin', groupTitle: '智能体管理', placement: 'system' },
   { path: 'workflow', title: '工作流', group: 'agent-admin', groupTitle: '智能体管理', placement: 'system' },
-  { path: 'multi-agent', title: '多智能体编排', group: 'agent-admin', groupTitle: '智能体管理', placement: 'system' },
   { path: 'model-provider', title: '模型供应商', group: 'agent-admin', groupTitle: '智能体管理', placement: 'system' },
   { path: 'model-usage', title: '模型用量', group: 'agent-admin', groupTitle: '智能体管理', placement: 'system' },
   { path: 'mcp', title: 'MCP 工具', group: 'agent-admin', groupTitle: '智能体管理', placement: 'system' },

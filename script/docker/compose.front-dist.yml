@@ -1,0 +1,22 @@
+# mag-front 静态包外置：用宿主目录替换镜像内置 dist
+#
+# 用途：改前端后不必重建镜像 —— 本机 vite build 出的 dist 传到 Linux 指定目录，
+#       nginx 直接读该目录，重启容器即生效。
+#
+# 用法：
+#   # 1) 传包（见 scripts/pack_front.sh）
+#   # 2) 起容器时叠加本 override
+#   MAG_FRONT_DIST_DIR=/opt/mag-stack/frontend/dist \
+#   docker compose --env-file script/docker/.env \
+#     -f script/docker/docker-compose.mag-stack.yml \
+#     -f script/docker/compose.front-dist.yml \
+#     up -d --no-deps mag-front
+#
+# 注意：
+#   - 目录必须以 /dist 结尾（里面就是 index.html + assets/），不要挂 mag-v2/web 整个目录
+#   - :ro 只读即可；nginx 只读不写。若前端有上传/缓存落盘需求需去掉 :ro
+#   - 挂载后镜像内 /usr/share/nginx/html 的旧 dist 被遮蔽，回滚只需改目录或去掉本 override
+services:
+  mag-front:
+    volumes:
+      - ${MAG_FRONT_DIST_DIR:-/opt/mag-stack/frontend/dist}:/usr/share/nginx/html:ro

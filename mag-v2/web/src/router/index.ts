@@ -35,7 +35,6 @@ const VIEW_COMPONENTS: Record<string, () => Promise<unknown>> = {
   prompt: () => import('@/views/prompt/index.vue'),
   'agent-app': () => import('@/views/agent-app/index.vue'),
   workflow: () => import('@/views/workflow/index.vue'),
-  'multi-agent': () => import('@/views/multi-agent/index.vue'),
   'model-provider': () => import('@/views/model-provider/index.vue'),
   'model-usage': () => import('@/views/model-usage/index.vue'),
   mcp: () => import('@/views/mcp/index.vue'),

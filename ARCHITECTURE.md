@@ -184,7 +184,7 @@ broker：`device-gateway` 账号 @ mqtt-broker:1883；订阅见 `SubscribeTopics
 | mag-mission-service | mag-stack/mag-mission-service (缺省 local tag) | 8087 | 卷 mag-mission-service-logs | — |
 | mag-agent-service | mag-stack/mag-agent-service (缺省 local tag) | 8088 | 卷 mag-agent-service-logs | —（可探 /actuator/health；/agent/v1/catalog 返回编排模式） |
 | mag-knowledge-service | mag-stack/mag-knowledge-service (缺省 local tag) | 8089 | 卷 mag-knowledge-service-logs | （依赖 knowledge-db healthy 起；可探 /actuator/health，X-Mag-Knowledge-Key 鉴权） |
-| mag-front | mag-stack/mag-front | **8092 →80（统一入口）+ 8443 →443（HTTPS，阶段4）** | 镜像内置 dist + 自签证书（scripts/nginx/certs，gen_front_tls.ps1 生成，正式 CA 可挂载覆盖） | — |
+| mag-front | mag-stack/mag-front | **8092 →80（统一入口）+ 8443 →443（HTTPS，阶段4）** | 镜像内置 dist + 自签证书（scripts/nginx/certs，gen_front_tls.ps1 生成，正式 CA 可挂载覆盖）；dist 可外置：`-f script/docker/compose.front-dist.yml` 把宿主目录挂到 `/usr/share/nginx/html`，改前端免重建镜像（见 `DEPLOY_LINUX_OPS.md` §5.1） | — |
 | device-gateway | mag-stack/device-gateway | 8000 / 9090(gRPC 遗留) / 9100(metrics) | — | — |
 | mag-prometheus | prom/prometheus:v2.53.0 | 9091 | 卷 + prometheus.yml(ro) | profile: monitoring |
 | mag-grafana | grafana/grafana:11.1.0 | 3000 | 卷 + provisioning/dashboards(ro) | profile: monitoring |

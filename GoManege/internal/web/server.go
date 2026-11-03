@@ -19,6 +19,7 @@ import (
 
 	"gomanege/internal/cfg"
 	"gomanege/internal/cicdtrace"
+	"gomanege/internal/deploy"
 	"gomanege/internal/logx"
 	"gomanege/internal/monitor"
 	"gomanege/internal/mqttwatch"
@@ -66,6 +67,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/cicd", s.apiCICD)
 	mux.HandleFunc("GET /api/cicd/overview", s.apiCICDOverview)
 	mux.HandleFunc("GET /api/cicd/deploy-history", s.apiCICDDeployHistory)
+	mux.HandleFunc("GET /api/deploy/plan", s.apiDeployPlan)
+	mux.HandleFunc("GET /api/deploy/status", s.apiDeployStatus)
+	mux.HandleFunc("POST /api/deploy/run", s.postDeployRun)
+	mux.HandleFunc("POST /api/deploy/cancel", s.postDeployCancel)
 	mux.HandleFunc("GET /ws/stream", s.wsStream)
 
 	mux.HandleFunc("POST /api/mqtt/publish", s.postMQTTPublish)
@@ -832,6 +837,94 @@ func resolvePath(p string) (string, error) {
 		cur = parent
 	}
 	return "", os.ErrNotExist
+}
+
+// ------------------------------ Deploy APIs ------------------------------
+
+// apiDeployPlan 部署流水线定义（全平台）+ 当前执行状态 + 最近 run 列表。
+func (s *Server) apiDeployPlan(w http.ResponseWriter, _ *http.Request) {
+	platform := runtime.GOOS
+	pipelines := make([]map[string]any, 0, 8)
+	for _, p := range deploy.All() {
+		stages := make([]map[string]any, 0, len(p.Stages))
+		for _, st := range p.Stages {
+			stages = append(stages, map[string]any{
+				"id": st.ID, "name": st.Name, "note": st.Note,
+				"cmd": strings.Join(st.Cmd, " "), "timeoutMin": st.TimeoutMin,
+			})
+		}
+		pipelines = append(pipelines, map[string]any{
+			"id": p.ID, "title": p.Title, "desc": p.Desc,
+			"platform": p.Platform, "usable": p.Platform == platform,
+			"stages": stages,
+		})
+	}
+	var cur *deploy.RunView
+	if c := deploy.Default.Current(); c != nil {
+		snap := c.Snapshot()
+		cur = &snap
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"platform":  platform,
+		"pipelines": pipelines,
+		"current":   cur,
+		"recent":    deploy.Default.Recent(10),
+	})
+}
+
+// apiDeployStatus 当前 run 状态 + 日志尾部（running 时前端 1-2s 轮询）。
+func (s *Server) apiDeployStatus(w http.ResponseWriter, r *http.Request) {
+	tail, _ := strconv.Atoi(r.URL.Query().Get("tail"))
+	if tail <= 0 || tail > 2000 {
+		tail = 200
+	}
+	var cur *deploy.RunView // 无 run 时序列化为 null
+	if c := deploy.Default.Current(); c != nil {
+		snap := c.Snapshot()
+		logLines := c.LogTail(tail)
+		cur = &snap
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "running": true, "run": cur, "log": logLines,
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "running": false, "run": nil,
+		"log":    []string{},
+		"recent": deploy.Default.Recent(5),
+	})
+}
+
+// postDeployRun 触发流水线：body {pipeline:"linux-front", stages?:["front-build"]}。
+func (s *Server) postDeployRun(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Pipeline string   `json:"pipeline"`
+		Stages   []string `json:"stages"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, "body 解析失败")
+		return
+	}
+	if strings.TrimSpace(req.Pipeline) == "" {
+		writeErr(w, "pipeline 不能为空")
+		return
+	}
+	run, err := deploy.Default.Start(req.Pipeline, req.Stages)
+	if err != nil {
+		writeErr(w, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "run": run})
+}
+
+// postDeployCancel 取消当前 run。
+func (s *Server) postDeployCancel(w http.ResponseWriter, _ *http.Request) {
+	if err := deploy.Default.Cancel(); err != nil {
+		writeErr(w, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // ------------------------------ helpers ------------------------------
