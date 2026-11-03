@@ -5,9 +5,9 @@
 ## 1. 总量与分布
 | 维度 | 数据 |
 |---|---|
-| Controller | 98 个 |
-| 端点总数 | **568** |
-| HTTP 动词 | GET 261 · POST 186 · PUT 70 · DELETE 51 |
+| Controller | 99 个 |
+| 端点总数 | **575** |
+| HTTP 动词 | GET 264 · POST 190 · PUT 70 · DELETE 51 |
 
 **按模块：**
 
@@ -20,18 +20,18 @@
 | `mag-module-system` | 147 |
 | `mag-module-workflow` | 61 |
 | `mag-security` | 6 |
-| `other` | 299 |
+| `other` | 306 |
 
 **按路径前缀 TOP：**
 
 ```
 mag/model                                    37
 model/v1                                     33
-agent/v1                                     28
+agent/v1                                     30
 mag/agent                                    22
+knowledge/v1                                 21
 system/user                                  20
-knowledge/v1                                 18
-mag/knowledge                                17
+mag/knowledge                                19
 workflow/task                                16
 system/dict                                  15
 system/role                                  15
@@ -44,7 +44,7 @@ workflow/definition                          13
 |---|---|
 | 集合资源（同路径多动词复用） | 52 |
 | 动作型/列表型端点（list / export / getInfo / sync…） | 105 |
-| 标准资源 路径参数 `{…Id}` 结尾形态估算 | 127 |
+| 标准资源 路径参数 `{…Id}` 结尾形态估算 | 129 |
 
 > 深度风格评价与瑕疵清单见 §3/§4（手写节，人工维护）。
 
@@ -374,7 +374,7 @@ workflow/definition                          13
 | POST | `/auth/switch-tenant` | AuthController.switchTenant |
 | GET | `/auth/tenants` | AuthController.tenants |
 
-### `other`（299）
+### `other`（306）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
@@ -387,6 +387,8 @@ workflow/definition                          13
 | POST | `/agent/v1/dispatch/run` | MagAgentApiController.dispatchRun |
 | GET | `/agent/v1/dispatch/status` | MagAgentApiController.dispatchStatus |
 | POST | `/agent/v1/duty/briefing` | MagAgentApiController.dutyBriefing |
+| POST | `/agent/v1/eval/faithfulness` | MagAgentApiController.evalFaithfulness |
+| GET | `/agent/v1/gis/commands/catalog` | GisSceneCommandController.catalog |
 | GET | `/agent/v1/marketplace/tools` | MagToolMarketplaceController.list |
 | GET | `/agent/v1/marketplace/tools/{id}` | MagToolMarketplaceController.get |
 | POST | `/agent/v1/marketplace/tools/{id}/install` | MagToolMarketplaceController.install |
@@ -422,9 +424,12 @@ workflow/definition                          13
 | POST | `/knowledge/v1/documents/{id}/reembed` | MagKnowledgeController.reembed |
 | GET | `/knowledge/v1/eval/cases` | MagEvalController.cases |
 | POST | `/knowledge/v1/eval/cases` | MagEvalController.createCase |
+| POST | `/knowledge/v1/eval/cases/batch` | MagEvalController.batchCases |
 | DELETE | `/knowledge/v1/eval/cases/{id}` | MagEvalController.deleteCase |
 | POST | `/knowledge/v1/eval/run` | MagEvalController.run |
+| POST | `/knowledge/v1/eval/run/matrix` | MagEvalController.runMatrix |
 | GET | `/knowledge/v1/eval/runs` | MagEvalController.runs |
+| GET | `/knowledge/v1/eval/runs/batch/{batchId}` | MagEvalController.batch |
 | GET | `/knowledge/v1/eval/runs/{id}` | MagEvalController.runDetail |
 | POST | `/knowledge/v1/search` | MagKnowledgeController.search |
 | POST | `/knowledge/v1/search/debug` | MagKnowledgeController.searchDebug |
@@ -518,7 +523,9 @@ workflow/definition                          13
 | POST | `/mag/knowledge/eval/cases` | MagKnowledgeBffController.evalCaseCreate |
 | DELETE | `/mag/knowledge/eval/cases/{id}` | MagKnowledgeBffController.evalCaseDelete |
 | POST | `/mag/knowledge/eval/run` | MagKnowledgeBffController.evalRun |
+| POST | `/mag/knowledge/eval/run/matrix` | MagKnowledgeBffController.evalRunMatrix |
 | GET | `/mag/knowledge/eval/runs` | MagKnowledgeBffController.evalRuns |
+| GET | `/mag/knowledge/eval/runs/batch/{batchId}` | MagKnowledgeBffController.evalBatch |
 | GET | `/mag/knowledge/eval/runs/{id}` | MagKnowledgeBffController.evalRunDetail |
 | POST | `/mag/knowledge/search` | MagKnowledgeBffController.search |
 | POST | `/mag/knowledge/search/debug` | MagKnowledgeBffController.searchDebug |

@@ -56,7 +56,10 @@ jobs:
         run: mvn -B test
       - name: Inventory gate (api_inventory vs docs 产物)
         working-directory: mag-v2/backend/scripts
-        run: python3 api_inventory_scan.py --check
+        # 新增/删除 Controller 端点后必须重生成清单：
+        #   cd mag-v2/backend/scripts && python3 api_inventory_scan.py
+        # 然后把 mag-v2/docs/api_inventory.json 与 API_INVENTORY.md 一并提交
+        run: python3 api_inventory_scan.py --check || (echo "❌ 接口清单文档过期：请在 mag-v2/backend/scripts 运行 python3 api_inventory_scan.py 并提交 mag-v2/docs/ 下两个生成物" && exit 1)
       - name: Golden drift gate (KNOWN_DRIFT ↔ 内置默认 ↔ BASELINE.md 三向一致)
         working-directory: mag-v2/backend/scripts
         run: python3 golden_drift_sync.py --check

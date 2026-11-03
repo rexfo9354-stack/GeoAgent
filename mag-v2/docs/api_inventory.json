@@ -1898,6 +1898,13 @@
  },
  {
   "module": "other",
+  "class": "GisSceneCommandController",
+  "method": "catalog",
+  "verb": "GET",
+  "path": "/agent/v1/gis/commands/catalog"
+ },
+ {
+  "module": "other",
   "class": "MagAgentApiController",
   "method": "catalog",
   "verb": "GET",
@@ -1958,6 +1965,13 @@
   "method": "dutyBriefing",
   "verb": "POST",
   "path": "/agent/v1/duty/briefing"
+ },
+ {
+  "module": "other",
+  "class": "MagAgentApiController",
+  "method": "evalFaithfulness",
+  "verb": "POST",
+  "path": "/agent/v1/eval/faithfulness"
  },
  {
   "module": "other",
@@ -2613,6 +2627,13 @@
  {
   "module": "other",
   "class": "MagEvalController",
+  "method": "batchCases",
+  "verb": "POST",
+  "path": "/knowledge/v1/eval/cases/batch"
+ },
+ {
+  "module": "other",
+  "class": "MagEvalController",
   "method": "deleteCase",
   "verb": "DELETE",
   "path": "/knowledge/v1/eval/cases/{id}"
@@ -2627,9 +2648,23 @@
  {
   "module": "other",
   "class": "MagEvalController",
+  "method": "runMatrix",
+  "verb": "POST",
+  "path": "/knowledge/v1/eval/run/matrix"
+ },
+ {
+  "module": "other",
+  "class": "MagEvalController",
   "method": "runs",
   "verb": "GET",
   "path": "/knowledge/v1/eval/runs"
+ },
+ {
+  "module": "other",
+  "class": "MagEvalController",
+  "method": "batch",
+  "verb": "GET",
+  "path": "/knowledge/v1/eval/runs/batch/{batchId}"
  },
  {
   "module": "other",
@@ -2802,9 +2837,23 @@
  {
   "module": "other",
   "class": "MagKnowledgeBffController",
+  "method": "evalRunMatrix",
+  "verb": "POST",
+  "path": "/mag/knowledge/eval/run/matrix"
+ },
+ {
+  "module": "other",
+  "class": "MagKnowledgeBffController",
   "method": "evalRuns",
   "verb": "GET",
   "path": "/mag/knowledge/eval/runs"
+ },
+ {
+  "module": "other",
+  "class": "MagKnowledgeBffController",
+  "method": "evalBatch",
+  "verb": "GET",
+  "path": "/mag/knowledge/eval/runs/batch/{batchId}"
  },
  {
   "module": "other",
