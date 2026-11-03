@@ -104,6 +104,9 @@ if ($T.Host) { $env:DOCKER_HOST = $T.Host }
 
 # E3.5 告警兜底标记：try 内任一异常/超时/提前 exit 都不会走到置 true，finally 据此判断是否写失败现场。
 $script:deployOk = $false
+# run#62 教训：脚本从快照处抛异常后 job 仍被判 success（cmd 包装吞掉退出码），
+# 于是记下首个异常，finally 之后显式 exit 1，让 CI 变红。
+$script:deployErr = $null
 
 try {
     # 账本默认落在 repo 内；CI 在 runner 工作区里执行时用 MAG_DEPLOY_HISTORY 指回仓库里的规范路径，
@@ -586,6 +589,11 @@ cat <&3
         if ($T.Label -eq 'local') {
             Write-Host '→ 部署前数据库快照(9 库,fail-closed)…' -ForegroundColor Cyan
             $snapLog = Join-Path (Split-Path -Parent $PSScriptRoot) 'logs\predeploy_snapshot.log'
+            # logs/ 在 .gitignore 里，CI 干净 checkout 没有该目录；不先建目录会让 `*> $snapLog`
+            # 以 DirectoryNotFoundException 终止脚本——run#62 实测：镜像已构建完，容器一个没切，
+            # job 还被判 success。这里先 ensure 目录。
+            $snapLogDir = Split-Path -Parent $snapLog
+            if (-not (Test-Path $snapLogDir)) { New-Item -ItemType Directory -Path $snapLogDir -Force | Out-Null }
             $pref = $ErrorActionPreference
             $ErrorActionPreference = 'Continue'
             & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'backup_data.ps1') -Keep 14 *> $snapLog
@@ -649,6 +657,9 @@ cat <&3
             exit 2
         }
     }
+} catch {
+    # 只记不抛：真正抛出去会被 cmd 包装吞掉退出码（run#62）。统一在 finally 之后 exit 1。
+    $script:deployErr = $_
 } finally {
     if ($prevHost -ne $null) { $env:DOCKER_HOST = $prevHost } else { Remove-Item Env:\DOCKER_HOST -ErrorAction SilentlyContinue }
 
@@ -661,15 +672,23 @@ cat <&3
             if (-not (Test-Path $alertDir)) { New-Item -ItemType Directory -Path $alertDir -Force | Out-Null }
             $ts  = Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz'
             $iso = Get-Date -Format 'yyyyMMdd_HHmmss'
+            $reason = if ($script:deployErr) { "deploy aborted: " + $script:deployErr.Exception.Message } else { 'deploy aborted (exception/timeout/kill); see CI run log' }
             $alertBody = @(
                 "status  : failed-or-cancelled"
                 "version : $Version"
                 "time    : $ts"
-                "reason  : deploy aborted (exception/timeout/kill); see CI run log"
+                "reason  : $reason"
             )
             Set-Content -Path (Join-Path $alertDir ("fail_{0}_aborted.txt" -f $iso)) -Value $alertBody -Encoding UTF8
         } catch {
             # 告警兜底自身失败也吞掉，不影响主流程
         }
     }
+}
+
+# 退出码收口：异常必须让 CI 变红，否则「镜像构建完但容器没切」会被当成部署成功。
+if ($script:deployErr) {
+    Write-Host ("✘ 部署异常终止: " + $script:deployErr.Exception.Message) -ForegroundColor Red
+    Write-Host ("   位置: " + $script:deployErr.InvocationInfo.PositionMessage) -ForegroundColor DarkGray
+    exit 1
 }
