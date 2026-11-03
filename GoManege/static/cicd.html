@@ -103,10 +103,9 @@ body::before {
 .arch-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .arch-edge { fill: none; stroke: rgba(29,36,51,0.16); stroke-width: 1.3; }
 .arch-edge.guide { stroke: #3a6bff; stroke-width: 2.2; }
-/* 蚂蚁线：已走过(done)=匀速流动 · 正在走(run)=琥珀加速 · 预计路径(ahead)=虚线缓流 */
-.arch-edge.guide.done { stroke-dasharray: 8 5; animation: arch-dash 1.1s linear infinite; }
+/* 蚂蚁线只在「正在行进」的边(run)与失败边(fail)流动；走完的边(done)静止高亮；默认全灰无动效 */
+.arch-edge.guide.done { stroke-dasharray: none; }
 .arch-edge.guide.run { stroke: #f59e0b; stroke-dasharray: 6 4; stroke-width: 2.6; animation: arch-dash 0.55s linear infinite; }
-.arch-edge.guide.ahead { stroke-dasharray: 7 5; animation: arch-dash 0.9s linear infinite; }
 .arch-edge.guide.fail { stroke: #ef4444; stroke-dasharray: 6 4; animation: arch-dash 0.7s linear infinite; }
 .arch-node.dim { opacity: 0.34; }
 .arch-node rect { fill: #fff; stroke: rgba(29,36,51,0.16); stroke-width: 1.2; }
@@ -1028,6 +1027,14 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
     if (name === 'mag-algo-ppigrf') return '';
     return 'backend';
   }
+  /* 部署控制台 pipeline → 手工链路节点映射。all = 整条流水线粗粒度；byStage = 阶段级推进 */
+  function manualNodeMap(pid) {
+    if (pid.indexOf('win-') === 0) return { all: ['GM1', 'GM2'], byStage: {} };
+    if (pid === 'linux-front') return { all: ['F1', 'F2', 'F3', 'F4', 'F5'], byStage: { 'front-build': ['F1'], 'front-deploy': ['F2', 'F3', 'F4'] } };
+    if (pid === 'linux-stack') return { all: ['F4', 'F5'], byStage: { 'stack-up': ['F4'], 'stack-health': ['F5'] } };
+    if (pid === 'linux-restore' || pid === 'linux-frontimg') return { all: ['F5'], byStage: {} };
+    return { all: [], byStage: {} };
+  }
   function findPipe(pipelines, sha) {
     if (!sha) return null;
     var hits = pipelines.filter(function (p) { return (p.sha || '').toLowerCase() === sha.toLowerCase(); });
@@ -1140,25 +1147,46 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
       else cdState = 'run';
       if (cdOn && jobs.length && jobs.some(function (n) { return jobStatus(pipe, n) !== 'done'; }) && cdState === 'done') cdState = 'ahead';
     }
-    var on = { A: true, A1: true,
-      GM1: true, GM2: true, F1: true, F2: true, F3: true, F4: true, F5: true };
-    if (gateJobs.indexOf('backend') >= 0) { on.J1 = true; on.B1 = true; }
-    if (gateJobs.indexOf('frontend') >= 0) { on.J2 = true; on.B2 = true; }
-    if (gateJobs.indexOf('go') >= 0) { on.J2 = true; on.B3 = true; }
-    modules.forEach(function (m) { on['M:' + m] = true; });
-    if (cdOn) {
-      on.J3 = true; on.D1 = true; on.D2 = true; on.D3 = true; on.D4 = true; on.D5 = true;
-      on.W1 = true; on.W2 = true;
-      if (cdState === 'fail') on.D7 = true; else on.D6 = true;
-    }
+    /* 状态模型：默认全灰 → 流程走到哪个节点哪个节点才点亮；
+       蚂蚁线只出现在正在行进(run)与失败(fail)的边上。 */
+    function lit(s) { return (s === 'ahead' || s === 'skip') ? 'dim' : s; }
+    function litCd(s) { return (s === 'off' || s === 'ahead') ? 'dim' : s; }
+
+    /* 手工链路：默认灰，仅当「部署流水线控制台」有运行记录时按阶段点亮 */
+    var manualSt = {};
+    (function () {
+      var r = DEPLOY.lastRun;
+      if (!r || !r.pipeline) return;
+      var map = manualNodeMap(r.pipeline);
+      var stages = r.stages || [];
+      function apply(nodes, st) {
+        nodes.forEach(function (id) {
+          var cur = manualSt[id];
+          if (cur === 'fail') return;             // 失败态优先级最高
+          if (cur === 'run' && st === 'done') return;
+          manualSt[id] = st;
+        });
+      }
+      if (r.status === 'running') apply(map.all, 'run');
+      else if (r.status === 'fail') apply(map.all, 'fail');
+      else if (r.status === 'ok') apply(map.all, 'done');
+      /* 按阶段推进：完成的阶段 done，正在跑的阶段 run/fail，未到的阶段保持灰 */
+      stages.forEach(function (s) {
+        var ns = map.byStage[s.id];
+        if (!ns) return;
+        if (s.status === 'ok') apply(ns, 'done');
+        else if (s.status === 'running') apply(ns, 'run');
+        else if (s.status === 'fail') apply(ns, 'fail');
+      });
+    })();
 
     function stateOf(id) {
-      if (!on[id]) return 'dim';
-      if (id === 'GM1' || id === 'GM2' || id === 'F1' || id === 'F2' || id === 'F3' || id === 'F4' || id === 'F5') return 'manual';
-      if (id === 'A' || id === 'A1') return 'done';
-      if (id === 'J1' || id === 'B1') return jobStatus(pipe, 'backend');
-      if (id === 'B2') return jobStatus(pipe, 'frontend');
-      if (id === 'B3') return jobStatus(pipe, 'go');
+      if (manualSt[id]) return manualSt[id];
+      if (id === 'GM1' || id === 'GM2' || id === 'F1' || id === 'F2' || id === 'F3' || id === 'F4' || id === 'F5') return 'dim';
+      if (id === 'A' || id === 'A1') return pipe ? 'done' : 'dim';
+      if (id === 'J1' || id === 'B1') return lit(jobStatus(pipe, 'backend'));
+      if (id === 'B2') return lit(jobStatus(pipe, 'frontend'));
+      if (id === 'B3') return lit(jobStatus(pipe, 'go'));
       if (id === 'J2') {
         var parts = [];
         if (gateJobs.indexOf('frontend') >= 0) parts.push(jobStatus(pipe, 'frontend'));
@@ -1166,20 +1194,19 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
         if (parts.indexOf('fail') >= 0) return 'fail';
         if (parts.indexOf('run') >= 0) return 'run';
         if (parts.length && parts.every(function (s) { return s === 'done'; })) return 'done';
-        return 'ahead';
+        return 'dim';
       }
       if (id.indexOf('M:') === 0) {
         if (!cdOn) {
           var mj = moduleJob(id.slice(2));
-          var st = mj ? jobStatus(pipe, mj) : 'done';
-          return st === 'skip' ? 'ahead' : st;
+          return lit(mj ? jobStatus(pipe, mj) : 'done');
         }
-        return cdState;
+        return litCd(cdState);
       }
       if (id === 'D7') return cdState === 'fail' ? 'fail' : 'dim';
-      if (id === 'D6') return cdState === 'fail' ? 'dim' : cdState;
-      if (id === 'W1' || id === 'W2') return cdState === 'fail' ? 'dim' : cdState;
-      return cdState;
+      if (id === 'D6') return cdState === 'fail' ? 'dim' : litCd(cdState);
+      if (id === 'W1' || id === 'W2') return cdState === 'fail' ? 'dim' : litCd(cdState);
+      return litCd(cdState);
     }
 
     var nodes = [
@@ -1290,8 +1317,8 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
       var key = e[0] + '|' + e[1];
       var sa = stateOf(e[0]), sb = stateOf(e[1]);
       var guide = !side[key] && sa !== 'dim' && sb !== 'dim';
-      var cls = guide ? ('guide ' + (sb === 'dim' ? sa : sb)) : '';
-      var color = !guide ? 'url(#arch-arrow-dim)' : (sb === 'fail' ? 'url(#arch-arrow-fail)' : (sb === 'run' ? 'url(#arch-arrow-run)' : ((sb === 'manual' || sa === 'manual') ? 'url(#arch-arrow-manual)' : 'url(#arch-arrow)')));
+      var cls = guide ? ('guide ' + sb) : '';
+      var color = !guide ? 'url(#arch-arrow-dim)' : (sb === 'fail' ? 'url(#arch-arrow-fail)' : (sb === 'run' ? 'url(#arch-arrow-run)' : 'url(#arch-arrow)'));
       var x1 = a.x + NW, y1 = a.y + NH / 2, x2 = b.x, y2 = b.y + NH / 2;
       if (a.col > b.col) { x1 = a.x; x2 = b.x + NW; }
       var mx = (x1 + x2) / 2;
@@ -1337,11 +1364,11 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
     if (!trace.deploy) text += ' · 该分支只跑 CI';
     else if (!services.length) text += ' · 无应用变更，不进入 CD';
     else if (failed) text += ' · CI 失败，链路停在闸门';
-    else if (!pipe) text += ' · 已提交，流水线尚未出现，虚线是预计路径';
+    else if (!pipe) text += ' · 已提交，等待流水线启动';
     else if (cdState === 'fail') text += ' · deploy 失败，回滚分支已点亮';
     else if (cdState === 'done') text += ' · 发布链路已走完';
     else if (cdState === 'run') text += ' · 正在沿这条链路发布';
-    else text += ' · 虚线是这次提交要走的链路';
+    else text += ' · CI 链路已走完，未进入发布段';
     cap.textContent = text;
   }
 
@@ -1424,6 +1451,13 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d || d.ok === false) { schedulePoll(15000); return; }
+        /* 记录最近一次手工部署运行，供架构图手工链路点亮；变化时重绘 */
+        var snap = d.run ? JSON.stringify({ p: d.run.pipeline, s: d.run.status, g: (d.run.stages || []).map(function (x) { return x.id + ':' + x.status; }) }) : '';
+        if (snap !== DEPLOY.lastSnap) {
+          DEPLOY.lastSnap = snap;
+          DEPLOY.lastRun = d.run || null;
+          rerenderArch();
+        }
         var badge = $('deploy-badge');
         if (d.running && d.run) {
           DEPLOY.running = true;
@@ -1495,6 +1529,7 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
   var LAST_DATA = null;
   function rerenderPipelines() { if (LAST_DATA) renderPipelines(LAST_DATA); }
   window.rerenderPipelines = rerenderPipelines;
+  function rerenderArch() { if (LAST_DATA) renderArch(LAST_DATA); }
 
   function loadData() {
     fetch('/api/cicd/overview', { cache: 'no-store' })
