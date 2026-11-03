@@ -70,3 +70,6 @@ cicd-monitor-dashboard/
 
 # Windows 保留名残留：脚本里 `> nul` 在 Git Bash 下会真的建出 15B 的空文件，删不掉也提交不得
 /nul
+
+# MPS/IDE 构建产物（根目录 target/，勿入库）
+/target/
