@@ -37,6 +37,10 @@ SKIP_GLOBS = [
     "*.jar", "*.war", "*.zip", "*.tar", "*.gz", "*.7z", "*.exe", "*.dll",
     "*.woff", "*.woff2", "*.ttf", "*.eot", "*.mp4", "*.shp", "*.dbf", "*.shx",
     "*.prj", "*.cpg", "*.pyc",
+    # GeoServer 运行时自写文件：digest1 是随机加盐单向摘要，每次 GeoServer
+    # 持久化都会变值 → 指纹必变，棘轮永远追不上（run#59/#61 连续误拦）。
+    # 摘要不可逆、非明文口令，目录纳入跳过。
+    "geoserver_data/security/*",
 ]
 
 # 这个文件自身会命中所有规则文本，必须跳过

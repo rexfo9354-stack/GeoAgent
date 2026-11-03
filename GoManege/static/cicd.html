@@ -1197,6 +1197,7 @@ footer { padding: 16px 0; border-top: 1px solid var(--rule); font-size: 12px; co
         return 'dim';
       }
       if (id.indexOf('M:') === 0) {
+        if (id === 'M:__none__') return 'dim'; /* 占位节点：无模块时保持灰，不跟闸门状态 */
         if (!cdOn) {
           var mj = moduleJob(id.slice(2));
           return lit(mj ? jobStatus(pipe, mj) : 'done');
