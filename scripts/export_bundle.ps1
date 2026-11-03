@@ -84,6 +84,9 @@ if (-not $SkipImages) {
         @{ ref='mag-stack/mag-stream-service:local';    file='mag-stack__mag-stream-service_local.tar' }
         @{ ref='mag-stack/mag-agent-service:local';     file='mag-stack__mag-agent-service_local.tar' }
         @{ ref='mag-stack/mag-knowledge-service:local'; file='mag-stack__mag-knowledge-service_local.tar' }
+        @{ ref='mag-stack/mag-model-gateway:local';     file='mag-stack__mag-model-gateway_local.tar' }
+        @{ ref='mag-stack/mag-mcp-server:local';        file='mag-stack__mag-mcp-server_local.tar' }
+        @{ ref='mag-stack/mag-algo-ppigrf:local';       file='mag-stack__mag-algo-ppigrf_local.tar' }
         @{ ref='mag-stack/mag-front:local';             file='mag-stack__mag-front_local.tar' }
         @{ ref='mag-stack/device-gateway:local';        file='mag-stack__device-gateway_local.tar' }
         @{ ref='mysql:8.4';                             file='mysql_8.4.tar' }
@@ -94,6 +97,11 @@ if (-not $SkipImages) {
         @{ ref='kartoza/geoserver:2.25.0';              file='kartoza__geoserver_2.25.0.tar' }
         @{ ref='prom/prometheus:v2.53.0';               file='prom__prometheus_v2.53.0.tar' }
         @{ ref='grafana/grafana:11.1.0';                file='grafana__grafana_11.1.0.tar' }
+        # 2026-11-03 补：对象存储 + 全链路追踪（compose 默认栈已含）
+        @{ ref='minio/minio:RELEASE.2024-09-13T20-26-02Z'; file='minio__minio_RELEASE.2024-09-13T20-26-02Z.tar' }
+        @{ ref='minio/mc:RELEASE.2024-09-16T17-43-14Z';    file='minio__mc_RELEASE.2024-09-16T17-43-14Z.tar' }
+        @{ ref='otel/opentelemetry-collector-contrib:0.111.0'; file='otel__opentelemetry-collector-contrib_0.111.0.tar' }
+        @{ ref='grafana/tempo:2.6.1';                   file='grafana__tempo_2.6.1.tar' }
     )
     foreach ($im in $images) {
         $tgt = Join-Path $OutDir ('images\' + $im.file)

@@ -395,6 +395,14 @@ public class MagHybridSearchService {
         return normalizeMode(mode);
     }
 
+    /**
+     * 重排是否真的可用（mode=cross_encoder 且 rerank 服务可达）。
+     * 评测的 rerank 开关在不可用时是空转的 —— 矩阵对比要把这件事显式告诉调用方，别让人误读成"重排无效"。
+     */
+    public boolean rerankActive() {
+        return crossEncoder.enabled();
+    }
+
     private String normalizeMode(String mode) {
         String raw = mode == null || mode.isBlank() ? props.getSearch().getDefaultMode() : mode;
         if (raw == null || raw.isBlank()) {

@@ -1,0 +1,40 @@
+# Grafana Tempo（mag-tempo）：单机 local 后端，Trace 留存 7 天。
+# 查询入口：Grafana → Explore → 数据源 Tempo（uid=tempo），或 http://127.0.0.1:13200
+# 容量提示：local 后端把 block 落在卷 mag-tempo-data，单机压测前先评估磁盘。
+
+server:
+  http_listen_port: 3200
+  grpc_listen_port: 9095
+  log_level: warn
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+ingester:
+  # 缩短 block 切割周期，单机小流量下更容易尽快可查
+  max_block_duration: 5m
+  trace_idle_period: 10s
+  flush_check_period: 10s
+
+compactor:
+  compaction:
+    # 7 天留存；改大需同步评估磁盘
+    block_retention: 168h
+    compacted_block_retention: 1h
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+# 单机不启用 metrics_generator（traces-to-metrics），避免额外内存与 remote_write 依赖。
+# 需要时按 Tempo 文档补 metrics_generator + prometheus remote_write 指向 mag-prometheus。

@@ -31,6 +31,19 @@ export type AgentChatResult = {
   };
   observations?: Array<{ seq: number; tool: string; ok: boolean; data?: unknown; error?: string }>;
   dify?: { status: string; note?: string; snippet?: string };
+  /** 断言级忠实度（仅引用校验通过且有知识命中时出现） */
+  faithfulness?: {
+    claimCount: number;
+    supported: number;
+    partial: number;
+    unsupported: number;
+    uncited: number;
+    supportRate: number;
+    groundedRate: number;
+    mode: string;
+    verdict: 'OK' | 'LOW_FAITHFULNESS' | 'EMPTY';
+    claims?: Array<{ text: string; refs: number[]; label: string; coverage: number; reason: string }>;
+  };
   answer: string;
   messages?: AgentChatMessage[];
   durationMs?: number;

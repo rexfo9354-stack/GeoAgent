@@ -6,10 +6,18 @@ import {
   evalCases,
   evalRun,
   evalRunDetail,
+  evalRunMatrix,
   evalRuns,
   knowledgeList
 } from '@/api/mag/knowledge';
-import type { EvalCase, EvalRun, EvalRunItem, KnowledgeDocument } from '@/api/mag/knowledge';
+import type {
+  EvalCase,
+  EvalMatrixResult,
+  EvalRun,
+  EvalRunItem,
+  EvalRunResult,
+  KnowledgeDocument
+} from '@/api/mag/knowledge';
 import { toastOk, toastErr, confirmDelete } from '@/utils/admin';
 
 const cases = ref<EvalCase[]>([]);
@@ -38,6 +46,26 @@ const stat = computed(() => {
       ? runs.value.reduce((s, r) => s + (Number(r.hitRate) || 0), 0) / runs.value.length
       : 0;
   return { total, latest, best, avg, runs: runs.value.length };
+});
+
+/** 最近一次运行的 Recall@k 曲线（老记录没有 metrics，回退成空） */
+const latestCurve = computed(() => {
+  const latest = stat.value.latest;
+  if (!latest?.metrics) return [] as { k: string; recall: number; ndcg: number }[];
+  try {
+    const m = JSON.parse(latest.metrics) as {
+      recall?: Record<string, number>;
+      ndcgAtK?: Record<string, number>;
+    };
+    const keys = Object.keys(m.recall || {});
+    return keys.map((k) => ({
+      k,
+      recall: Number(m.recall?.[k] ?? 0),
+      ndcg: Number(m.ndcgAtK?.[k] ?? 0)
+    }));
+  } catch {
+    return [] as { k: string; recall: number; ndcg: number }[];
+  }
 });
 
 /** 趋势：按时间正序取最近 20 次 */
@@ -187,7 +215,7 @@ async function onRun() {
   running.value = true;
   try {
     const r = await evalRun();
-    const d = r.data;
+    const d: EvalRunResult = r.data;
     toastOk(`评测完成：${d.top1Hits}/${d.total} 命中（${(Number(d.hitRate) * 100).toFixed(1)}%）`);
     detailMeta.value = { id: d.runId, tenantId: 0, total: d.total, top1Hits: d.top1Hits, hitRate: Number(d.hitRate) };
     detailItems.value = d.detail || [];
@@ -216,6 +244,53 @@ async function onRunDetail(row: EvalRun) {
   } catch (e) {
     toastErr(e, '加载详情失败');
   }
+}
+
+// ---------- 配置矩阵（dense / hybrid × 重排开关） ----------
+const matrixVisible = ref(false);
+const matrixLoading = ref(false);
+const matrix = ref<EvalMatrixResult | null>(null);
+
+const matrixRuns = computed(() => matrix.value?.runs ?? []);
+const matrixKs = computed(() => matrix.value?.ks ?? []);
+
+/** 一次跑完 modes × rerankOptions，结果共享 batchId，表格里横向对比 */
+async function onMatrix() {
+  matrixLoading.value = true;
+  try {
+    const r = await evalRunMatrix({
+      modes: ['dense', 'hybrid'],
+      rerankOptions: [false, true],
+      topK: 5,
+      ks: [1, 3, 5]
+    });
+    matrix.value = r.data;
+    matrixVisible.value = true;
+    toastOk(`矩阵评测完成：${r.data?.runs?.length ?? 0} 个配置`);
+    await loadRuns();
+  } catch (e) {
+    toastErr(e, '配置矩阵评测失败');
+  } finally {
+    matrixLoading.value = false;
+  }
+}
+
+function recallCell(row: Record<string, any> | undefined, k: number) {
+  const curve = row?.recallCurve as Record<string, number> | undefined;
+  const v = curve?.[String(k)];
+  return v == null ? '—' : pct(Number(v));
+}
+
+function isBest(row: Record<string, any>): boolean {
+  const b = matrix.value?.best;
+  return !!b && b.runId != null && b.runId === row.runId;
+}
+
+/** 用例标注了几个正例（多个才让 Recall@K 有别于 hit@k） */
+function caseTargetCount(c: EvalCase) {
+  if (c.expectedTitles?.length) return c.expectedTitles.length;
+  if (c.expectedDocumentIds?.length) return c.expectedDocumentIds.length;
+  return c.expectedTitle ? 1 : 0;
 }
 
 function pct(v: number) {
@@ -249,6 +324,9 @@ onMounted(() => {
         <div class="dif-head-actions">
           <el-button size="small" @click="onImportOpen">批量导入</el-button>
           <el-button size="small" @click="onCaseOpen">新增用例</el-button>
+          <el-button size="small" :loading="matrixLoading" :disabled="!cases.length" @click="onMatrix">
+            配置矩阵
+          </el-button>
           <el-button type="primary" size="small" :loading="running" :disabled="!cases.length" @click="onRun">
             运行评测
           </el-button>
@@ -278,6 +356,16 @@ onMounted(() => {
           <div class="dif-stat-ext">top1 命中率</div>
         </div>
       </div>
+      <div v-if="latestCurve.length" class="recall-curve">
+        <span class="recall-label">最近一次 Recall@k / nDCG@k</span>
+        <div v-for="c in latestCurve" :key="c.k" class="recall-chip">
+          <span class="recall-k">R@{{ c.k }}</span>
+          <span class="recall-v" :class="c.recall >= 0.8 ? 'ok' : c.recall >= 0.5 ? 'warn' : 'bad'">
+            {{ pct(c.recall) }}
+          </span>
+          <span class="recall-n">nDCG {{ pct(c.ndcg) }}</span>
+        </div>
+      </div>
     </el-card>
 
     <div class="eval-layout">
@@ -292,6 +380,13 @@ onMounted(() => {
           <el-table-column prop="id" label="ID" width="60" />
           <el-table-column prop="question" label="问题" min-width="220" show-overflow-tooltip />
           <el-table-column prop="expectedTitle" label="期望 top1 文档" min-width="180" show-overflow-tooltip />
+          <el-table-column label="正例" width="70">
+            <template #default="{ row }">
+              <el-tag size="small" :type="caseTargetCount(row) > 1 ? 'warning' : 'info'" effect="plain">
+                {{ caseTargetCount(row) }}
+              </el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="操作" width="70" fixed="right">
             <template #default="{ row }">
               <el-button link type="danger" size="small" @click="onCaseDelete(row)">删除</el-button>
@@ -382,6 +477,68 @@ onMounted(() => {
       </template>
     </el-dialog>
 
+    <!-- 配置矩阵对比 -->
+    <el-drawer v-model="matrixVisible" size="820px" title="配置矩阵对比（Recall@k / nDCG / MRR）">
+      <el-alert type="info" :closable="false" style="margin-bottom: 10px">
+        同一批评测用例依次跑 dense / hybrid × 重排开关，每个组合一条记录并共享同一个 batchId。
+        多正例用例（表中「正例」&gt; 1）才能让 Recall@k 与 top1 命中率真正拉开差距。
+      </el-alert>
+      <div class="matrix-meta">
+        <span>批次：{{ matrix?.batchId || '—' }}</span>
+        <span>用例：{{ matrix?.total ?? 0 }}</span>
+        <span v-if="matrix?.best?.mode">
+          最优：{{ matrix.best.mode }}{{ matrix.best.rerank ? ' + 重排' : '' }}
+        </span>
+      </div>
+      <el-alert
+        v-if="matrix && matrix.rerankActive === false"
+        type="warning"
+        :closable="false"
+        style="margin-bottom: 10px"
+        title="重排服务未启用（mag.knowledge.rerank.mode 未设为 cross_encoder 或 rerank 地址没配）"
+        description="当前 rerank 开/关两行结果必然相同 —— 这是配置空转，不代表重排无效。配好 MAG_KNOWLEDGE_RERANK_MODE / MAG_KNOWLEDGE_RERANK_URL 再跑一次才有对比意义。"
+      />
+      <el-table :data="matrixRuns" size="small" stripe border>
+        <el-table-column label="模式" width="90">
+          <template #default="{ row }">{{ row.mode || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="重排" width="70">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.rerank ? 'success' : 'info'" effect="plain">
+              {{ row.rerank ? '开' : '关' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column v-for="k in matrixKs" :key="k" :label="`Recall@${k}`" width="100">
+          <template #default="{ row }">{{ recallCell(row, k) }}</template>
+        </el-table-column>
+        <el-table-column label="MRR" width="90">
+          <template #default="{ row }">{{ row.mrr == null ? '—' : Number(row.mrr).toFixed(4) }}</template>
+        </el-table-column>
+        <el-table-column label="nDCG@topK" width="105">
+          <template #default="{ row }">{{ row.ndcg == null ? '—' : Number(row.ndcg).toFixed(4) }}</template>
+        </el-table-column>
+        <el-table-column label="top1 命中" width="100">
+          <template #default="{ row }">
+            <el-tag size="small" :type="rateColor(Number(row.hitRate || 0))" effect="dark">
+              {{ pct(Number(row.hitRate || 0)) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="" width="70" fixed="right">
+          <template #default="{ row }">
+            <el-tag v-if="isBest(row)" size="small" type="warning" effect="dark">最优</el-tag>
+            <span v-else-if="row.error" class="eval-err">失败</span>
+          </template>
+        </el-table-column>
+        <template #empty>暂无结果</template>
+      </el-table>
+      <div class="matrix-tip">
+        读法：Recall@1 与 top1 命中率等价；Recall@3 / @5 上去了但 Recall@1 没动，说明文档在库里、只是排序靠后，
+        该调重排或改分块，而不是加文档。nDCG 会把「相关文档排得靠前」额外加分。
+      </div>
+    </el-drawer>
+
     <!-- 详情 -->
     <el-drawer
       v-model="detailVisible"
@@ -403,6 +560,10 @@ onMounted(() => {
         <div class="eval-row">
           实际 top1：{{ item.actual || '（无召回）' }}
           <span v-if="item.score" class="eval-score">score={{ Number(item.score).toFixed(4) }}</span>
+        </div>
+        <div v-if="item.recall" class="eval-row eval-metrics">
+          <span class="eval-metric" v-for="(v, k) in item.recall" :key="`r${k}`">Recall@{{ k }} {{ pct(Number(v)) }}</span>
+          <span class="eval-metric" v-for="(v, k) in item.ndcg" :key="`n${k}`">nDCG@{{ k }} {{ pct(Number(v)) }}</span>
         </div>
         <div v-if="item.error" class="eval-row eval-err">错误：{{ item.error }}</div>
       </div>
@@ -450,5 +611,75 @@ onMounted(() => {
 }
 .eval-err {
   color: var(--el-color-danger);
+}
+.recall-curve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--el-border-color-lighter);
+}
+.recall-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.recall-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: var(--el-fill-color-light);
+  font-size: 12px;
+}
+.recall-k {
+  color: var(--el-text-color-secondary);
+}
+.recall-v {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.recall-v.ok {
+  color: var(--el-color-success);
+}
+.recall-v.warn {
+  color: var(--el-color-warning);
+}
+.recall-v.bad {
+  color: var(--el-color-danger);
+}
+.recall-n {
+  color: var(--el-text-color-secondary);
+}
+.matrix-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.matrix-tip {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--el-text-color-secondary);
+}
+.eval-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+.eval-metric {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  border-radius: 8px;
+  padding: 1px 8px;
+  font-variant-numeric: tabular-nums;
 }
 </style>

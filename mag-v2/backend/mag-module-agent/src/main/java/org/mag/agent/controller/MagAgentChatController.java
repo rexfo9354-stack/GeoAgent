@@ -280,6 +280,10 @@ public class MagAgentChatController {
             if (raw.get("dialog") != null) {
                 vo.put("dialog", raw.get("dialog"));
             }
+            // 忠实度（断言级）：{claimCount, supported, unsupported, uncited, supportRate, verdict, claims}
+            if (raw.get("faithfulness") != null) {
+                vo.put("faithfulness", raw.get("faithfulness"));
+            }
             Object elapsed = raw.get("elapsedMs");
             vo.put("durationMs", elapsed instanceof Number ? ((Number) elapsed).longValue()
                 : System.currentTimeMillis() - t0);

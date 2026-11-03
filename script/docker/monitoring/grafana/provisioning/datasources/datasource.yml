@@ -11,3 +11,21 @@ datasources:
     url: http://prometheus:9090
     isDefault: true
     editable: false
+
+  # 全链路 Trace：Java 服务（javaagent）/ gateway 经 otel-collector 写入 Tempo
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    editable: false
+    jsonData:
+      httpMethod: GET
+      serviceMap:
+        datasourceUid: prometheus
+      nodeGraph:
+        enabled: true
+      search:
+        hide: false
+      lokiSearch:
+        datasourceUid: ""

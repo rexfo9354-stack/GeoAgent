@@ -122,8 +122,22 @@ async function send() {
       if (name === 'delta') {
         ai.content += String(data?.text ?? '');
         void scrollBottom();
+      } else if (name === 'replace') {
+        // 引用校验未通过：已下发的 token 无法撤回，用整段安全文本覆盖气泡
+        ai.content = String(data?.text ?? '');
+        ai.meta = '引用校验 · 已拦截';
+        void scrollBottom();
       } else if (name === 'result') {
         last.value = data as AgentChatResult;
+        if ((data as AgentChatResult)?.status === 'CITATION_BLOCKED') {
+          ai.meta = '引用校验 · 已拦截';
+        }
+        const faith = (data as AgentChatResult)?.faithfulness;
+        if (faith && faith.verdict === 'LOW_FAITHFULNESS') {
+          // 只做标注，不撤内容：拦截是 citation guard 的事，这里是"内容可能没被原文支持"的提示
+          const rate = (Number(faith.supportRate) * 100).toFixed(0);
+          ai.meta = `忠实度 ${rate}% · 有未支撑断言`;
+        }
         const snippet = (data as AgentChatResult)?.dify?.snippet;
         if (snippet && (data as AgentChatResult)?.dify?.status === 'OK') {
           bubbles.value.splice(aiIndex, 0, {

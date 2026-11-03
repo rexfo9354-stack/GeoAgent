@@ -20,9 +20,13 @@ import dev.langchain4j.model.chat.request.json.JsonSchemaElement;
 import dev.langchain4j.model.chat.request.json.JsonStringSchema;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.mag.agentsvc.security.MagPromptGuard;
+import org.mag.agentsvc.security.MagUntrustedToolProvider;
 import org.mag.common.core.exception.ServiceException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -60,6 +64,10 @@ public class MagMcpToolRegistry {
 
     private final MagMcpProps props;
     private final ObjectMapper objectMapper;
+    /** 工具描述洗白用（tool poisoning）；不可用时退化为仅加边界标记 */
+    private final ObjectProvider<MagPromptGuard> promptGuard;
+    /** 包装计数（Prometheus：确认隔离层真的在跑）；不可用时仅少一个指标 */
+    private final ObjectProvider<MeterRegistry> meterRegistry;
 
     /** server 名 → 生效配置（静态 + 运行时） */
     private final Map<String, ServerSpec> specs = new ConcurrentHashMap<>();
@@ -362,8 +370,14 @@ public class MagMcpToolRegistry {
     }
 
     /**
-     * 按 server 名直接调用一次外部 MCP 工具（工作流 tool 节点用）。
+     * 按 server 名直接调用一次外部 MCP 工具（工作流 tool 节点 / 平台调试口用）。
      * 复用已建立的连接与 server 侧工具白名单；调用失败抛 {@link ServiceException}。
+     *
+     * <p>注意：本方法返回的是<b>原始文本</b>，不加 &lt;untrusted_data&gt; 边界——
+     * 调试口要给人看、工作流下游多为结构化解析，加标记会破坏消费方。
+     * 若该结果要作为模型输入（例如拼进工作流 LLM 节点提示），调用方必须自行用
+     * {@code MagUntrusted.wrap(...)} 包裹，否则等同绕过间接注入防护。
+     * Agent 对话链路走 {@code providerFor(...)}，已自动包装。</p>
      */
     public ExecutionResult execute(String serverName, String toolName, Map<String, Object> arguments) {
         String server = trim(serverName);
@@ -526,7 +540,15 @@ public class MagMcpToolRegistry {
         if (!names.isEmpty()) {
             builder.filterToolNames(names);
         }
-        return builder.build();
+        ToolProvider provider = builder.build();
+        if (!props.isUntrustedWrap()) {
+            log.warn("mcp 工具返回值未做不可信数据包装（mag.agent.mcp.untrusted-wrap=false），存在间接注入风险");
+            return provider;
+        }
+        // 外部返回值包 <untrusted_data>：MCP 结果会原样进模型上下文，这是间接注入最直接的通道
+        log.info("mcp tool provider wrapped as untrusted: servers={} tools={}", stateCount(), toolCount());
+        return new MagUntrustedToolProvider(provider, promptGuard.getIfAvailable(),
+            meterRegistry.getIfAvailable());
     }
 
     public boolean hasTools() {

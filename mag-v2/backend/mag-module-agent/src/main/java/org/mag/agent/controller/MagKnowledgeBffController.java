@@ -230,13 +230,29 @@ public class MagKnowledgeBffController {
         return R.ok(forward("DELETE", "/knowledge/v1/eval/cases/" + id + "?tenantId=" + tenantId, null));
     }
 
-    /** 运行评测（top1 命中率） */
+    /** 运行评测（单配置）：body 可带 mode/rerank/topK/ks/minScore，空则用服务默认 */
     @PostMapping("/eval/run")
-    public R<Object> evalRun() {
+    public R<Object> evalRun(@RequestBody(required = false) Map<String, Object> body) {
         Long tenantId = LoginHelper.getTenantId();
-        Map<String, Object> req = new LinkedHashMap<>();
+        Map<String, Object> req = body != null ? new LinkedHashMap<>(body) : new LinkedHashMap<>();
         req.put("tenantId", tenantId);
         return R.ok(forward("POST", "/knowledge/v1/eval/run", req));
+    }
+
+    /** 运行评测（配置矩阵）：modes × rerankOptions，一个批次号串起来便于横向对比 */
+    @PostMapping("/eval/run/matrix")
+    public R<Object> evalRunMatrix(@RequestBody(required = false) Map<String, Object> body) {
+        Long tenantId = LoginHelper.getTenantId();
+        Map<String, Object> req = body != null ? new LinkedHashMap<>(body) : new LinkedHashMap<>();
+        req.put("tenantId", tenantId);
+        return R.ok(forward("POST", "/knowledge/v1/eval/run/matrix", req));
+    }
+
+    /** 某批次的全部配置结果（对比表） */
+    @GetMapping("/eval/runs/batch/{batchId}")
+    public R<Object> evalBatch(@PathVariable String batchId) {
+        Long tenantId = LoginHelper.getTenantId();
+        return R.ok(forward("GET", "/knowledge/v1/eval/runs/batch/" + batchId + "?tenantId=" + tenantId, null));
     }
 
     /** 评测历史 */

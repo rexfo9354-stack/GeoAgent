@@ -1,0 +1,71 @@
+# OpenTelemetry Collector（mag-otel-collector）
+# 角色：统一接收各服务 OTLP 上报（gRPC 4317 / HTTP 4318）→ 限流/批处理 → 转发 Tempo；
+#       同时把 OTLP metrics 以 Prometheus 格式暴露在 :8889（可选接 Prometheus 抓取）。
+# 全链路字段约定见 docs/architecture/03-INTERFACE-CONTRACT.md §9。
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # 内存保护：到达 75% 即拒绝新数据，避免 collector 自身被拖垮
+  memory_limiter:
+    check_interval: 2s
+    limit_percentage: 75
+    spike_limit_percentage: 20
+  batch:
+    timeout: 5s
+    send_batch_size: 1024
+    send_batch_max_size: 2048
+  # 统一补齐部署环境标签，便于在 Grafana 区分实例
+  resource:
+    attributes:
+      - key: deployment.environment
+        value: ${env:MAG_ENV:-single-host}
+        action: upsert
+      - key: service.namespace
+        value: mag-platform
+        action: upsert
+
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+    retry_on_failure:
+      enabled: true
+      initial_interval: 2s
+      max_interval: 30s
+    sending_queue:
+      enabled: true
+      queue_size: 2048
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: warn
+      encoding: json
+    metrics:
+      level: basic
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [otlp/tempo]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [prometheus]

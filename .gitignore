@@ -73,3 +73,6 @@ cicd-monitor-dashboard/
 
 # MPS/IDE 构建产物（根目录 target/，勿入库）
 /target/
+
+# OTel javaagent 二进制不入库（见 script/docker/otel/README.md）
+script/docker/otel/*.jar

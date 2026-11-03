@@ -17,7 +17,8 @@
     { "name": "alarm_list", "bucket": "mcp", "description": "未处理告警", "sideEffect": false },
     { "name": "mission_dispatch_prepare", "bucket": "mcp", "description": "任务下发确认单，只准备不执行", "sideEffect": true },
     { "name": "duty_briefing", "bucket": "mcp", "description": "值班研判快照", "sideEffect": false },
-    { "name": "device_inspect", "bucket": "mcp", "description": "单台设备研判", "sideEffect": false }
+    { "name": "device_inspect", "bucket": "mcp", "description": "单台设备研判", "sideEffect": false },
+    { "name": "gis_scene_command", "bucket": "mcp", "description": "生成受控 GIS 场景命令（白名单校验，不执行脚本）", "sideEffect": false }
   ],
   "endpoints": [
     { "id": "mcp", "method": "POST", "path": "/mcp", "summary": "Streamable HTTP MCP" }

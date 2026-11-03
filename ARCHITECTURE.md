@@ -4,6 +4,7 @@
 > 本文所有端口/路径/表名/主题均为仓库与运行态实测核实，非推断；标注 ✓ 的事实来源见文末附录
 > 配套文档：`DEPLOY_EXPORT_OPS.md`、`DEPLOY_LINUX_OPS.md`
 > 微服务边界（权威）：`mag-v2/docs/MICROSERVICE_EVOLUTION.md`、`mag-v2/docs/PHASE0_NOTES.md`
+> **架构四件套（2026-11-03 起为权威，优先阅读）**：`docs/architecture/01~05`（其中 01 已按实测更正服务清单为 30 个 compose 服务）
 
 ---
 

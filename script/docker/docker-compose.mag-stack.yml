@@ -17,6 +17,8 @@
 #   + mag-device-service(:8093) + mag-spatial-service(:8094) + mag-alarm-service(:8096)
 #   + mag-product-service(:8097) + mag-stream-service(:8098)
 #   + mag-front(:8092) + device-gateway
+#   + mag-minio(:19000 API / :19002 控制台，一次性初始化 mag-minio-init)
+#   + 监控/追踪: prometheus(:9091) + grafana(:3000) + otel-collector(:14317) + tempo(:13200)
 # 前置: 四个 Java jar 已构建（scripts/build_mag_backend.ps1）
 #
 # 旧栈 ruoyi-server / mag-proxy 已从 compose 移除（源码归档已删，2026-10-12）。
@@ -214,6 +216,13 @@ services:
       retries: 40
       start_period: 40s
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SPRING_DATASOURCE_URL: >-
         jdbc:mysql://ruoyi-mysql:3306/ry-vue?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -295,6 +304,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
+      - ./otel:/otel:ro
       # 生产化：日志持久化进卷（logback-spring.xml 滚动策略，14 天/1GB 上限）
       - mag-server-logs:/app/logs
       # 航点照片等业务上传文件（重启/升级不丢）
@@ -325,6 +335,13 @@ services:
       mag-server:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8085"
       SPRING_DATASOURCE_URL: >-
@@ -337,6 +354,7 @@ services:
       MAG_PRODUCT_WORKER_ENABLED: "true"
       MAG_PRODUCT_WORKER_ID: ${MAG_PRODUCT_WORKER_ID:-pw-compose-1}
     volumes:
+      - ./otel:/otel:ro
       - mag-product-worker-logs:/app/logs
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8085'"]
@@ -369,6 +387,13 @@ services:
       mag-server:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8086"
       SPRING_DATASOURCE_URL: >-
@@ -385,6 +410,7 @@ services:
       MAG_MISSION_BASE_URL: http://mag-mission-service:8087
       MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
     volumes:
+      - ./otel:/otel:ro
       - mag-telemetry-worker-logs:/app/logs
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8086'"]
@@ -417,6 +443,13 @@ services:
       mag-server:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8087"
       SPRING_DATASOURCE_URL: >-
@@ -437,6 +470,7 @@ services:
       MAG_SPATIAL_BASE_URL: http://mag-spatial-service:8094
       MAG_DEVICE_BASE_URL: http://mag-device-service:8093
     volumes:
+      - ./otel:/otel:ro
       - mag-mission-service-logs:/app/logs
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8087'"]
@@ -469,6 +503,13 @@ services:
       mag-server:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8093"
       SPRING_DATASOURCE_URL: >-
@@ -482,6 +523,7 @@ services:
       MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
       MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
     volumes:
+      - ./otel:/otel:ro
       - mag-device-service-logs:/app/logs
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8093'"]
@@ -517,6 +559,13 @@ services:
       mag-server:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8094"
       SPRING_DATASOURCE_URL: >-
@@ -538,6 +587,7 @@ services:
       MAG_GEOSERVER_ADMIN_USER: ${MAG_GEOSERVER_ADMIN_USER:-admin}
       MAG_GEOSERVER_PASSWORD: ${MAG_GEOSERVER_PASSWORD:?MAG_GEOSERVER_PASSWORD 未配置（见 script/docker/.env）}
     volumes:
+      - ./otel:/otel:ro
       - mag-spatial-service-logs:/app/logs
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8094'"]
@@ -571,6 +621,13 @@ services:
       mag-server:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8096"
       SPRING_DATASOURCE_URL: >-
@@ -584,6 +641,7 @@ services:
       MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
       MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
     volumes:
+      - ./otel:/otel:ro
       - mag-alarm-service-logs:/app/logs
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8096'"]
@@ -616,6 +674,13 @@ services:
       mag-server:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8097"
       SPRING_DATASOURCE_URL: >-
@@ -633,6 +698,7 @@ services:
       MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
       MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
     volumes:
+      - ./otel:/otel:ro
       - mag-product-service-logs:/app/logs
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8097'"]
@@ -665,6 +731,13 @@ services:
       mag-server:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8098"
       SPRING_DATASOURCE_URL: >-
@@ -686,6 +759,7 @@ services:
       MAG_MISSION_BASE_URL: http://mag-mission-service:8087
       MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
     volumes:
+      - ./otel:/otel:ro
       - mag-stream-service-logs:/app/logs
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8098'"]
@@ -750,6 +824,13 @@ services:
       mag-algo-ppigrf:
         condition: service_started
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8088"
       MAG_AGENT_TOOL_KEY: ${MAG_AGENT_TOOL_KEY:?MAG_AGENT_TOOL_KEY 未配置（见 script/docker/.env）}
@@ -787,15 +868,21 @@ services:
       MAG_AGENT_MCP_SERVER_NAME: "${MAG_AGENT_MCP_SERVER_NAME:-mag-mcp-server}"
       MAG_AGENT_MCP_SERVER_URL: "${MAG_AGENT_MCP_SERVER_URL:-http://mag-mcp-server:8090/mcp}"
       MAG_AGENT_MCP_ALLOWED_HOSTS: "${MAG_AGENT_MCP_ALLOWED_HOSTS:-mag-mcp-server,localhost,127.0.0.1}"
+      # 外部工具返回值包 <untrusted_data>（间接注入防护），默认开
+      MAG_AGENT_MCP_UNTRUSTED_WRAP: "${MAG_AGENT_MCP_UNTRUSTED_WRAP:-true}"
       # 阶段7 知识检索模式与重排开关（默认 hybrid + LLM 重排开启）
       MAG_AGENT_KNOWLEDGE_MODE: "${MAG_AGENT_KNOWLEDGE_MODE:-hybrid}"
       MAG_AGENT_KNOWLEDGE_RERANK: "${MAG_AGENT_KNOWLEDGE_RERANK:-true}"
       # 阶段7 任务下发人工确认超时（秒），超时自动拒绝
       MAG_AGENT_DISPATCH_CONFIRM_TIMEOUT_SEC: "${MAG_AGENT_DISPATCH_CONFIRM_TIMEOUT_SEC:-300}"
+      # 输入侧提示注入防护（规则式，零额外模型调用）：命中高危规则直接拒答并记 SECURITY_BLOCKED
+      MAG_AGENT_SECURITY_GUARD_ENABLED: "${MAG_AGENT_SECURITY_GUARD_ENABLED:-true}"
+      MAG_AGENT_SECURITY_BLOCK_ON_HIT: "${MAG_AGENT_SECURITY_BLOCK_ON_HIT:-true}"
     extra_hosts:
       # 流式直连宿主 Ollama（host.docker.internal）
       - "host.docker.internal:host-gateway"
     volumes:
+      - ./otel:/otel:ro
       - mag-agent-service-logs:/app/logs
       - ../../marketplace:/app/marketplace:ro
     healthcheck:
@@ -825,11 +912,19 @@ services:
       mag-server:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8090"
       MAG_AGENT_TOOL_KEY: ${MAG_AGENT_TOOL_KEY:?MAG_AGENT_TOOL_KEY 未配置（见 script/docker/.env）}
       MAG_AGENT_PLATFORM_BASE_URL: http://mag-server:8083
     volumes:
+      - ./otel:/otel:ro
       - mag-mcp-server-logs:/app/logs
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8090'"]
@@ -861,6 +956,13 @@ services:
       mag-model-gateway:
         condition: service_started
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8089"
       MAG_KNOWLEDGE_KEY: ${MAG_KNOWLEDGE_KEY:?MAG_KNOWLEDGE_KEY 未配置（见 script/docker/.env）}
@@ -887,6 +989,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
+      - ./otel:/otel:ro
       - mag-knowledge-service-logs:/app/logs
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8089'"]
@@ -915,6 +1018,13 @@ services:
       mag-knowledge-db:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "${MAG_OTEL_JAVA_OPTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${MAG_OTEL_EXPORTER_ENDPOINT:-http://mag-otel-collector:4317}"
+      OTEL_TRACES_EXPORTER: "${MAG_OTEL_TRACES_EXPORTER:-otlp}"
+      OTEL_METRICS_EXPORTER: "${MAG_OTEL_METRICS_EXPORTER:-none}"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=${MAG_ENV:-single-host},service.namespace=mag-platform"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_LOGS_EXPORTER: "${MAG_OTEL_LOGS_EXPORTER:-none}"
       TZ: Asia/Shanghai
       SERVER_PORT: "8091"
       MAG_MODEL_KEY: ${MAG_MODEL_KEY:?MAG_MODEL_KEY 未配置（见 script/docker/.env）}
@@ -935,6 +1045,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
+      - ./otel:/otel:ro
       - mag-model-gateway-logs:/app/logs
       - ../../marketplace:/app/marketplace:ro
     healthcheck:
@@ -1137,6 +1248,66 @@ services:
     networks:
       - mag-net
 
+  ### ---- 对象存储（MinIO）：原始地磁文件 / 产品成果 / 知识原文 / 附件 ----
+  # 规范见 docs/architecture/05-STORAGE-SPEC.md：库只存元数据与 objectKey，大文件一律入桶。
+  mag-minio:
+    image: minio/minio:${MAG_MINIO_TAG:-RELEASE.2024-09-13T20-26-02Z}
+    container_name: mag-minio
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      TZ: Asia/Shanghai
+      MINIO_ROOT_USER: ${MAG_MINIO_ROOT_USER:-magminio}
+      MINIO_ROOT_PASSWORD: ${MAG_MINIO_ROOT_PASSWORD:?MAG_MINIO_ROOT_PASSWORD 未配置（见 script/docker/.env）}
+      MINIO_PROMETHEUS_AUTH_TYPE: public
+      MINIO_BROWSER: "on"
+    ports:
+      # 宿主机默认只绑回环；控制台端口刻意避开 mqtt WS(19001)
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_MINIO_PORT:-19000}:9000"
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_MINIO_CONSOLE_PORT:-19002}:9001"
+    volumes:
+      - mag-minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "mc ready local || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+    networks:
+      - mag-net
+
+  mag-minio-init:
+    # 一次性初始化：建桶 + 收紧匿名访问 + 临时区过期规则；退出即完成（restart: no）
+    image: minio/mc:${MAG_MINIO_MC_TAG:-RELEASE.2024-09-16T17-43-14Z}
+    container_name: mag-minio-init
+    restart: "no"
+    depends_on:
+      mag-minio:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      MINIO_ROOT_USER: ${MAG_MINIO_ROOT_USER:-magminio}
+      MINIO_ROOT_PASSWORD: ${MAG_MINIO_ROOT_PASSWORD:?MAG_MINIO_ROOT_PASSWORD 未配置（见 script/docker/.env）}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set local http://mag-minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        for b in mag-raw mag-products mag-documents mag-attachments; do
+          mc mb --ignore-existing "local/$$b"
+          mc anonymous set none "local/$$b" || true
+        done
+        mc ilm rule add --expire-days 365 --prefix "tmp/" "local/mag-products" 2>/dev/null || true
+        echo "[minio-init] buckets ready: mag-raw mag-products mag-documents mag-attachments"
+    networks:
+      - mag-net
+
   ### ---- 监控栈（随主栈启动；Grafana 只绑回环地址） ----
   prometheus:
     image: prom/prometheus:v2.53.0
@@ -1194,6 +1365,61 @@ services:
         limits:
           cpus: "0.50"
           memory: 384M
+    networks:
+      - mag-net
+
+  ### ---- 链路追踪（OTel Collector + Tempo）：Java 服务经 javaagent 上报，Grafana 查 Trace ----
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:${MAG_OTEL_COLLECTOR_TAG:-0.111.0}
+    container_name: mag-otel-collector
+    restart: unless-stopped
+    depends_on:
+      tempo:
+        condition: service_started
+    volumes:
+      - ./monitoring/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      # 仅回环暴露，供宿主/临时调试；容器内服务走 mag-otel-collector:4317
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_OTEL_GRPC_PORT:-14317}:4317"
+      # OTLP/HTTP 用于本地联调与脚本打点（服务端仍走 4317 gRPC）
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_OTEL_HTTP_PORT:-14318}:4318"
+    healthcheck:
+      test: ["CMD", "/otelcol-contrib", "--version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+    networks:
+      - mag-net
+
+  tempo:
+    image: grafana/tempo:${MAG_TEMPO_TAG:-2.6.1}
+    container_name: mag-tempo
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./monitoring/tempo.yaml:/etc/tempo.yaml:ro
+      - mag-tempo-data:/var/tempo
+    ports:
+      - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_TEMPO_PORT:-13200}:3200"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3200/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 768M
     networks:
       - mag-net
 
@@ -1347,6 +1573,8 @@ networks:
     driver: bridge
 
 volumes:
+  mag-minio-data:
+  mag-tempo-data:
   mag-mysql-data:
   mag-redis-data:
   mqtt-data:

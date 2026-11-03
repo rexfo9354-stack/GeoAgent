@@ -11,6 +11,7 @@ import org.mag.agentsvc.knowledge.MagAppKnowledgeContext;
 import org.mag.agentsvc.knowledge.MagCitationContext;
 import org.mag.agentsvc.knowledge.MagKnowledgeReranker;
 import org.mag.agentsvc.knowledge.MagQueryExpansionService;
+import org.mag.agentsvc.security.MagUntrusted;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -50,6 +51,14 @@ public class KnowledgeTools {
         + "返回带 [1][2]… 编号的片段；回答时必须引用这些编号，禁止无引用编造。")
     public String knowledgeSearch(@P("检索问题") String query) {
         try {
+            // 工具线程必须与请求线程一致：否则租户会回落到配置默认值（多租户下等于串库），
+            // 而且 MagCitationContext 写在了别的线程上，引用校验会永远拿不到片段。
+            org.mag.agentsvc.knowledge.MagAgentRequestContext.Ctx reqCtx =
+                org.mag.agentsvc.knowledge.MagAgentRequestContext.get();
+            if (reqCtx == null) {
+                log.warn("knowledgeSearch: 工具执行线程无请求上下文（thread={}），租户将回落到默认配置 —— "
+                    + "多租户部署下会跨租户检索，引用校验也会失效", Thread.currentThread().getName());
+            }
             MagAppKnowledgeContext.Scope scope = MagAppKnowledgeContext.get();
             List<String> cols = scope == null ? null : scope.collectionCodes();
             String mode = scope == null ? null : scope.mode();
@@ -130,7 +139,11 @@ public class KnowledgeTools {
             }
             MagCitationContext.set(cites);
             notifyTool(take);
-            return sb.toString();
+            // 命中日志：线上排查"这句回答到底查没查知识库"只有这里看得到
+            log.info("knowledgeSearch ok: hits={} topK={} mode={} rerank={} query={}",
+                take, topK, mode, llmRerank || serverRerank, searchQuery);
+            // 间接注入防护：文档正文属不可信数据，加边界标记（配合系统提示红线，二者缺一不可）
+            return MagUntrusted.wrap(sb.toString());
         } catch (Exception e) {
             MagCitationContext.set(List.of());
             log.warn("knowledge tool error: {}", e.getMessage());

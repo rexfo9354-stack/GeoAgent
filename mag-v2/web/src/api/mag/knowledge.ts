@@ -221,6 +221,11 @@ export type EvalCase = {
   tenantId: number;
   question: string;
   expectedTitle: string;
+  /** 多正例标题（V7）；非空时优先于 expectedTitle */
+  expectedTitles?: string[];
+  negative?: boolean;
+  expectedDocumentId?: number | null;
+  expectedDocumentIds?: number[];
   createdAt?: string;
 };
 
@@ -230,7 +235,26 @@ export type EvalRunItem = {
   actual: string;
   score: number;
   hit: boolean;
+  rank?: number;
+  ranks?: number[];
+  /** 逐题的 recall@k / nDCG@k 明细，键为 k */
+  recall?: Record<string, number>;
+  ndcg?: Record<string, number>;
   error?: string;
+};
+
+/** 指标快照：recall/ndcg 是 k→分值 的曲线，其余是单值 */
+export type EvalMetrics = {
+  positiveTotal?: number;
+  negativeTotal?: number;
+  hitRate?: number;
+  recallAtK?: number;
+  mrr?: number;
+  ndcg?: number;
+  refusalRate?: number;
+  ks?: number[];
+  recall?: Record<string, number>;
+  ndcgAtK?: Record<string, number>;
 };
 
 export type EvalRun = {
@@ -239,8 +263,60 @@ export type EvalRun = {
   total: number;
   top1Hits: number;
   hitRate: number;
+  recallAtK?: number;
+  mrr?: number;
+  ndcg?: number;
+  refusalRate?: number;
+  mode?: string | null;
+  rerank?: boolean;
+  topK?: number;
+  batchId?: string | null;
+  /** JSON 字符串（服务端原样返回） */
+  metrics?: string;
   createdAt?: string;
   detail?: string;
+};
+
+export type EvalRunResult = {
+  runId: number;
+  total: number;
+  positiveTotal?: number;
+  negativeTotal?: number;
+  top1Hits: number;
+  hitRate: number;
+  recallAtK?: number;
+  mrr?: number;
+  ndcg?: number;
+  refusalRate?: number;
+  mode?: string;
+  rerank?: boolean;
+  topK?: number;
+  ks?: number[];
+  recallCurve?: Record<string, number>;
+  ndcgCurve?: Record<string, number>;
+  batchId?: string;
+  config?: Record<string, unknown>;
+  detail: EvalRunItem[];
+};
+
+export type EvalMatrixRow = EvalRunResult & { error?: string };
+
+export type EvalMatrixResult = {
+  batchId: string;
+  total: number;
+  ks: number[];
+  /** 重排服务是否真的可用；false 时 rerank 开关是空转的 */
+  rerankActive?: boolean;
+  runs: EvalMatrixRow[];
+  best?: { mode?: string; rerank?: boolean; runId?: number; recallCurve?: Record<string, number> };
+};
+
+export type EvalRunOptions = {
+  mode?: 'dense' | 'sparse' | 'bm25' | 'hybrid';
+  rerank?: boolean;
+  topK?: number;
+  ks?: number[];
+  minScore?: number;
 };
 
 export function evalCases() {
@@ -258,10 +334,28 @@ export function evalCaseDelete(id: number) {
   return request.delete<any, ApiResult<{ deleted: number }>>(`/mag/knowledge/eval/cases/${id}`);
 }
 
-export function evalRun() {
-  return request.post<any, ApiResult<{
-    runId: number; total: number; top1Hits: number; hitRate: number; detail: EvalRunItem[];
-  }>>('/mag/knowledge/eval/run', {}, { timeout: 300000 });
+export function evalRun(opts?: EvalRunOptions) {
+  return request.post<any, ApiResult<EvalRunResult>>(
+    '/mag/knowledge/eval/run',
+    opts ?? {},
+    { timeout: 300000 }
+  );
+}
+
+/** 配置矩阵：一次跑 modes × rerankOptions，结果共享 batchId */
+export function evalRunMatrix(opts?: EvalRunOptions & {
+  modes?: EvalRunOptions['mode'][];
+  rerankOptions?: boolean[];
+}) {
+  return request.post<any, ApiResult<EvalMatrixResult>>(
+    '/mag/knowledge/eval/run/matrix',
+    opts ?? {},
+    { timeout: 600000 }
+  );
+}
+
+export function evalBatch(batchId: string) {
+  return request.get<any, ApiResult<EvalRun[]>>(`/mag/knowledge/eval/runs/batch/${batchId}`);
 }
 
 export function evalRuns() {

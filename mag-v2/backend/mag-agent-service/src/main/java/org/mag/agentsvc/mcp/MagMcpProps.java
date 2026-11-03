@@ -32,6 +32,12 @@ public class MagMcpProps {
     private boolean failIfOneServerFails = false;
 
     /**
+     * 是否把 Agent 侧外部工具返回值包进 &lt;untrusted_data&gt; 边界（间接注入防护）。
+     * 默认开；关闭仅用于排障（前端要看原始 JSON 时），关闭后模型可执行工具返回内容里的指令。
+     */
+    private boolean untrustedWrap = true;
+
+    /**
      * MCP URL 主机白名单（逗号分隔，支持子域）。
      * 空 = fail-closed（拒绝一切登记/连接）；生产应显式列出 mag-mcp-server 等。
      */

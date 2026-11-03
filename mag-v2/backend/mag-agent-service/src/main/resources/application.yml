@@ -65,6 +65,15 @@ mag:
       top-k: ${MAG_AGENT_KNOWLEDGE_TOP_K:5}
       connect-timeout-ms: 3000
       read-timeout-ms: 10000
+      # 忠实度（断言级）：只观测不拦截，结果随 /chat 返回，低支持率在前端标注"待复核"。
+      # heuristic 为纯规则（数字一致性 + bigram 覆盖），毫秒级、无外部依赖，所以默认开；
+      # 切 llm 才需要本地 ChatModel（不可用时自动回落 heuristic）。
+      faithfulness:
+        enabled: ${MAG_AGENT_FAITHFULNESS_ENABLED:true}
+        mode: ${MAG_AGENT_FAITHFULNESS_MODE:heuristic}
+        support-threshold: 0.55
+        partial-threshold: 0.30
+        min-support-rate: 0.70
       # 检索模式默认 hybrid（dense+bm25+sparse RRF）
       mode: ${MAG_AGENT_KNOWLEDGE_MODE:hybrid}
       # LLM 重排（召回 candidate-k → 打分 → final-k）
@@ -108,6 +117,10 @@ mag:
     # 阶段7：HITL 派发审批（环内人工确认，超时自动拒绝）
     dispatch:
       confirm-timeout-sec: ${MAG_AGENT_DISPATCH_CONFIRM_TIMEOUT_SEC:300}
+    # P0 安全：输入侧提示注入防护（确定性规则；工具/文档返回侧由 <untrusted_data> 边界 + 系统提示红线约束）
+    security:
+      prompt-guard-enabled: ${MAG_AGENT_SECURITY_GUARD_ENABLED:true}
+      block-on-hit: ${MAG_AGENT_SECURITY_BLOCK_ON_HIT:true}
     # 阶段4-D：MCP Client 接入 mag-mcp-server（Streamable HTTP /mcp）。默认关闭，连不上只 warn 不阻断启动
     mcp:
       enabled: ${MAG_AGENT_MCP_ENABLED:false}
@@ -115,6 +128,8 @@ mag:
       # MCP 工具可能回源 mag-server 查库，读超时放宽
       read-timeout-ms: ${MAG_AGENT_MCP_READ_TIMEOUT_MS:60000}
       fail-if-one-server-fails: ${MAG_AGENT_MCP_FAIL_IF_ONE_SERVER_FAILS:false}
+      # 外部工具返回值包 <untrusted_data>（间接注入防护），默认开；关闭仅用于排障
+      untrusted-wrap: ${MAG_AGENT_MCP_UNTRUSTED_WRAP:true}
       # MCP URL 主机白名单（fail-closed）；生产至少含 mag-mcp-server
       allowed-hosts: ${MAG_AGENT_MCP_ALLOWED_HOSTS:mag-mcp-server,localhost,127.0.0.1}
       servers[0]:

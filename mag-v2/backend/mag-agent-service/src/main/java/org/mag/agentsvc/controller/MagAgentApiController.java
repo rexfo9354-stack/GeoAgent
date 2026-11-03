@@ -2,6 +2,7 @@ package org.mag.agentsvc.controller;
 
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.mag.agentsvc.client.MagPlatformToolClient;
 import org.mag.agentsvc.client.MagPpigrfClient;
 import org.mag.agentsvc.dialog.MagDialogSnapshot;
@@ -12,6 +13,7 @@ import org.mag.agentsvc.knowledge.MagCitationContext;
 import org.mag.agentsvc.knowledge.MagCitationGuard;
 import org.mag.agentsvc.orchestration.MagAiService.MagAssistant;
 import org.mag.agentsvc.orchestration.MagAiService.MagStreamAssistant;
+import org.mag.agentsvc.security.MagPromptGuard;
 import org.mag.agentsvc.service.MagAgentBudgetService;
 import org.mag.agentsvc.supervisor.MagSupervisorService;
 import org.mag.common.core.R;
@@ -39,6 +41,7 @@ import java.util.UUID;
  * Agent 对外编排 API。内部只调平台工具面。
  * chat 双模式：local=LangChain4j 本地编排（阶段1）；platform=旧链路转发 mag-server（含 Dify 知识与 AI 审计）。
  */
+@Slf4j
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/agent/v1")
@@ -57,6 +60,8 @@ public class MagAgentApiController {
     private final ObjectProvider<org.mag.agentsvc.client.MagRunLogClient> runLogProvider;
     private final ObjectProvider<MagDialogStateMachine> dialogProvider;
     private final MagCitationGuard citationGuard;
+    private final org.mag.agentsvc.knowledge.MagFaithfulnessJudge faithfulnessJudge;
+    private final MagPromptGuard promptGuard;
 
     @Value("${mag.agent.mode:platform}")
     private String mode;
@@ -148,8 +153,30 @@ public class MagAgentApiController {
         String memoryId = resolveMemoryId(runId);
         budget.checkAndCount(memoryId);
         String q = body == null ? null : body.getQuestion();
+
+        // P0 安全：输入侧提示注入防护（两种编排模式都过闸；local/platform 共用）
+        MagPromptGuard.Verdict guard = promptGuard.inspect(q);
+        if (guard.blocked()) {
+            String refusal = promptGuard.refusalMessage();
+            var blockedLog = runLogProvider.getIfAvailable();
+            if (blockedLog != null) {
+                blockedLog.report(memoryId, q, refusal, "SECURITY_BLOCKED", "prompt-guard",
+                        0L, guard.reason(), null);
+            }
+            Map<String, Object> blockedVo = new LinkedHashMap<>();
+            blockedVo.put("answer", refusal);
+            blockedVo.put("mode", "local".equalsIgnoreCase(mode) ? "local" : "platform");
+            blockedVo.put("runId", memoryId);
+            blockedVo.put("securityBlocked", true);
+            blockedVo.put("securityRule", guard.reason());
+            return R.ok(blockedVo);
+        }
+        q = guard.sanitized();
+
         if ("local".equalsIgnoreCase(mode)) {
             long start = System.currentTimeMillis();
+            // 引用归属水位：只有本次请求开始之后写入的检索片段才会被认领（防跨请求/跨租户残留）
+            long citeWatermark = MagCitationContext.beginRequest();
             String answer;
             String appKey = body == null ? null : body.getAppKey();
             var runLog = runLogProvider.getIfAvailable();
@@ -168,6 +195,11 @@ public class MagAgentApiController {
                         throw new ServiceException("appKey 装配未生效：需 MAG_AGENT_MODE=local、MAG_AGENT_AI_ENABLED=true 且配置模型网关（MAG_AGENT_AI_GATEWAY_URL/KEY）");
                     }
                     var app = assembly.peekApp(appKey.trim());
+                    // P0 越权防护：appKey 归属租户必须与请求头租户一致（tenant_id=0 视为公共应用，不校验）
+                    Long appTenant = app == null ? null : toLong(app.get("tenantId"));
+                    if (appTenant != null && appTenant > 0 && tenantId != null && !appTenant.equals(tenantId)) {
+                        throw new ServiceException("应用与租户不匹配：appKey 不属于该租户");
+                    }
                     Integer quota = app == null ? null : toInt(app.get("quotaPerHour"));
                     budget.checkAppQuota(appKey.trim(), quota);
                     // 会话记忆按应用隔离，避免跨应用串忆
@@ -180,10 +212,16 @@ public class MagAgentApiController {
                     answer = assistant.chat(memoryId, q == null ? "" : q);
                 }
                 boolean citationBlocked = false;
-                String blocked = citationGuard.validateOrBlock(answer);
+                List<MagCitationContext.Cite> cites = MagCitationContext.claim(citeWatermark);
+                String blocked = citationGuard.validateOrBlockWith(answer, cites);
                 if (blocked != null) {
                     answer = blocked;
                     citationBlocked = true;
+                }
+                // 忠实度：断言级判定（只观测不拦截，阈值由配置决定是否升级为硬拦）
+                Map<String, Object> faith = null;
+                if (!citationBlocked && faithfulnessJudge.enabled() && !cites.isEmpty()) {
+                    faith = faithfulnessJudge.judge(answer, cites).toMap();
                 }
                 if (dialog != null && dialog.enabled()) {
                     dialogSnap = dialog.onTurnSuccess(memoryId, answer);
@@ -207,6 +245,9 @@ public class MagAgentApiController {
                 if (citationBlocked) {
                     vo.put("citationBlocked", true);
                 }
+                if (faith != null) {
+                    vo.put("faithfulness", faith);
+                }
                 vo.put("elapsedMs", System.currentTimeMillis() - start);
                 return R.ok(vo);
             } catch (RuntimeException e) {
@@ -219,8 +260,7 @@ public class MagAgentApiController {
                 }
                 throw e;
             } finally {
-                org.mag.agentsvc.knowledge.MagAgentRequestContext.clear();
-                MagCitationContext.clear();
+                clearAgentContext();
             }
         }
         return R.ok(platform.chat(q));
@@ -238,18 +278,36 @@ public class MagAgentApiController {
             throw new ServiceException("流式编排未生效：需 MAG_AGENT_MODE=local、MAG_AGENT_AI_ENABLED=true 且 MAG_AGENT_AI_STREAM_ENABLED=true");
         }
         String q = body == null ? null : body.getQuestion();
+        // P0 安全：流式口同样过输入闸，命中直接以 SSE error 事件收尾（不进入编排）
+        MagPromptGuard.Verdict guard = promptGuard.inspect(q);
+        if (guard.blocked()) {
+            SseEmitter blockedEmitter = new SseEmitter(0L);
+            try {
+                blockedEmitter.send(SseEmitter.event().name("error").data("SECURITY_BLOCKED:" + guard.reason()));
+                blockedEmitter.send(SseEmitter.event().name("done").data("blocked"));
+            } catch (Exception ignored) {
+                // 客户端已断开
+            }
+            blockedEmitter.complete();
+            return blockedEmitter;
+        }
+        final String sanitizedQ = guard.sanitized();
         Long tenantId = parseTenant(tenantHeader);
         MagDialogStateMachine dialog = dialogProvider.getIfAvailable();
+        // 引用归属水位：流式工具在 lc4j 执行线程上写 cites，只能靠水位区分「本次」与「上一请求残留」
+        long citeWatermark = MagCitationContext.beginRequest();
         org.mag.agentsvc.knowledge.MagAgentRequestContext.set(
             new org.mag.agentsvc.knowledge.MagAgentRequestContext.Ctx(memoryId, tenantId, null));
         if (dialog != null && dialog.enabled()) {
-            dialog.onUserTurn(memoryId, q);
+            dialog.onUserTurn(memoryId, sanitizedQ);
         }
         SseEmitter emitter = new SseEmitter(180_000L);
+        emitter.onCompletion(this::clearAgentContext);
+        emitter.onTimeout(this::clearAgentContext);
         StringBuilder full = new StringBuilder();
         long start = System.currentTimeMillis();
         var runLog = runLogProvider.getIfAvailable();
-        assistant.stream(memoryId, q == null ? "" : q)
+        assistant.stream(memoryId, sanitizedQ == null ? "" : sanitizedQ)
                 .onPartialResponse(token -> {
                     full.append(token);
                     try {
@@ -267,47 +325,99 @@ public class MagAgentApiController {
                     }
                 })
                 .onCompleteResponse(resp -> {
-                    MagDialogSnapshot snap = null;
-                    if (dialog != null && dialog.enabled()) {
-                        snap = dialog.onTurnSuccess(memoryId, full.toString());
-                    }
+                    String answer = full.toString();
+                    boolean citationBlocked = false;
+                    Map<String, Object> faith = null;
                     try {
+                        // 与非流式同一道校验：delta 已下发无法撤回，故校验失败时补发 replace 事件整段替换
+                        List<MagCitationContext.Cite> cites = MagCitationContext.claim(citeWatermark);
+                        String blocked = citationGuard.validateOrBlockWith(answer, cites);
+                        if (blocked != null) {
+                            answer = blocked;
+                            citationBlocked = true;
+                            emitter.send(SseEmitter.event().name("replace")
+                                    .data(Map.of("text", answer, "reason", "citation-guard")));
+                        } else if (faithfulnessJudge.enabled() && !cites.isEmpty()) {
+                            faith = faithfulnessJudge.judge(answer, cites).toMap();
+                            emitter.send(SseEmitter.event().name("faithfulness").data(faith));
+                        }
+                        MagDialogSnapshot snap = null;
+                        if (dialog != null && dialog.enabled()) {
+                            snap = dialog.onTurnSuccess(memoryId, answer);
+                        }
                         if (snap != null) {
                             emitter.send(SseEmitter.event().name("dialog").data(snap.toMap()));
                         }
                         emitter.send(SseEmitter.event().name("done").data("ok"));
-                    } catch (Exception ignored) {
-                        // 忽略
+                    } catch (Exception e) {
+                        // 校验或下发自身异常：不能把可能不合规的原文留在用户侧
+                        log.warn("stream citation guard fail: {}", e.getMessage());
+                        try {
+                            emitter.send(SseEmitter.event().name("replace").data(Map.of(
+                                    "text", "【引用校验异常 · 已拦截】本次回答未通过引用校验，已撤回，请重试。",
+                                    "reason", "citation-guard-error")));
+                        } catch (Exception ignored) {
+                            // 客户端已断开
+                        }
+                    } finally {
+                        emitter.complete();
+                        clearAgentContext();
                     }
-                    emitter.complete();
-                    org.mag.agentsvc.knowledge.MagAgentRequestContext.clear();
                     if (runLog != null) {
-                        runLog.report(memoryId, q, full.toString(), "SUCCEEDED", "lc4j-stream",
-                                System.currentTimeMillis() - start, null, null);
+                        runLog.report(memoryId, sanitizedQ, answer, citationBlocked ? "CITATION_BLOCKED" : "SUCCEEDED", "lc4j-stream",
+                                System.currentTimeMillis() - start, citationBlocked ? "citation-guard" : null, null);
                     }
                 })
                 .onError(e -> {
-                    MagDialogSnapshot snap = null;
-                    if (dialog != null && dialog.enabled()) {
-                        snap = dialog.onTurnFailed(memoryId, e.getMessage());
-                    }
                     try {
+                        MagDialogSnapshot snap = null;
+                        if (dialog != null && dialog.enabled()) {
+                            snap = dialog.onTurnFailed(memoryId, e.getMessage());
+                        }
                         if (snap != null) {
                             emitter.send(SseEmitter.event().name("dialog").data(snap.toMap()));
                         }
                         emitter.send(SseEmitter.event().name("error").data(String.valueOf(e.getMessage())));
                     } catch (Exception ignored) {
                         // 忽略
+                    } finally {
+                        emitter.complete();
+                        clearAgentContext();
                     }
-                    emitter.complete();
-                    org.mag.agentsvc.knowledge.MagAgentRequestContext.clear();
                     if (runLog != null) {
-                        runLog.report(memoryId, q, full.toString(), "FAILED", "lc4j-stream",
+                        runLog.report(memoryId, sanitizedQ, full.toString(), "FAILED", "lc4j-stream",
                                 System.currentTimeMillis() - start, String.valueOf(e.getMessage()), null);
                     }
                 })
                 .start();
         return emitter;
+    }
+
+    /** 清空请求级 ThreadLocal（流式回调在 lc4j 执行线程上收尾，必须显式清，避免线程池复用后串到下个请求） */
+    private void clearAgentContext() {
+        org.mag.agentsvc.knowledge.MagAgentRequestContext.clear();
+        MagCitationContext.clear();
+    }
+
+    /**
+     * 忠实度评测（离线 / CI 用）：给定答案与片段，返回断言级判定。
+     * 与 /chat 的实时观测走同一套逻辑，保证"线上看到的分数"和"回归门禁卡的分数"是同一个定义。
+     */
+    @PostMapping("/eval/faithfulness")
+    public R<Map<String, Object>> evalFaithfulness(@RequestBody FaithBody body) {
+        if (body == null || body.getAnswer() == null || body.getAnswer().isBlank()) {
+            throw new ServiceException("answer 不能为空");
+        }
+        List<MagCitationContext.Cite> cites = new java.util.ArrayList<>();
+        if (body.getCites() != null) {
+            for (CiteBody c : body.getCites()) {
+                if (c == null || c.getIndex() == null) {
+                    continue;
+                }
+                cites.add(new MagCitationContext.Cite(c.getIndex(), c.getTitle(), c.getSource(), c.getContent()));
+            }
+        }
+        return R.ok(faithfulnessJudge.judge(body.getAnswer(), cites).toMap());
     }
 
     /** 对话状态机快照（只读，不计工具预算） */
@@ -377,6 +487,20 @@ public class MagAgentApiController {
         }
         try {
             return Integer.parseInt(String.valueOf(o));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Long toLong(Object o) {
+        if (o instanceof Number n) {
+            return n.longValue();
+        }
+        if (o == null) {
+            return null;
+        }
+        try {
+            return Long.parseLong(String.valueOf(o));
         } catch (NumberFormatException e) {
             return null;
         }
@@ -506,6 +630,7 @@ public class MagAgentApiController {
         }
         org.mag.agentsvc.knowledge.MagAgentRequestContext.set(
             new org.mag.agentsvc.knowledge.MagAgentRequestContext.Ctx(memoryId, parseTenant(tenantHeader), null));
+        MagCitationContext.beginRequest();
         try {
             var result = mcpRegistryProvider.getObject()
                 .execute(body.getServer(), body.getTool(), body.getArguments());
@@ -519,7 +644,7 @@ public class MagAgentApiController {
             vo.put("runId", memoryId);
             return R.ok(vo);
         } finally {
-            org.mag.agentsvc.knowledge.MagAgentRequestContext.clear();
+            clearAgentContext();
         }
     }
 
@@ -680,5 +805,20 @@ public class MagAgentApiController {
     @Data
     public static class McpSyncBody {
         private List<McpServerBody> servers;
+    }
+
+    /** 忠实度评测请求：答案 + 本轮片段（离线复算同一套判定） */
+    @Data
+    public static class FaithBody {
+        private String answer;
+        private List<CiteBody> cites;
+    }
+
+    @Data
+    public static class CiteBody {
+        private Integer index;
+        private String title;
+        private String source;
+        private String content;
     }
 }

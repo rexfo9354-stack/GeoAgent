@@ -173,6 +173,15 @@ jobs:
         shell: cmd
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_wsl.ps1 -Version %MAG_DEPLOY_VERSION%
 
+      # ---- 检索质量回归门禁（RAG 评测）----
+      # 部署完成后对真库跑一次评测：Recall@5 / MRR 低于绝对下限、或相对基线跌幅超阈值就红。
+      # 单测只能守住指标定义（EvalMetricsTest），守不住"换了分块/重排/文档后召回悄悄变差"；
+      # 这一步是唯一能在 CI 里发现"容器 healthy 但答非所问"的闸门。基线见 config/eval-baseline.json。
+      # 有意变更（如新增语料导致口径变化）时：本地跑 -UpdateBaseline 提交新基线，不要删这一步。
+      - name: Retrieval quality gate (Recall@k / MRR)
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/eval_gate.ps1
+
       # ---- deploy 失败告警固化（E3.5）：CI 失败后工作区会被清理，账本可能丢失，
       #      这里把失败现场固化到宿主机固定位置 C:\ProgramData\mag-act-runner\deploy_status\，
       #      永不丢失，供人工排查 / 后续监控消费。 ----
