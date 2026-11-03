@@ -30,11 +30,13 @@ import FlightAlertPanel from '@/components/FlightAlertPanel.vue';
 import type { GlobeDevice, GlobeSpatial, LiveCraftState, MagProfileData } from '@/components/CesiumGlobe.vue';
 import { createBaseLayer, createMagWmsLayer, createMagWmtsLayer } from '@/config/gis-basemap';
 import {
+  airspaceRouteCheck,
   createSpatial,
   deleteSpatial,
   fetchGisTree,
   fetchSpatialExport,
   updateSpatial,
+  type AirspaceRouteCheckRow,
   type SpatialSaveBody
 } from '@/api/mag/gis';
 import { fetchMonitorPositions } from '@/api/mag/monitor';
@@ -1387,6 +1389,17 @@ function parseAttrsWidth(raw: unknown): number | undefined {
   }
 }
 
+function parseAttrsRadius(raw: unknown): number | undefined {
+  if (raw == null || raw === '') return undefined;
+  try {
+    const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const r = Number((obj as { radius?: unknown })?.radius);
+    return Number.isFinite(r) && r > 0 ? r : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const globeSpatial = computed<GlobeSpatial[]>(() => {
   spatialRev.value;
   return vectorSource.getFeatures().map((f) => {
@@ -1402,7 +1415,8 @@ const globeSpatial = computed<GlobeSpatial[]>(() => {
       geometry: written.geometry,
       altitudeMin: Number(p.altitudeMin ?? f.get('altitudeMin') ?? 0),
       altitudeMax: Number(p.altitudeMax ?? f.get('altitudeMax') ?? 80),
-      widthM: parseAttrsWidth(p.attrs ?? f.get('attrs'))
+      widthM: parseAttrsWidth(p.attrs ?? f.get('attrs')),
+      radiusM: parseAttrsRadius(p.attrs ?? f.get('attrs'))
     };
   });
 });
@@ -2531,6 +2545,47 @@ async function loadLayers() {
   }
 }
 
+/* ===== 任务空域（airspace）核查 ===== */
+
+const airspaceDialog = ref(false);
+const airspaceChecking = ref(false);
+const airspaceRows = ref<AirspaceRouteCheckRow[]>([]);
+
+/** 空域语义色（与 CesiumGlobe polyColor 保持一致） */
+function airspaceTypeLabel(objType: string) {
+  const map: Record<string, string> = {
+    restricted_zone: '禁飞区',
+    temp_restricted_zone: '临时限飞',
+    military_zone: '军事区',
+    geo_fence: '地理围栏',
+    safety_boundary: '安全边界',
+    em_sensitive_zone: '电磁敏感',
+    flyable_zone: '可飞区',
+    flight_level: '高度层'
+  };
+  return map[objType] || objType;
+}
+
+function airspaceHeight(min?: number | null, max?: number | null) {
+  const lo = min != null ? `${min}m` : '地面';
+  const hi = max != null ? `${max}m` : '无限高';
+  return `${lo} ~ ${hi}`;
+}
+
+/** 批量核查：项目下全部任务航线按自身高度范围对空域做 3D 冲突检测 */
+async function runAirspaceCheck() {
+  airspaceChecking.value = true;
+  try {
+    const res = await airspaceRouteCheck({});
+    airspaceRows.value = res.data ?? [];
+    airspaceDialog.value = true;
+  } catch (e) {
+    toastErr(e, '空域核查失败');
+  } finally {
+    airspaceChecking.value = false;
+  }
+}
+
 watch(view, (v) => {
   if (v === 'layers') nextTick(() => map?.updateSize());
   if (v === 'dual' || v === 'replay' || v === 'dash') {
@@ -2651,6 +2706,9 @@ onUnmounted(() => {
         <el-checkbox v-model="wmsOn">WMS 业务层</el-checkbox>
         <el-checkbox v-model="wmtsOn">WMTS 覆盖</el-checkbox>
         <el-button v-if="view === 'layers'" :loading="loading" @click="loadLayers">刷新图层</el-button>
+        <el-button v-if="view === 'layers'" type="warning" plain :loading="airspaceChecking" @click="runAirspaceCheck">
+          空域核查
+        </el-button>
         <el-button v-if="view === 'monitor' || view === 'dash'" :loading="monitorLoading" @click="loadPositions">刷新位置</el-button>
         <el-button v-if="view === 'replay'" :loading="replayLoading" @click="loadReplay">加载回放</el-button>
       </template>
@@ -3158,6 +3216,39 @@ onUnmounted(() => {
     </div>
 
     <GisMapAskPanel :map-context="mapAskContext" :apply-scene-commands="applySceneCommands" />
+
+    <!-- 任务空域核查结果 -->
+    <el-dialog v-model="airspaceDialog" title="任务航线空域核查（3D）" width="640px">
+      <p class="hint" style="margin-top: 0">
+        按每条任务航线自身的 altitude_min / altitude_max 高度范围，与限制类空域做垂直相交判定；未提供高度的航线退化为平面判定。
+      </p>
+      <el-table :data="airspaceRows" size="small" max-height="420">
+        <el-table-column prop="routeName" label="任务航线" min-width="140" show-overflow-tooltip />
+        <el-table-column label="飞行高度" width="130">
+          <template #default="{ row }">{{ airspaceHeight(row.altitudeMin, row.altitudeMax) }}</template>
+        </el-table-column>
+        <el-table-column label="结论" width="90">
+          <template #default="{ row }">
+            <el-tag v-if="row.hasConflict" type="danger" size="small">冲突 {{ row.conflicts.length }}</el-tag>
+            <el-tag v-else type="success" size="small">通过</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="冲突空域" min-width="200">
+          <template #default="{ row }">
+            <template v-if="row.conflicts.length">
+              <div v-for="c in row.conflicts" :key="c.objectId" class="flight-meta">
+                {{ airspaceTypeLabel(c.objType) }} · {{ c.name }}（{{ airspaceHeight(c.altitudeMin, c.altitudeMax) }}）
+              </div>
+            </template>
+            <span v-else class="hint">—</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button @click="airspaceDialog = false">关闭</el-button>
+        <el-button type="primary" :loading="airspaceChecking" @click="runAirspaceCheck">重新核查</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 

@@ -2304,6 +2304,34 @@
  },
  {
   "module": "other",
+  "class": "MagAirspaceController",
+  "method": "conflictCheck",
+  "verb": "POST",
+  "path": "/mag/spatial/airspace/conflict-check"
+ },
+ {
+  "module": "other",
+  "class": "MagAirspaceController",
+  "method": "list",
+  "verb": "GET",
+  "path": "/mag/spatial/airspace/list"
+ },
+ {
+  "module": "other",
+  "class": "MagAirspaceController",
+  "method": "routeCheck",
+  "verb": "GET",
+  "path": "/mag/spatial/airspace/route-check"
+ },
+ {
+  "module": "other",
+  "class": "MagAirspaceController",
+  "method": "stats",
+  "verb": "GET",
+  "path": "/mag/spatial/airspace/stats"
+ },
+ {
+  "module": "other",
   "class": "MagAlarmController",
   "method": "add",
   "verb": "POST",

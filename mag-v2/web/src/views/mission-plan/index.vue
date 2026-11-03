@@ -14,6 +14,7 @@ import {
   validatePlan,
   submitPlan
 } from '@/api/mag/plan';
+import { airspaceConflictCheck } from '@/api/mag/gis';
 import type { MagPlan } from '@/api/mag/types';
 import { PLAN_STATUS, MISSION_TYPE, dictOf, textOf } from '@/config/biz-dict';
 import TaskGisScene, { type GisSceneItem } from '../tasks/TaskGisScene.vue';
@@ -247,6 +248,56 @@ async function runAction(row: MagPlan, label: string, fn: (id: number) => Promis
   }
 }
 
+/* ---------------- 空域核查（3D：航线 × 限制类空域垂直相交） ---------------- */
+
+/** "100m" / "100 米" / "100" → 100；解析失败返回 null（退化为平面判定） */
+function parseHeightLayer(heightLayer?: string | null): number | null {
+  if (!heightLayer) return null;
+  const m = String(heightLayer).match(/(\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const v = Number(m[1]);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+async function checkPlanAirspace(row: MagPlan) {
+  if (!planHasRoute(row)) {
+    ElMessage.warning('该规划还没有航线，请先生成航线');
+    return;
+  }
+  acting.value = row.id;
+  try {
+    const geometry = JSON.parse(row.routeJson!) as Record<string, unknown>;
+    const ceiling = parseHeightLayer(row.heightLayer);
+    const res = await airspaceConflictCheck({
+      projectId: Number(row.projectId ?? 0) || undefined,
+      geometry,
+      altitudeMin: 0,
+      altitudeMax: ceiling
+    });
+    const r = res.data;
+    if (!r) {
+      ElMessage.warning('空域核查无结果');
+      return;
+    }
+    const lines: string[] = r.hasConflict
+      ? r.conflicts.map((c) => `· ${c.name}（${c.altitudeMin ?? '地面'}~${c.altitudeMax ?? '无限高'}m）`)
+      : [];
+    const html = r.hasConflict
+      ? `<div style="text-align:left">航线与 <b>${r.conflicts.length}</b> 个限制空域冲突（飞行高度 ≤ ${ceiling ?? '不限'}m）：`
+          + `<div style="margin:8px 0 0">${lines.join('<br/>')}</div></div>`
+      : `<div style="text-align:left">航线未与限制类空域冲突${ceiling != null ? `（飞行高度 ≤ ${ceiling}m）` : ''}。</div>`;
+    await ElMessageBox.alert(html, r.hasConflict ? '空域核查：发现冲突' : '空域核查：通过', {
+      type: r.hasConflict ? 'warning' : 'success',
+      dangerouslyUseHTMLString: true,
+      confirmButtonText: '知道了'
+    });
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '空域核查失败');
+  } finally {
+    acting.value = 0;
+  }
+}
+
 onMounted(load);
 
 /* ---------------- 航线编辑（航点增删拖动 / 高度 / 导入导出） ---------------- */
@@ -370,11 +421,12 @@ function openRouteFromDetail() {
         <el-table-column prop="createdAt" label="创建时间" min-width="160">
           <template #default="{ row }">{{ row.createdAt || '—' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="228" fixed="right">
+        <el-table-column label="操作" width="290" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">详情</el-button>
             <el-button link type="primary" :loading="acting === row.id" @click="runAction(row, '生成航线', generateRoute)">生成航线</el-button>
             <el-button link type="primary" :loading="acting === row.id" @click="runAction(row, '校验', validatePlan)">校验</el-button>
+            <el-button link type="warning" :loading="acting === row.id" @click="checkPlanAirspace(row)">空域核查</el-button>
             <el-button v-if="!row.missionId" link type="success" :loading="acting === row.id" @click="runAction(row, '提交', submitPlan, '提交后将转为飞行任务，确定继续？')">提交</el-button>
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button link type="danger" @click="removeOne(row)">删除</el-button>
@@ -406,6 +458,7 @@ function openRouteFromDetail() {
       <template #actions>
         <el-button size="small" :disabled="!activePlan" @click="activePlan && openDetail(activePlan)">详情</el-button>
         <el-button size="small" type="primary" plain :disabled="!activePlan" @click="activePlan && openRouteEditor(activePlan)">编辑航线</el-button>
+        <el-button size="small" type="warning" plain :disabled="!activePlan" :loading="acting === activePlan?.id" @click="activePlan && checkPlanAirspace(activePlan)">空域核查</el-button>
         <el-button size="small" :disabled="!activePlan" :loading="acting === activePlan?.id" @click="activePlan && runAction(activePlan, '生成航线', generateRoute)">生成航线</el-button>
         <el-button size="small" :disabled="!activePlan" :loading="acting === activePlan?.id" @click="activePlan && runAction(activePlan, '校验', validatePlan)">校验</el-button>
         <el-button

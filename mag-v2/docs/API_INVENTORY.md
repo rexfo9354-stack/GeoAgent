@@ -5,9 +5,9 @@
 ## 1. 总量与分布
 | 维度 | 数据 |
 |---|---|
-| Controller | 100 个 |
-| 端点总数 | **579** |
-| HTTP 动词 | GET 267 · POST 191 · PUT 70 · DELETE 51 |
+| Controller | 101 个 |
+| 端点总数 | **583** |
+| HTTP 动词 | GET 270 · POST 192 · PUT 70 · DELETE 51 |
 
 **按模块：**
 
@@ -20,7 +20,7 @@
 | `mag-module-system` | 147 |
 | `mag-module-workflow` | 61 |
 | `mag-security` | 6 |
-| `other` | 310 |
+| `other` | 314 |
 
 **按路径前缀 TOP：**
 
@@ -36,14 +36,14 @@ workflow/task                                16
 system/dict                                  15
 system/role                                  15
 mag/mission                                  15
-workflow/definition                          13
+mag/spatial                                  14
 ```
 
 ## 2. RESTful 风格画像（脚本口径：静态可判部分）
 | 样式 | 数量 |
 |---|---|
 | 集合资源（同路径多动词复用） | 52 |
-| 动作型/列表型端点（list / export / getInfo / sync…） | 105 |
+| 动作型/列表型端点（list / export / getInfo / sync…） | 106 |
 | 标准资源 路径参数 `{…Id}` 结尾形态估算 | 129 |
 
 > 深度风格评价与瑕疵清单见 §3/§4（手写节，人工维护）。
@@ -374,7 +374,7 @@ workflow/definition                          13
 | POST | `/auth/switch-tenant` | AuthController.switchTenant |
 | GET | `/auth/tenants` | AuthController.tenants |
 
-### `other`（310）
+### `other`（314）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
@@ -628,6 +628,10 @@ workflow/definition                          13
 | GET | `/mag/prodjob/{id}` | MagProdJobController.info |
 | POST | `/mag/spatial` | MagSpatialController.add |
 | PUT | `/mag/spatial` | MagSpatialController.edit |
+| POST | `/mag/spatial/airspace/conflict-check` | MagAirspaceController.conflictCheck |
+| GET | `/mag/spatial/airspace/list` | MagAirspaceController.list |
+| GET | `/mag/spatial/airspace/route-check` | MagAirspaceController.routeCheck |
+| GET | `/mag/spatial/airspace/stats` | MagAirspaceController.stats |
 | POST | `/mag/spatial/conflict-check` | MagSpatialController.conflictCheck |
 | GET | `/mag/spatial/export` | MagSpatialController.spatialExport |
 | POST | `/mag/spatial/import` | MagSpatialController.spatialImport |

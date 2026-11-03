@@ -59,6 +59,8 @@ export type GlobeSpatial = {
   altitudeMax?: number;
   /** 走廊/航线宽度（米）；>0 时用 Cesium corridor 挤出 */
   widthM?: number;
+  /** 圆形空域半径（米）；Point 几何 + radiusM>0 时渲染为圆柱空域 */
+  radiusM?: number;
   /** 可选填充色（覆盖热力等专题） */
   color?: string;
   /** 任务航线等需要加粗的线 */
@@ -105,6 +107,7 @@ export type MagProfileData = {
 const RESTRICT_TYPES = new Set([
   'restricted_zone',
   'temp_restricted_zone',
+  'military_zone',
   'safety_boundary',
   'em_sensitive_zone',
   'geo_fence'
@@ -817,6 +820,11 @@ function setBuildingOpacity(pct: number) {
 function polyColor(obj: GlobeSpatial) {
   if (obj.color) return obj.color;
   const objType = obj.objType;
+  if (objType === 'restricted_zone') return '#f85149';
+  if (objType === 'temp_restricted_zone') return '#f0883e';
+  if (objType === 'military_zone') return '#bc8cff';
+  if (objType === 'safety_boundary') return '#f778ba';
+  if (objType === 'em_sensitive_zone') return '#e3b341';
   if (objType && RESTRICT_TYPES.has(objType)) return '#f85149';
   if (objType === 'flight_level') return '#a371f7';
   if (objType === 'coverage_cell') return '#3fb950';
@@ -934,6 +942,38 @@ function addSpatial(Cesium: typeof import('cesium')) {
       }
     } else if (g.type === 'Point' && Array.isArray(g.coordinates) && g.coordinates.length >= 2) {
       const [lon, lat] = g.coordinates as number[];
+      const radiusM = Number(obj.radiusM ?? 0);
+      if (radiusM > 0) {
+        // 圆形空域：Point + radiusM → 拉伸圆柱（禁飞半球/杆状限高等）
+        const isRestrict = RESTRICT_TYPES.has(String(obj.objType || ''));
+        const alpha = isRestrict ? 0.38 : 0.28;
+        trackEntity(
+          viewer.entities.add({
+            name,
+            properties: { spatialId: obj.id },
+            position: Cesium.Cartesian3.fromDegrees(Number(lon), Number(lat)),
+            ellipse: {
+              semiMajorAxis: radiusM,
+              semiMinorAxis: radiusM,
+              height: low,
+              extrudedHeight: Math.max(low + 8, high),
+              material: Cesium.Color.fromCssColorString(css).withAlpha(alpha * op),
+              outline: true,
+              outlineColor: Cesium.Color.fromCssColorString(css)
+            },
+            label: {
+              text: `${name}${high - low > 1 ? ` ${low}~${high}m` : ''}`,
+              font: '11px sans-serif',
+              pixelOffset: new Cesium.Cartesian2(0, -18),
+              fillColor: Cesium.Color.WHITE,
+              showBackground: true,
+              backgroundColor: Cesium.Color.fromCssColorString('#0d1117').withAlpha(0.8),
+              disableDepthTestDistance: Number.POSITIVE_INFINITY
+            }
+          })
+        );
+        continue;
+      }
       trackEntity(
         viewer.entities.add({
           name,
