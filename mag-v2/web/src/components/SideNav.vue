@@ -2,12 +2,14 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
-  ChatDotRound,
-  Cpu,
+  Box,
+  Connection,
   DataAnalysis,
-  Grid,
-  Monitor,
+  DataLine,
+  MagicStick,
+  MapLocation,
   Odometer,
+  Position,
   Setting
 } from '@element-plus/icons-vue';
 import type { NavItem } from '@/config/prototype-nav';
@@ -29,13 +31,16 @@ const emit = defineEmits<{
 const route = useRoute();
 const router = useRouter();
 
+/** 分组图标：与 prototype-nav 的 group key 对应（业务域各一） */
 const GROUP_ICON: Record<string, typeof Odometer> = {
   overview: Odometer,
-  business: Grid,
-  production: Cpu,
-  monitor: Monitor,
-  assist: ChatDotRound,
-  system: Setting
+  'domain-device': Connection,
+  'domain-collect': DataLine,
+  'domain-mission': Position,
+  'domain-product': Box,
+  'domain-gis': MapLocation,
+  'domain-agent': MagicStick,
+  platform: Setting
 };
 
 /** 展开状态：含当前路由的分组强制展开；其余默认收起 */
