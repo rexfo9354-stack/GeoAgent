@@ -137,9 +137,9 @@ jobs:
   deploy:
     # 宿主直跑：真 docker CLI + PowerShell；失败自动回滚由 deploy_mag_stack.ps1 兜底。
     # 若需收紧为人工确认，可在 Gitea 把 main 设为受保护分支或改用 environment review。
-    # 共享库或 compose 变更会一次构建多个应用镜像，20 分钟不够。
+    # 共享库或 compose 变更会一次构建多个应用镜像，45 分钟不够（+ WSL 双栈同步）。
     runs-on: deploy
-    timeout-minutes: 45
+    timeout-minutes: 60
     needs: [backend, frontend, go]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
     concurrency:
@@ -164,6 +164,14 @@ jobs:
         # 传了等于空操作（registry _catalog 至今为空）。本机部署靠本地镜像 tag 供回滚。
         shell: cmd
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_mag_stack.ps1 -Version %MAG_DEPLOY_VERSION% -Build -EnvFile %MAG_ENV_FILE%
+
+      # ---- 双栈 CD ②：WSL Linux 栈同步部署（18092/18443）----
+      # 前一步已在本机构建 release 镜像（:local）并落账本；这里把镜像 save|load 进 WSL
+      # Docker（不编译），再跑 wsl_linux_prod.sh（compose up -d --no-build）+ 健康闸门(18092)，
+      # 账本记 target=wsl 供面板展示。失败同样触发下方 Alert on deploy failure。
+      - name: Sync + deploy to WSL Linux stack
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_wsl.ps1 -Version %MAG_DEPLOY_VERSION%
 
       # ---- deploy 失败告警固化（E3.5）：CI 失败后工作区会被清理，账本可能丢失，
       #      这里把失败现场固化到宿主机固定位置 C:\ProgramData\mag-act-runner\deploy_status\，

@@ -12,7 +12,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 COMPOSE_FILE=script/docker/docker-compose.mag-stack.yml
 ENV_SRC="${MAG_ENV_FILE:-/mnt/c/ProgramData/mag-act-runner/env/mag-stack.env}"
-ENV_RUN=/tmp/mag-stack.linux.env
+ENV_RUN="${TMPDIR:-/tmp}/mag-stack.linux.env.$(id -u)"   # 带 uid：root/ubuntu 交替运行互不冲突
 
 "${DOCKER[@]}" info >/dev/null
 [ -f "$ENV_SRC" ] || { echo "ERR: 找不到 env: $ENV_SRC"; exit 1; }
@@ -81,8 +81,15 @@ else
 fi
 
 echo "== Linux Docker 起生产模拟栈（--no-build）=="
-"${DOCKER[@]}" compose --env-file "$ENV_RUN" -f "$COMPOSE_FILE" "${COMPOSE_PROFILES[@]}" up -d --no-build "${SERVICES[@]}"
-"${DOCKER[@]}" compose --env-file "$ENV_RUN" -f "$COMPOSE_FILE" "${COMPOSE_PROFILES[@]}" ps
+# 前端 dist 外置（可选）：MAG_FRONT_DIST_DIR=/opt/mag-stack/frontend/dist ./scripts/wsl_linux_prod.sh
+# 不设置则沿用镜像内置 dist（默认行为不变）
+COMPOSE_EXTRAS=()
+if [ -n "${MAG_FRONT_DIST_DIR:-}" ]; then
+  COMPOSE_EXTRAS=(-f script/docker/compose.front-dist.yml)
+  echo "INFO: mag-front 静态目录外置 -> $MAG_FRONT_DIST_DIR"
+fi
+"${DOCKER[@]}" compose --env-file "$ENV_RUN" -f "$COMPOSE_FILE" "${COMPOSE_EXTRAS[@]}" "${COMPOSE_PROFILES[@]}" up -d --no-build "${SERVICES[@]}"
+"${DOCKER[@]}" compose --env-file "$ENV_RUN" -f "$COMPOSE_FILE" "${COMPOSE_EXTRAS[@]}" "${COMPOSE_PROFILES[@]}" ps
 
 # —— LLM 上游收尾：起栈后再改写一次 model_provider（首次部署此时库才可用），若发生改写则重启网关使其生效 ——
 if [ -n "${WIN_GW:-}" ]; then
