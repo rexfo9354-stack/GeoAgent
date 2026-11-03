@@ -161,7 +161,9 @@ $wdAction = New-ScheduledTaskAction -Execute 'powershell.exe' `
   -WorkingDirectory $InstallDir
 $wdBoot = New-ScheduledTaskTrigger -AtStartup
 $wdRep  = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
-$wdRep.Repetition.Duration = 'P1D'
+# 别给 Repetition.Duration 赋值：写 'P1D' 会让「每 1 分钟探活」只重复一天就静默停止
+# （2026-11-01 就是按 P1D 装的，11-02 起 watchdog 再没跑过，act_runner 崩了没人拉起，
+#  11-03 run#62 的 deploy 因此一直排队到人工重启）。留空 = 无限重复。
 $wdRep.Repetition.StopAtDurationEnd = $false
 $wdSettings = New-ScheduledTaskSettingsSet
 $wdSettings.DontStopIfGoingOnBatteries = $true
