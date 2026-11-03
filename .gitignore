@@ -35,6 +35,13 @@ tools/temurin21.zip
 geoserver_data/gwc/
 geoserver_data/logs/
 geoserver_data/workspaces/**/data/
+# GeoServer 运行时自写的安全状态：每次持久化都用新随机盐重算 digest1，
+# 入库必然产生"新凭据"噪音并反复触发 secret scan（run#59/#61 复盘）。
+# 这些是运行态而非源码：本地/容器 bind 挂载照常使用，全新检出时 GeoServer
+# 会自动生成默认 users.xml（admin/geoserver），图层与工作区仍随仓库分发。
+geoserver_data/security/usergroup/default/users.xml*
+geoserver_data/security/role/default/roles.xml.orig
+geoserver_data/**/*.orig
 
 # ---------- CD 运行态与机密 ----------
 # env 文件:仅提交 .env.dev 基线与 .env.target-dind 演练位模板(无真实密钥),真实环境文件(.env.prod 等)不提交

@@ -39,8 +39,12 @@ SKIP_GLOBS = [
     "*.prj", "*.cpg", "*.pyc",
     # GeoServer 运行时自写文件：digest1 是随机加盐单向摘要，每次 GeoServer
     # 持久化都会变值 → 指纹必变，棘轮永远追不上（run#59/#61 连续误拦）。
-    # 摘要不可逆、非明文口令，目录纳入跳过。
-    "geoserver_data/security/*",
+    # 已从版本库移除跟踪并 gitignore；这里再兜一层，防有人 -f 强加回来。
+    # 只跳这两处运行态文件，security/ 其余配置仍严格扫描。
+    "geoserver_data/security/usergroup/default/users.xml",
+    "geoserver_data/security/usergroup/default/users.xml.orig",
+    "geoserver_data/security/role/default/roles.xml.orig",
+    "geoserver_data/security/*/*/*.orig",
 ]
 
 # 这个文件自身会命中所有规则文本，必须跳过
