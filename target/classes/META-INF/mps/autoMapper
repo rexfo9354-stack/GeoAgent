@@ -1,0 +1,6 @@
+org.mag.workflow.domain.bo.FlowSpelBo
+org.mag.workflow.domain.bo.FlowCategoryBo
+org.mag.workflow.domain.vo.FlowCategoryVo
+org.mag.workflow.domain.vo.TestLeaveVo
+org.mag.workflow.domain.bo.TestLeaveBo
+org.mag.workflow.domain.vo.FlowSpelVo

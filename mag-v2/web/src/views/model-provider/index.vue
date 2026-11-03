@@ -105,6 +105,14 @@ function refreshAll() {
   return Promise.all([load(), loadMarket(), loadToolMarket()]);
 }
 
+/** 底部标签页：provider=模型供应商列表，tool=Agent 工具库 */
+const marketTab = ref<'provider' | 'tool'>('provider');
+
+function onMarketTabChange(name: string | number) {
+  // 首次切到工具库且为空时补拉一次（refreshAll 失败时会保持空）
+  if (name === 'tool' && !toolMarket.value.length && !toolMarketLoading.value) void loadToolMarket();
+}
+
 function toolNeedsKey(item: ToolMarketplaceItem) {
   return item.type === 'http-api' && item.auth?.optional === false;
 }
@@ -408,91 +416,6 @@ onMounted(async () => {
       </div>
     </el-card>
 
-    <el-card shadow="never" v-loading="marketLoading">
-      <div class="dif-head" style="margin-bottom: 12px">
-        <div class="dif-head-main">
-          <div class="dif-title" style="font-size: 15px">模型供应商列表</div>
-          <div class="dif-desc">一键写入 model_provider；密钥不进仓库，安装时可选填写。</div>
-        </div>
-      </div>
-      <div v-if="!market.length" class="dif-empty">市场目录为空（检查 marketplace 挂载或 jar 内置 catalog）</div>
-      <div v-else class="dif-grid">
-        <div v-for="item in market" :key="item.id" class="dif-card">
-          <div class="dif-card-top">
-            <div class="dif-card-icon">{{ item.icon || '📦' }}</div>
-            <div style="min-width: 0; flex: 1">
-              <div class="dif-card-name">{{ item.name || item.id }}</div>
-              <div class="dif-card-sub">{{ item.vendor || item.type || 'openai' }} · {{ item.id }}</div>
-            </div>
-            <el-tag size="small" :type="item.installed ? 'success' : 'info'" effect="light">
-              {{ item.installed ? (item.enabled ? '已安装' : '已安装·禁用') : '未安装' }}
-            </el-tag>
-          </div>
-          <div class="dif-card-body">{{ item.description || item.baseUrl }}</div>
-          <div class="dif-card-tags">
-            <el-tag v-if="item.defaultModel" size="small" effect="plain">{{ item.defaultModel }}</el-tag>
-            <el-tag v-for="c in (item.capabilities || []).slice(0, 3)" :key="c" size="small" effect="plain">{{ c }}</el-tag>
-          </div>
-          <div class="dif-card-foot">
-            <div class="dif-bar">
-              <el-link v-if="item.docsUrl" :href="item.docsUrl" target="_blank" type="info" :underline="false" style="font-size: 12px">文档</el-link>
-            </div>
-            <div class="dif-bar">
-              <el-button type="primary" link size="small" @click="openInstall(item)">
-                {{ item.installed ? '重新安装 / 更新' : '一键安装' }}
-              </el-button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </el-card>
-
-    <el-card shadow="never" v-loading="toolMarketLoading">
-      <div class="dif-head" style="margin-bottom: 12px">
-        <div class="dif-head-main">
-          <div class="dif-title" style="font-size: 15px">Agent 工具库</div>
-          <div class="dif-desc">
-            可调用的 HTTP 工具安装后到「应用管理」勾选。MCP 需 HTTP 端点。待封装的库只登记，不会挂上工具。
-          </div>
-        </div>
-      </div>
-      <div v-if="!toolMarket.length" class="dif-empty">工具市场为空（检查 marketplace/tools 挂载与 agent-service）</div>
-      <div v-else class="dif-grid">
-        <div v-for="item in toolMarket" :key="item.id" class="dif-card">
-          <div class="dif-card-top">
-            <div class="dif-card-icon">{{ item.icon || '🧲' }}</div>
-            <div style="min-width: 0; flex: 1">
-              <div class="dif-card-name">{{ item.name || item.id }}</div>
-              <div class="dif-card-sub">{{ item.vendor || item.type }} · {{ item.id }}</div>
-            </div>
-            <el-tag size="small" :type="toolTag(item).type" effect="light">{{ toolTag(item).text }}</el-tag>
-          </div>
-          <div class="dif-card-body">{{ item.description || item.baseUrl }}</div>
-          <div class="dif-card-tags">
-            <el-tag v-for="t in (item.tools || []).slice(0, 4)" :key="t.name" size="small" effect="plain">{{ t.name }}</el-tag>
-          </div>
-          <div class="dif-card-foot">
-            <div class="dif-bar">
-              <el-link v-if="item.docsUrl" :href="item.docsUrl" target="_blank" type="info" :underline="false" style="font-size: 12px">文档</el-link>
-            </div>
-            <div class="dif-bar">
-              <span v-if="!toolAction(item)" class="dif-desc" style="margin: 0">无需安装</span>
-              <el-button
-                v-else
-                type="primary"
-                link
-                size="small"
-                :loading="!!toolInstallLoading[item.id]"
-                @click="openToolInstall(item)"
-              >
-                {{ toolAction(item) }}
-              </el-button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </el-card>
-
     <el-card shadow="never">
       <div class="dif-stats">
         <div class="dif-stat">
@@ -573,6 +496,118 @@ onMounted(async () => {
           </div>
         </div>
       </div>
+    </el-card>
+
+    <!-- 市场 / 工具库：统一收在页面底部，用标签页切换 -->
+    <el-card shadow="never">
+      <el-tabs v-model="marketTab" @tab-change="onMarketTabChange">
+        <el-tab-pane name="provider">
+          <template #label>
+            <span class="market-tab">
+              模型供应商
+              <span class="market-tab-num">{{ market.length }}</span>
+            </span>
+          </template>
+          <div class="dif-head" style="margin-bottom: 12px">
+            <div class="dif-head-main">
+              <div class="dif-title" style="font-size: 15px">模型供应商列表</div>
+              <div class="dif-desc">一键写入 model_provider；密钥不进仓库，安装时可选填写。</div>
+            </div>
+            <div class="dif-head-actions">
+              <el-button size="small" :loading="marketLoading" @click="loadMarket">刷新</el-button>
+            </div>
+          </div>
+          <div v-loading="marketLoading" style="min-height: 90px">
+            <div v-if="!market.length" class="dif-empty">市场目录为空（检查 marketplace 挂载或 jar 内置 catalog）</div>
+            <div v-else class="dif-grid">
+              <div v-for="item in market" :key="item.id" class="dif-card">
+                <div class="dif-card-top">
+                  <div class="dif-card-icon">{{ item.icon || '📦' }}</div>
+                  <div style="min-width: 0; flex: 1">
+                    <div class="dif-card-name">{{ item.name || item.id }}</div>
+                    <div class="dif-card-sub">{{ item.vendor || item.type || 'openai' }} · {{ item.id }}</div>
+                  </div>
+                  <el-tag size="small" :type="item.installed ? 'success' : 'info'" effect="light">
+                    {{ item.installed ? (item.enabled ? '已安装' : '已安装·禁用') : '未安装' }}
+                  </el-tag>
+                </div>
+                <div class="dif-card-body">{{ item.description || item.baseUrl }}</div>
+                <div class="dif-card-tags">
+                  <el-tag v-if="item.defaultModel" size="small" effect="plain">{{ item.defaultModel }}</el-tag>
+                  <el-tag v-for="c in (item.capabilities || []).slice(0, 3)" :key="c" size="small" effect="plain">{{ c }}</el-tag>
+                </div>
+                <div class="dif-card-foot">
+                  <div class="dif-bar">
+                    <el-link v-if="item.docsUrl" :href="item.docsUrl" target="_blank" type="info" :underline="false" style="font-size: 12px">文档</el-link>
+                  </div>
+                  <div class="dif-bar">
+                    <el-button type="primary" link size="small" @click="openInstall(item)">
+                      {{ item.installed ? '重新安装 / 更新' : '一键安装' }}
+                    </el-button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane name="tool">
+          <template #label>
+            <span class="market-tab">
+              Agent 工具库
+              <span class="market-tab-num">{{ toolMarket.length }}</span>
+            </span>
+          </template>
+          <div class="dif-head" style="margin-bottom: 12px">
+            <div class="dif-head-main">
+              <div class="dif-title" style="font-size: 15px">Agent 工具库</div>
+              <div class="dif-desc">
+                可调用的 HTTP 工具安装后到「应用管理」勾选。MCP 需 HTTP 端点。待封装的库只登记，不会挂上工具。
+              </div>
+            </div>
+            <div class="dif-head-actions">
+              <el-button size="small" :loading="toolMarketLoading" @click="loadToolMarket">刷新</el-button>
+            </div>
+          </div>
+          <div v-loading="toolMarketLoading" style="min-height: 90px">
+            <div v-if="!toolMarket.length" class="dif-empty">工具市场为空（检查 marketplace/tools 挂载与 agent-service）</div>
+            <div v-else class="dif-grid">
+              <div v-for="item in toolMarket" :key="item.id" class="dif-card">
+                <div class="dif-card-top">
+                  <div class="dif-card-icon">{{ item.icon || '🧲' }}</div>
+                  <div style="min-width: 0; flex: 1">
+                    <div class="dif-card-name">{{ item.name || item.id }}</div>
+                    <div class="dif-card-sub">{{ item.vendor || item.type }} · {{ item.id }}</div>
+                  </div>
+                  <el-tag size="small" :type="toolTag(item).type" effect="light">{{ toolTag(item).text }}</el-tag>
+                </div>
+                <div class="dif-card-body">{{ item.description || item.baseUrl }}</div>
+                <div class="dif-card-tags">
+                  <el-tag v-for="t in (item.tools || []).slice(0, 4)" :key="t.name" size="small" effect="plain">{{ t.name }}</el-tag>
+                </div>
+                <div class="dif-card-foot">
+                  <div class="dif-bar">
+                    <el-link v-if="item.docsUrl" :href="item.docsUrl" target="_blank" type="info" :underline="false" style="font-size: 12px">文档</el-link>
+                  </div>
+                  <div class="dif-bar">
+                    <span v-if="!toolAction(item)" class="dif-desc" style="margin: 0">无需安装</span>
+                    <el-button
+                      v-else
+                      type="primary"
+                      link
+                      size="small"
+                      :loading="!!toolInstallLoading[item.id]"
+                      @click="openToolInstall(item)"
+                    >
+                      {{ toolAction(item) }}
+                    </el-button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </el-tab-pane>
+      </el-tabs>
     </el-card>
 
     <el-dialog
@@ -756,5 +791,22 @@ onMounted(async () => {
 <style scoped>
 .dif-card.focus {
   outline: 1px solid var(--el-color-primary);
+}
+
+.market-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.market-tab-num {
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
 }
 </style>

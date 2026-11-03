@@ -1,0 +1,9 @@
+org.mag.workflow.domain.bo.FlowSpelBoToFlowSpelMapper
+org.mag.workflow.domain.TestLeaveToTestLeaveVoMapper
+org.mag.workflow.domain.bo.TestLeaveBoToTestLeaveMapper
+org.mag.workflow.domain.vo.TestLeaveVoToTestLeaveMapper
+org.mag.workflow.domain.FlowSpelToFlowSpelVoMapper
+org.mag.workflow.domain.vo.FlowCategoryVoToFlowCategoryMapper
+org.mag.workflow.domain.vo.FlowSpelVoToFlowSpelMapper
+org.mag.workflow.domain.bo.FlowCategoryBoToFlowCategoryMapper
+org.mag.workflow.domain.FlowCategoryToFlowCategoryVoMapper
