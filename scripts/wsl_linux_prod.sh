@@ -81,8 +81,12 @@ else
 fi
 
 echo "== Linux Docker 起生产模拟栈（--no-build）=="
-# 前端 dist 外置（可选）：MAG_FRONT_DIST_DIR=/opt/mag-stack/frontend/dist ./scripts/wsl_linux_prod.sh
-# 不设置则沿用镜像内置 dist（默认行为不变）
+# 前端 dist 外置：显式传入，或该目录已存在（本机投过包）时自动沿用。
+# 不自动沿用的话，compose 重建 mag-front 会丢掉 bind 挂载，退回镜像内置的旧 dist——
+# CI 每次同步都会 up 一次，等于每跑一次就把 WSL 前端回退一版。
+if [ -z "${MAG_FRONT_DIST_DIR:-}" ] && [ -d /opt/mag-stack/frontend/dist ]; then
+  MAG_FRONT_DIST_DIR=/opt/mag-stack/frontend/dist
+fi
 COMPOSE_EXTRAS=()
 if [ -n "${MAG_FRONT_DIST_DIR:-}" ]; then
   COMPOSE_EXTRAS=(-f script/docker/compose.front-dist.yml)

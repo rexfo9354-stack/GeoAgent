@@ -24,7 +24,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = 'mag-stack'
-$historyFile = Join-Path $RepoRoot 'script\docker\deploy_history.jsonl'
+# 账本以 MAG_DEPLOY_HISTORY 为准（ci.yml 指向宿主仓库那份）：CI 的 checkout 里这份文件
+# 不含运行期记录，只读它取不到本版本 services，会回落成 @('mag-server')，
+# 于是 mag-front 镜像不同步、WSL 侧前端长期停在旧镜像（run#67 实测）。
+$historyFile = if ($env:MAG_DEPLOY_HISTORY) { $env:MAG_DEPLOY_HISTORY } else { Join-Path $RepoRoot 'script\docker\deploy_history.jsonl' }
 $workDir = 'C:\ProgramData\mag-act-runner'
 
 function Get-ImageName([string]$svc) {
