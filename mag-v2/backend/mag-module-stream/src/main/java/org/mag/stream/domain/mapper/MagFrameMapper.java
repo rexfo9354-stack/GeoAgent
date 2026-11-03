@@ -114,6 +114,19 @@ public interface MagFrameMapper {
         """)
     List<java.util.Map<String, Object>> selectTrackPointsForPostgis();
 
+    @Select("""
+        SELECT device_id AS deviceId, ts, mag_x AS x, mag_y AS y, mag_z AS z, quality,
+               lat, lon, task_id AS taskId
+        FROM mag_raw
+        WHERE ts >= #{from} AND ts <= #{to}
+          AND (mag_x IS NOT NULL OR mag_y IS NOT NULL OR mag_z IS NOT NULL)
+        ORDER BY device_id, ts
+        LIMIT #{limit}
+        """)
+    List<java.util.Map<String, Object>> selectMagWindow(@Param("from") LocalDateTime from,
+                                                        @Param("to") LocalDateTime to,
+                                                        @Param("limit") int limit);
+
     @Select("SELECT * FROM quality_report WHERE algo_task_id = #{taskId} ORDER BY id DESC LIMIT 1")
     java.util.Map<String, Object> selectQualityReportByAlgoTask(@Param("taskId") Long taskId);
 

@@ -2381,6 +2381,34 @@
  },
  {
   "module": "other",
+  "class": "MagAnomalyController",
+  "method": "points",
+  "verb": "GET",
+  "path": "/mag/alarm/anomaly/points"
+ },
+ {
+  "module": "other",
+  "class": "MagAnomalyController",
+  "method": "rules",
+  "verb": "GET",
+  "path": "/mag/alarm/anomaly/rules"
+ },
+ {
+  "module": "other",
+  "class": "MagAnomalyController",
+  "method": "scan",
+  "verb": "POST",
+  "path": "/mag/alarm/anomaly/scan"
+ },
+ {
+  "module": "other",
+  "class": "MagAnomalyController",
+  "method": "stats",
+  "verb": "GET",
+  "path": "/mag/alarm/anomaly/stats"
+ },
+ {
+  "module": "other",
   "class": "MagAuditController",
   "method": "add",
   "verb": "POST",

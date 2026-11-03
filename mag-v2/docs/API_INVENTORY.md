@@ -5,9 +5,9 @@
 ## 1. 总量与分布
 | 维度 | 数据 |
 |---|---|
-| Controller | 99 个 |
-| 端点总数 | **575** |
-| HTTP 动词 | GET 264 · POST 190 · PUT 70 · DELETE 51 |
+| Controller | 100 个 |
+| 端点总数 | **579** |
+| HTTP 动词 | GET 267 · POST 191 · PUT 70 · DELETE 51 |
 
 **按模块：**
 
@@ -20,7 +20,7 @@
 | `mag-module-system` | 147 |
 | `mag-module-workflow` | 61 |
 | `mag-security` | 6 |
-| `other` | 306 |
+| `other` | 310 |
 
 **按路径前缀 TOP：**
 
@@ -374,7 +374,7 @@ workflow/definition                          13
 | POST | `/auth/switch-tenant` | AuthController.switchTenant |
 | GET | `/auth/tenants` | AuthController.tenants |
 
-### `other`（306）
+### `other`（310）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
@@ -458,6 +458,10 @@ workflow/definition                          13
 | POST | `/mag/agent/tools/workflows/run` | MagAgentToolController.runWorkflow |
 | POST | `/mag/alarm` | MagAlarmController.add |
 | PUT | `/mag/alarm` | MagAlarmController.edit |
+| GET | `/mag/alarm/anomaly/points` | MagAnomalyController.points |
+| GET | `/mag/alarm/anomaly/rules` | MagAnomalyController.rules |
+| POST | `/mag/alarm/anomaly/scan` | MagAnomalyController.scan |
+| GET | `/mag/alarm/anomaly/stats` | MagAnomalyController.stats |
 | GET | `/mag/alarm/list` | MagAlarmController.list |
 | DELETE | `/mag/alarm/{ids}` | MagAlarmController.remove |
 | GET | `/mag/alarm/{id}` | MagAlarmController.info |

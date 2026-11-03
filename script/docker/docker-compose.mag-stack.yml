@@ -639,6 +639,10 @@ services:
       SPRING_DATA_REDIS_DATABASE: "${MAG_REDIS_DB:-8}"
       MAG_ALARM_API_ENABLED: "true"
       MAG_INTERNAL_KEY: ${MAG_MISSION_INTERNAL_KEY:?MAG_MISSION_INTERNAL_KEY 未配置（见 script/docker/.env）}
+      # 服务端磁异常判定：只读拉取流服务磁测窗口（/internal/stream/query）
+      MAG_STREAM_BASE_URL: http://mag-stream-service:8098
+      MAG_ALARM_ANOMALY_ENABLED: "${MAG_ALARM_ANOMALY_ENABLED:-true}"
+      MAG_ALARM_ANOMALY_SCAN_MS: "${MAG_ALARM_ANOMALY_SCAN_MS:-60000}"
       MAG_STREAM_INGEST_ALLOWED_IPS: ${MAG_STREAM_INGEST_ALLOWED_IPS:-127.0.0.1,::1,172.17.0.0/16,172.18.0.0/16,172.19.0.0/16,172.26.0.0/16}
     volumes:
       - ./otel:/otel:ro

@@ -27,9 +27,19 @@
             <groupId>org.mag</groupId>
             <artifactId>mag-security</artifactId>
         </dependency>
+        <!-- 服务端异常判定需要跨域只读磁测窗口：走 /internal/stream/query -->
+        <dependency>
+            <groupId>org.mag</groupId>
+            <artifactId>mag-module-remote</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
