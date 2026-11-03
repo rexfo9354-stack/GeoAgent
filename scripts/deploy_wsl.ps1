@@ -20,6 +20,8 @@ param(
     [string]$HealthUrl = 'http://127.0.0.1:18092/',
     [int]$HealthTimeoutSec = 240,
     [string[]]$Services = @(),
+    # 只解析服务集 + 校验本机镜像齐备，不做 save/load/compose（安全演练用）
+    [switch]$DryRun,
     [switch]$SkipHistory
 )
 $ErrorActionPreference = 'Stop'
@@ -58,14 +60,17 @@ function Add-History([string]$status, [string]$note) {
 }
 
 # ---- 0. WSL 前置检查 ----
-wsl -d $Distro -u root -- docker info *> $null
-if ($LASTEXITCODE -ne 0) { throw "WSL($Distro) 里的 docker 不可用（确认 WSL 在跑且已装 docker）" }
+if (-not $DryRun) {
+    wsl -d $Distro -u root -- docker info *> $null
+    if ($LASTEXITCODE -ne 0) { throw "WSL($Distro) 里的 docker 不可用（确认 WSL 在跑且已装 docker）" }
+}
 
 # ---- 1. 确定本次 release 服务集 ----
 $services = $Services
 if (-not $services -or @($services).Count -eq 0) {
     # 默认从账本取「本版本最近一次本机成功部署」的服务清单（与 Get-DeployedServices 同构）
-    $services = @('mag-server')
+    # 兜底必须含 mag-front：只同步 mag-server 时，WSL 前端会留在上一版镜像（run#67 实测回退一版）。
+    $services = @('mag-server', 'mag-front')
     if ($Version -and (Test-Path $historyFile)) {
         $hit = ''
         foreach ($line in Get-Content $historyFile) {
@@ -75,6 +80,16 @@ if (-not $services -or @($services).Count -eq 0) {
             }
         }
         if ($hit) { $services = @($hit -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+    }
+}
+# 账本里的服务清单可能不含 mag-front（该版本没改前端 → 只记了后端服务），
+# 但本机存在 mag-front:local 就说明 Windows 侧有比 WSL 更新的前端产物，必须一并同步，
+# 否则「删掉 WSL 前端挂载目录」这件事会悄悄把前端回退一版。
+if ($services -notcontains 'mag-front') {
+    docker image inspect "$repo/mag-front:local" *> $null
+    if ($LASTEXITCODE -eq 0) {
+        $services = @($services) + 'mag-front'
+        Write-Host '  账本未含 mag-front，但本机有 :local 镜像 → 追加同步前端' -ForegroundColor Yellow
     }
 }
 Write-Host "→ WSL 同步部署 版本=$Version 服务: $($services -join ', ')" -ForegroundColor Cyan
@@ -87,6 +102,10 @@ foreach ($ref in $refs) {
     if ($LASTEXITCODE -ne 0) { $missing += $ref }
 }
 if ($missing) { throw "镜像缺失（先跑 deploy_mag_stack.ps1 -Build）: $($missing -join ', ')" }
+if ($DryRun) {
+    Write-Host "✓ DryRun：服务集与镜像齐备，未做任何变更（$($services -join ', ')）" -ForegroundColor Green
+    return
+}
 
 # ---- 3. docker save → WSL docker load ----
 New-Item -ItemType Directory -Force -Path $workDir | Out-Null
