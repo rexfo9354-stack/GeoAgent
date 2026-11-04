@@ -3,6 +3,7 @@ package org.mag.biz.support;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -52,14 +53,32 @@ public final class Jsons {
         return time(node.isTextual() ? node.asText() : null);
     }
 
+    /**
+     * 领域服务的时间字段。
+     *
+     * <p>mag-infra 的 Jackson 契约把 LocalDateTime 序列化成 {@code yyyy-MM-dd HH:mm:ss}（不是 ISO），
+     * 只按 {@code LocalDateTime.parse} 解析会全部落到 null —— 首页「数据时效」因此永远显示无数据。
+     * 这里按「本系统响应格式优先、ISO 兜底」依次尝试。</p>
+     */
+    private static final DateTimeFormatter[] TIME_PATTERNS = {
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"),
+        DateTimeFormatter.ISO_LOCAL_DATE_TIME,
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    };
+
     private static LocalDateTime time(String text) {
         if (text == null || text.isBlank()) {
             return null;
         }
-        try {
-            return LocalDateTime.parse(text);
-        } catch (DateTimeParseException ex) {
-            return null;
+        String value = text.trim();
+        for (DateTimeFormatter pattern : TIME_PATTERNS) {
+            try {
+                return LocalDateTime.parse(value, pattern);
+            } catch (DateTimeParseException ignored) {
+                // 尝试下一格式
+            }
         }
+        return null;
     }
 }

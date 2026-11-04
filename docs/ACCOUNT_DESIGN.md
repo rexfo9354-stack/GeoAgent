@@ -49,3 +49,4 @@
 |---|---|---|
 | 2026-10-22 | R4/R6 租户业务化试点：`pilot-b` 租户 + `tenantb` 账号（临时挂 test1 角色） | `patch-tenant-pilot.sql`、`verify_multi_tenant.py` 11/11 |
 | 2026-11-04 | **六类账户设计落地**：新增 `tenant_admin` 租户管理员角色（105 菜单），`tenantb` 改绑；两栈应用 | `patch-account-taxonomy.sql`；登录冒烟 + V5 跨租户拒绝复验通过 |
+| 2026-11-04 | **修复「本人级用户」切换后跳 403**：`test2` 角色此前只挂 13 个 demo 菜单，无任何 `/pp` 业务菜单 → 前端 `collectBusinessPaths()` 得空集 → `firstAllowedPath()` 为 null → 路由守卫 `next('/403')`。补授「地磁平台 / 我的任务 / AI会话」三棵子树（13 → 42 菜单），数据面仍由 `data_scope=5` + 租户隔离约束 | `patch-self-level-menu.sql`；两栈 `getRouters` 复验含 pp 22 子节点，`/mag/dashboard/situation` 200 |

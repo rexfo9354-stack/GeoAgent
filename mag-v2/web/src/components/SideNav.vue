@@ -43,7 +43,10 @@ const GROUP_ICON: Record<string, typeof Odometer> = {
   platform: Setting
 };
 
-/** 展开状态：含当前路由的分组强制展开；其余默认收起 */
+/**
+ * 展开状态：默认全部展开（侧栏可滚动，见 layout 的 el-scrollbar）。
+ * 当前路由所在分组恒展开；用户手动收起后保持收起，直到该分组内再次导航。
+ */
 const expanded = ref<Record<string, boolean>>({});
 
 function itemIndex(item: NavItem) {
@@ -68,7 +71,8 @@ function syncExpandFromRoute() {
   for (const g of props.groups) {
     if (g.items.length <= 1) continue;
     if (groupHasActive(g)) next[g.key] = true;
-    else if (next[g.key] === undefined) next[g.key] = false;
+    // 首次出现的分组默认展开；已有取值（用户手动折叠）保持不变
+    else if (next[g.key] === undefined) next[g.key] = true;
   }
   expanded.value = next;
 }
@@ -162,9 +166,10 @@ const rows = computed(() =>
   gap: 2px;
 }
 
+/* 默认全展开后，「展开」不再作为选中态：不给底色，避免所有分组看起来都像激活。
+   当前分组由 .nav-parent.active 表达，展开态只用箭头方向区分。 */
 .nav-block.open > .nav-parent {
-  background: rgba(0, 212, 255, 0.1);
-  color: var(--hud-text, #e8f0fe);
+  color: #b9cddd;
 }
 
 .nav-parent {
@@ -195,9 +200,7 @@ const rows = computed(() =>
   background: rgba(0, 212, 255, 0.12);
 }
 
-.nav-parent.open.active {
-  color: var(--hud-text, #e8f0fe);
-}
+/* 展开态的当前分组沿用 .nav-parent.active 的强调色，不再单独覆盖为白色 */
 
 .nav-ico {
   flex: none;
