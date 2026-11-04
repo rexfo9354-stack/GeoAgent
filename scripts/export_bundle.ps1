@@ -37,14 +37,14 @@ $MqttSvc    = 'mqtt-broker'
 Write-Host '[0/7] precheck' -ForegroundColor Cyan
 docker info *> $null
 if (-not $?) { throw 'docker daemon 不可达' }
-foreach ($c in 'ruoyi-mysql','ruoyi-redis',$MqttSvc,'mag-postgis') {
+foreach ($c in 'ruoyi-mysql','ruoyi-redis',$MqttSvc,'mag-postgis','mag-knowledge-db','mag-minio','mag-n8n-db') {
     $st = docker inspect -f '{{.State.Status}}' $c 2>$null
     if ($st -ne 'running') { throw "容器 $c 状态=$st（须 running 才可导出数据面）" }
 }
 
 # ---- 1. 目录骨架 ----
 Write-Host '[1/7] layout' -ForegroundColor Cyan
-foreach ($d in 'images','db','data\redis-data','data\mqtt-data','code') {
+foreach ($d in 'images','db','data\redis-data','data\mqtt-data','data\minio-data','code') {
     New-Item -ItemType Directory -Force -Path (Join-Path $OutDir $d) | Out-Null
 }
 
@@ -130,6 +130,22 @@ if (-not (Test-Path (Join-Path $OutDir 'db\mag_gis.dump'))) { throw 'postgis dum
 docker exec mag-postgis sh -c 'rm -f /tmp/m.dump' *> $null
 Add-Artifact -file 'db\mag_gis.dump' -ref 'mag_gis (custom format, pg_restore --clean --if-exists)' -kind 'db-postgis' -realpath (Join-Path $OutDir 'db\mag_gis.dump')
 
+# pgvector 知识库（2026-11-04 补）：mag_knowledge 库同时承载 knowledge-service 与 model-gateway 数据
+docker exec mag-knowledge-db sh -c 'pg_dump -U mag_knowledge_m -d mag_knowledge -Fc -f /tmp/k.dump 2>/dev/null'
+if ($LASTEXITCODE -ne 0) { throw 'pg_dump mag_knowledge 失败' }
+docker cp mag-knowledge-db:/tmp/k.dump (Join-Path $OutDir 'db\mag_knowledge.dump') *> $null
+if (-not (Test-Path (Join-Path $OutDir 'db\mag_knowledge.dump'))) { throw 'knowledge dump cp 失败' }
+docker exec mag-knowledge-db sh -c 'rm -f /tmp/k.dump' *> $null
+Add-Artifact -file 'db\mag_knowledge.dump' -ref 'mag_knowledge (pgvector/eval/agent_app; knowledge-service + model-gateway 共库)' -kind 'db-postgis' -realpath (Join-Path $OutDir 'db\mag_knowledge.dump')
+
+# n8n 工作流库（2026-11-04 补）
+docker exec mag-n8n-db sh -c 'pg_dump -U n8n -d n8n -Fc -f /tmp/n.dump 2>/dev/null'
+if ($LASTEXITCODE -ne 0) { throw 'pg_dump n8n 失败' }
+docker cp mag-n8n-db:/tmp/n.dump (Join-Path $OutDir 'db\n8n.dump') *> $null
+if (-not (Test-Path (Join-Path $OutDir 'db\n8n.dump'))) { throw 'n8n dump cp 失败' }
+docker exec mag-n8n-db sh -c 'rm -f /tmp/n.dump' *> $null
+Add-Artifact -file 'db\n8n.dump' -ref 'n8n (workflow DB; credentials 需源机 N8N_ENCRYPTION_KEY 才可解密)' -kind 'db-postgis' -realpath (Join-Path $OutDir 'db\n8n.dump')
+
 # ---- 5. 数据卷快照 ----
 Write-Host '[5/7] volume snapshots' -ForegroundColor Cyan
 docker cp ruoyi-redis:/data/dump.rdb (Join-Path $OutDir 'data\redis-data\dump.rdb') *> $null
@@ -143,6 +159,13 @@ $gsDst = Join-Path $OutDir 'data\geoserver_data'
 robocopy $gsSrc $gsDst /MIR /XD logs /NFL /NDL /NJH /NJS | Out-Null
 if ($LASTEXITCODE -ge 8) { throw 'geoserver_data 拷贝失败' }
 Add-Artifact -file 'data\geoserver_data (目录)' -ref 'geoserver data_dir (host bind-source, logs excluded)' -kind 'dir' -realpath $gsDst
+
+# minio 对象存储（2026-11-04 补）：容器卷 /data 整拷出（4 桶：attachments/documents/products/raw）
+$mnDst = Join-Path $OutDir 'data\minio-data'
+if (Test-Path $mnDst) { Remove-Item -LiteralPath $mnDst -Recurse -Force }
+docker cp mag-minio:/data/. $mnDst *> $null
+if (-not (Test-Path $mnDst)) { throw 'minio /data cp 失败' }
+Add-Artifact -file 'data\minio-data (目录)' -ref 'minio /data (buckets: mag-attachments/mag-documents/mag-products/mag-raw)' -kind 'dir' -realpath $mnDst
 
 # ---- 6. 源码 git bundle ----
 if (-not $SkipGit) {
@@ -160,8 +183,9 @@ $manifest = [ordered]@{
     git_head  = (git -C $ROOT rev-parse HEAD)
     notes     = @(
         'geoserver logs excluded (regenerable)',
-        'prometheus/grafana TSDB 与 mag-server 日志卷未导(可再生数据); dump.rdb 为 SAVE 后一致快照',
-        'restore: scripts/restore_bundle.ps1 或 RESTORE.md 原文; 部署链 deploy_mag_stack.ps1 可复现'
+        'prometheus/grafana/tempo TSDB 与 mag-server 日志卷未导(可再生数据); dump.rdb 为 SAVE 后一致快照',
+        'mag_knowledge.dump 同时覆盖 knowledge-service 与 model-gateway(共库); n8n credentials 需源机 N8N_ENCRYPTION_KEY',
+        'restore: 按包内 RESTORE.md 六步手工执行(目标机已部署过旧版时按 1b 起跳)',
     )
     created   = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
     artifacts = @($artifacts)
@@ -171,17 +195,25 @@ $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $OutDi
 @'
 # 还原步骤(目标机,按序执行):
 # 0. 前置: docker daemon 就绪; 源码: git clone code\mag-repo.bundle <tree> 后取 compose/env/conf
-# 1. docker load -i images\<每个 tar> ; 起存储面:
-#    docker compose --env-file script/docker/.env.dev -f script/docker/docker-compose.mag-stack.yml up -d ruoyi-mysql ruoyi-redis mqtt-broker mag-postgis geoserver
+#    (目标机若已部署过旧版: 跳过镜像 load, 直接从第 1 步起; 建议先 docker compose down 应用面只留存储面)
+# 1. 起存储面: docker compose --env-file script/docker/.env.run -f script/docker/docker-compose.mag-stack.yml up -d ruoyi-mysql ruoyi-redis mqtt-broker mag-postgis mag-knowledge-db geoserver mag-minio mag-n8n-db
+#    (Linux 记得用 CRLF 清洗后的 .env.run; 新卷首次创建时 init 脚本会建好 knowledge/n8n 账号)
 # 2. MySQL 回灌: docker cp db\ry-vue_full.sql ruoyi-mysql:/tmp/r.sql
 #    docker exec ruoyi-mysql sh -c "mysql -uroot -p'<MAG_DB_PASSWORD>' < /tmp/r.sql"
 # 3. PostGIS 回灌: docker cp db\mag_gis.dump mag-postgis:/tmp/m.dump
 #    docker exec mag-postgis sh -c "pg_restore -U mag -d mag_gis --clean --if-exists /tmp/m.dump"
-# 4. 数据面: geoserver_data -> .env.dev 的 MAG_HOST_ROOT 对应 bind 源;
+# 3b. pgvector 回灌: docker cp db\mag_knowledge.dump mag-knowledge-db:/tmp/k.dump
+#    docker exec mag-knowledge-db sh -c "pg_restore -U mag_knowledge_m -d mag_knowledge --clean --if-exists /tmp/k.dump"
+#    (extension/表/数据一体恢复; 覆盖 knowledge-service 与 model-gateway 两服务数据)
+# 3c. n8n 回灌: docker cp db\n8n.dump mag-n8n-db:/tmp/n.dump
+#    docker exec mag-n8n-db sh -c "pg_restore -U n8n -d n8n --clean --if-exists /tmp/n.dump"
+#    ⚠ n8n credentials 加密 key 在源机 env 的 N8N_ENCRYPTION_KEY, 目标机 .env 必须同值否则解不开
+# 4. 数据面: geoserver_data -> .env 的 MAG_HOST_ROOT 对应 bind 源;
 #    redis: docker cp data\redis-data\. ruoyi-redis:/data/ 后 docker restart ruoyi-redis
 #    mqtt: docker cp data\mqtt-data\. mqtt-broker:/mosquitto/data/ 后 docker restart mqtt-broker
-# 5. 起应用面: docker compose ... up -d mag-server mag-front device-gateway [--profile monitoring]
-#    验证: powershell -File scripts/stack_health.ps1  (应 PASS=27 FAIL=0)
+#    minio: docker cp data\minio-data\. mag-minio:/data/ 后 docker restart mag-minio
+# 5. 起应用面: docker compose ... up -d (compose 全部服务) ; Linux 复绿闸门: bash scripts/stack_health.sh
+#    验证要点: knowledge-service :8089 health / model-gateway 库连通 / minio 4 桶可见 / n8n 工作流列表非空
 '@ | Set-Content -LiteralPath (Join-Path $OutDir 'RESTORE.md') -Encoding utf8
 
 Write-Host ''
