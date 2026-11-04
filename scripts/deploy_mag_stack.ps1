@@ -515,11 +515,27 @@ cat <&3
             foreach ($pv in 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy') {
                 if (Test-Path "env:$pv") { Remove-Item "env:$pv" -ErrorAction SilentlyContinue }
             }
+            # run#72 复盘：宿主 IPv6 路由半通（TCP 握手成功、TLS 字节静默丢弃），
+            # npmmirror 的 AAAA 记录排在前面时 Node 默认 verbatim 顺序会让 npm ci 卡到 ETIMEDOUT。
+            # 强制 DNS 结果 IPv4 优先（Node 17+ 支持，NODE_OPTIONS 白名单内）。
+            $env:NODE_OPTIONS = (($env:NODE_OPTIONS, '--dns-result-order=ipv4first' | Where-Object { $_ }) -join ' ')
             Write-Host '构建前端 dist…' -ForegroundColor Cyan
             Push-Location 'mag-v2/web'
             try {
-                & npm ci
-                if ($LASTEXITCODE -ne 0) { throw 'npm ci 失败' }
+                # run#72 加固：npm ci 整轮 tarball ETIMEDOUT（网络抖动/镜像源不稳）不应让整次部署失败。
+                # --prefer-offline 优先吃本地缓存减少对 registry 依赖；失败按 20s/40s 退避重试，共 3 次。
+                $npmOk = $false
+                foreach ($attempt in 1..3) {
+                    Write-Host "npm ci 第 $attempt/3 次(--prefer-offline)…" -ForegroundColor Cyan
+                    & npm ci --prefer-offline
+                    if ($LASTEXITCODE -eq 0) { $npmOk = $true; break }
+                    if ($attempt -lt 3) {
+                        $wait = [math]::Pow(2, $attempt) * 10
+                        Write-Host "npm ci 失败(exit=$LASTEXITCODE)，${wait}s 后重试…" -ForegroundColor Yellow
+                        Start-Sleep -Seconds $wait
+                    }
+                }
+                if (-not $npmOk) { throw 'npm ci 连续 3 次失败(含退避重试)' }
                 & npm run build
                 if ($LASTEXITCODE -ne 0) { throw '前端构建失败' }
             } finally { Pop-Location }
