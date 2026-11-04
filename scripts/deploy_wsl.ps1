@@ -60,9 +60,18 @@ function Add-History([string]$status, [string]$note) {
 }
 
 # ---- 0. WSL 前置检查 ----
+# run#78 复盘：WSL 空闲回收后冷启动，CI 在 1.4s 内跑 docker info，WSL 内 docker.service
+# （systemd）尚未就绪 → 秒败。这里先显式拉起 daemon，再带 5 次退避重试。
 if (-not $DryRun) {
-    wsl -d $Distro -u root -- docker info *> $null
-    if ($LASTEXITCODE -ne 0) { throw "WSL($Distro) 里的 docker 不可用（确认 WSL 在跑且已装 docker）" }
+    wsl -d $Distro -u root -- sh -c 'systemctl start docker 2>/dev/null || service docker start 2>/dev/null || true' *> $null
+    $wslOk = $false
+    for ($wi = 1; $wi -le 5; $wi++) {
+        wsl -d $Distro -u root -- docker info *> $null
+        if ($LASTEXITCODE -eq 0) { $wslOk = $true; break }
+        Write-Host "WSL($Distro) docker 未就绪（第 $wi/5 次），10s 后重试…" -ForegroundColor Yellow
+        Start-Sleep -Seconds 10
+    }
+    if (-not $wslOk) { throw "WSL($Distro) 里的 docker 不可用（确认 WSL 在跑且已装 docker）" }
 }
 
 # ---- 1. 确定本次 release 服务集 ----
