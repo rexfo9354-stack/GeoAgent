@@ -1,0 +1,13 @@
+# WSL Linux 栈专用 override：摘除 devops 服务的宿主端口发布，
+# 避免经 wslrelay localhostForwarding 抢占 Windows 宿主 127.0.0.1:3300/2222/5000/5001。
+# 真正的 CI 枢纽是 Windows 栈的 mag-gitea / mag-registry（同一 compose 文件、同名服务），
+# WSL 侧这些服务仅容器网络 mag-net 内可达即可。
+# 仅由 scripts/wsl_linux_prod.sh 在 WSL 侧引用；Windows 栈不受影响。
+# 语法：ports: !reset [] 需要 docker compose >= v2.24（WSL 侧实测 2.40.3）。
+services:
+  mag-gitea:
+    ports: !reset []
+  mag-registry:
+    ports: !reset []
+  mag-registry-ui:
+    ports: !reset []

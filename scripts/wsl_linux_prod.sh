@@ -31,6 +31,8 @@ MAG_GITEA_PORT=13300
 MAG_GITEA_SSH_PORT=12222
 MAG_REGISTRY_PORT=15000
 MAG_REGISTRY_UI_PORT=15001
+MAG_MINIO_PORT=29000
+MAG_MINIO_CONSOLE_PORT=29002
 SPRING_FLYWAY_BASELINE_VERSION=0
 MAG_BIND_HOST=0.0.0.0
 EOF
@@ -64,6 +66,7 @@ SERVICES=(
   mag-agent-service mag-mcp-server mag-knowledge-service mag-model-gateway
   device-gateway mag-front
   mag-n8n-db mag-n8n prometheus grafana
+  mag-minio
 )
 
 # devops 镜像齐全才起；缺镜像时主栈仍可起来
@@ -88,8 +91,13 @@ if [ -z "${MAG_FRONT_DIST_DIR:-}" ] && [ -d /opt/mag-stack/frontend/dist ]; then
   MAG_FRONT_DIST_DIR=/opt/mag-stack/frontend/dist
 fi
 COMPOSE_EXTRAS=()
+if [ "$DEVOPS_OK" = 1 ]; then
+  # 摘除 devops 服务宿主端口：防 WSL 侧 Gitea/registry 经 wslrelay 抢占
+  # Windows 宿主 3300/2222/5000/5001（2026-11-04 抢端口导致 CI 推送 404 复盘）
+  COMPOSE_EXTRAS+=(-f script/docker/compose.wsl-devops-noports.yml)
+fi
 if [ -n "${MAG_FRONT_DIST_DIR:-}" ]; then
-  COMPOSE_EXTRAS=(-f script/docker/compose.front-dist.yml)
+  COMPOSE_EXTRAS+=(-f script/docker/compose.front-dist.yml)
   echo "INFO: mag-front 静态目录外置 -> $MAG_FRONT_DIST_DIR"
 fi
 "${DOCKER[@]}" compose --env-file "$ENV_RUN" -f "$COMPOSE_FILE" "${COMPOSE_EXTRAS[@]}" "${COMPOSE_PROFILES[@]}" up -d --no-build "${SERVICES[@]}"
