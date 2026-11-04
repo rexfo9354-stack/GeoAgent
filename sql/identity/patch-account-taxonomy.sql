@@ -61,6 +61,12 @@ WHERE NOT EXISTS (
     SELECT 1 FROM sys_user_role WHERE user_id = @tenantb_user AND role_id = @tenant_admin_role
 );
 
+-- ---------- 3.5 tenantb 昵称乱码自愈（基线快照携带的双重编码，幂等：正常 UTF-8 不会命中） ----------
+UPDATE sys_user
+SET nick_name = CONVERT(CAST(CONVERT(nick_name USING latin1) AS BINARY) USING utf8mb4)
+WHERE user_name = 'tenantb'
+  AND HEX(nick_name) LIKE 'C3A8C2AF%';
+
 -- ---------- 4. 验证输出 ----------
 SELECT role_id, role_name, role_key, data_scope, status FROM sys_role WHERE role_key = 'tenant_admin';
 SELECT COUNT(*) AS tenant_admin_menu_count

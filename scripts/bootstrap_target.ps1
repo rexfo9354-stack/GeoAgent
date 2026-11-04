@@ -197,6 +197,14 @@ try {
         docker cp "$staging\ry-vue.sql" ruoyi-mysql:/tmp/ry-vue.sql
         docker exec ruoyi-mysql sh -c "mysql --default-character-set=utf8mb4 -uroot -p'$dbPass' ry-vue < /tmp/ry-vue.sql"
         if ($LASTEXITCODE -ne 0) { throw 'mysql 重放失败' }
+        # 身份补丁随快照自动重放（均幂等）：多租户试点 + 六类账户(tenant_admin/乱码自愈)。
+        # 否则快照回灌会把租户管理员角色/绑定冲回基线态（2026-11-04 run#72 事故教训）。
+        foreach ($identityPatch in @('sql/identity/patch-tenant-pilot.sql', 'sql/identity/patch-account-taxonomy.sql')) {
+            docker cp $identityPatch ruoyi-mysql:/tmp/identity_patch.sql
+            docker exec ruoyi-mysql sh -c "mysql --default-character-set=utf8mb4 -uroot -p'$dbPass' < /tmp/identity_patch.sql"
+            if ($LASTEXITCODE -ne 0) { throw "identity patch 重放失败: $identityPatch" }
+        }
+        Write-Host '   身份补丁(tenant_pilot+account_taxonomy)重放 ✓'
         docker cp "$staging\mag_gis.sql" mag-postgis:/tmp/mag_gis.sql
         docker exec -e "PGPASSWORD=$pgPass" mag-postgis sh -c "psql -U mag -d mag_gis -f /tmp/mag_gis.sql"
         if ($LASTEXITCODE -ne 0) { throw 'postgis 重放失败' }
