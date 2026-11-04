@@ -20,6 +20,20 @@ export function hasPermission(me: UserMe | null | undefined, perm?: string): boo
 }
 
 /**
+ * 按钮级权限判定（供 v-has-perm 指令与单测复用）。
+ *
+ * @param me    登录态用户
+ * @param raw   指令值：字符串 / 字符串数组 / 空
+ * @param every true=全部满足（.every 修饰符），false=任一满足（默认）
+ */
+export function evaluatePerm(me: UserMe | null | undefined, raw: unknown, every = false): boolean {
+  if (raw === undefined || raw === null || raw === '') return true;
+  const perms = (Array.isArray(raw) ? raw : [raw]).filter((p): p is string => typeof p === 'string' && !!p);
+  if (!perms.length) return true;
+  return every ? perms.every((p) => hasPermission(me, p)) : perms.some((p) => hasPermission(me, p));
+}
+
+/**
  * 从后端 RBAC 路由树中抽取「业务侧（/pp 分组）」已授权的菜单路径集合，
  * 用于与前端 NAV_ITEMS 求交集，实现按角色可见的侧栏。
  */

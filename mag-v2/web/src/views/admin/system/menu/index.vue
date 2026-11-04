@@ -154,7 +154,7 @@ onMounted(async () => {
 
     <el-card shadow="never">
       <div class="admin-toolbar">
-        <el-button type="primary" @click="onAdd()">新增</el-button>
+        <el-button v-has-perm="'system:menu:add'" type="primary" @click="onAdd()">新增</el-button>
         <el-button @click="load">刷新</el-button>
       </div>
 
@@ -187,15 +187,18 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
-            <el-link type="primary" @click="onEdit(row)">修改</el-link>
+            <el-link v-has-perm="'system:menu:edit'" type="primary" @click="onEdit(row)">修改</el-link>
             <el-link
               v-if="row.menuType !== 'F'"
+              v-has-perm="'system:menu:add'"
               type="success"
               style="margin-left: 10px"
               @click="onAdd(row.menuId!)"
               >新增子项</el-link
             >
-            <el-link type="danger" style="margin-left: 10px" @click="onDelete(row)">删除</el-link>
+            <el-link v-has-perm="'system:menu:remove'" type="danger" style="margin-left: 10px" @click="onDelete(row)"
+              >删除</el-link
+            >
           </template>
         </el-table-column>
       </el-table>

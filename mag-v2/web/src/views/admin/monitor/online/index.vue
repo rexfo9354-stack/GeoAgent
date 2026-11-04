@@ -65,7 +65,13 @@ onMounted(load);
 
     <el-card shadow="never">
       <div class="admin-toolbar">
-        <el-button type="danger" :disabled="!selected.length" @click="onBatchForce">批量强退</el-button>
+        <el-button
+          v-has-perm="'monitor:online:batchLogout'"
+          type="danger"
+          :disabled="!selected.length"
+          @click="onBatchForce"
+          >批量强退</el-button
+        >
         <div class="spacer" />
         <el-button @click="load">刷新</el-button>
       </div>
@@ -88,7 +94,7 @@ onMounted(load);
         <el-table-column prop="loginTime" label="登录时间" width="170" />
         <el-table-column label="操作" width="90" fixed="right">
           <template #default="{ row }">
-            <el-link type="danger" @click="onForce(row)">强退</el-link>
+            <el-link v-has-perm="'monitor:online:forceLogout'" type="danger" @click="onForce(row)">强退</el-link>
           </template>
         </el-table-column>
       </el-table>

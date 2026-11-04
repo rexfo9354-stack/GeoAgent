@@ -43,7 +43,7 @@ onMounted(load);
         <el-table-column prop="createTime" label="上传时间" width="170" />
         <el-table-column label="操作" width="100" fixed="right">
           <template #default="{ row }">
-            <el-button link type="danger" @click="onDelete(row)">删除</el-button>
+            <el-button v-has-perm="'system:oss:remove'" link type="danger" @click="onDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

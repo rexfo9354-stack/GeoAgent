@@ -108,8 +108,14 @@ onMounted(load);
 
     <el-card shadow="never">
       <div class="admin-toolbar">
-        <el-button type="primary" @click="onAdd">新增</el-button>
-        <el-button type="danger" :disabled="!selected.length" @click="onDelete()">删除</el-button>
+            <el-button v-has-perm="'system:config:add'" type="primary" @click="onAdd">新增</el-button>
+            <el-button
+              v-has-perm="'system:config:remove'"
+              type="danger"
+              :disabled="!selected.length"
+              @click="onDelete()"
+              >删除</el-button
+            >
         <div class="spacer" />
         <el-button @click="load">刷新</el-button>
       </div>
@@ -137,8 +143,10 @@ onMounted(load);
         <el-table-column prop="createTime" label="创建时间" width="170" />
         <el-table-column label="操作" width="130" fixed="right">
           <template #default="{ row }">
-            <el-link type="primary" @click="onEdit(row)">修改</el-link>
-            <el-link type="danger" style="margin-left: 10px" @click="onDelete(row)">删除</el-link>
+            <el-link v-has-perm="'system:config:edit'" type="primary" @click="onEdit(row)">修改</el-link>
+            <el-link v-has-perm="'system:config:remove'" type="danger" style="margin-left: 10px" @click="onDelete(row)"
+              >删除</el-link
+            >
           </template>
         </el-table-column>
       </el-table>

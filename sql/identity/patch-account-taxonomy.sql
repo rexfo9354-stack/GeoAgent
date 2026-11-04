@@ -23,7 +23,9 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_role WHERE role_key = 'tenant_admin');
 SET @tenant_admin_role = (SELECT role_id FROM sys_role WHERE role_key = 'tenant_admin' LIMIT 1);
 
 -- ---------- 2. 菜单授权（业务子树 + 租户内身份管理子树，递归含按钮） ----------
--- 子树根：地磁平台 / 我的任务 / AI会话 / 用户管理 / 部门管理 / 岗位管理 / 通知公告 / 文件管理 / 系统管理(目录)
+-- 子树根：地磁平台 / 我的任务 / AI会话 / 用户管理 / 部门管理 / 岗位管理 / 通知公告 / 文件管理
+-- 注意：不再以「系统管理」目录为根递归——那会把角色/菜单/字典/参数/客户端/监控整棵子树带进来，
+--       违反「租户管理员不含平台治理面」的边界（见 docs/ACCOUNT_DESIGN.md）。
 INSERT INTO sys_role_menu (role_id, menu_id)
 WITH RECURSIVE roots(id) AS (
     SELECT 1772000000000000001 UNION ALL  -- 地磁平台
@@ -33,8 +35,7 @@ WITH RECURSIVE roots(id) AS (
     SELECT 1761400000000000103 UNION ALL  -- 部门管理
     SELECT 1761400000000000104 UNION ALL  -- 岗位管理
     SELECT 1761400000000000107 UNION ALL  -- 通知公告
-    SELECT 1761400000000000118 UNION ALL  -- 文件管理
-    SELECT 1761400000000000001            -- 系统管理（目录，保侧栏可达）
+    SELECT 1761400000000000118            -- 文件管理
 ),
 tree(menu_id) AS (
     SELECT m.menu_id FROM sys_menu m JOIN roots r ON m.menu_id = r.id
@@ -46,6 +47,14 @@ FROM tree t
 WHERE NOT EXISTS (
     SELECT 1 FROM sys_role_menu rm
     WHERE rm.role_id = @tenant_admin_role AND rm.menu_id = t.menu_id
+);
+
+-- 2.5 目录本身单授（不递归）：保证「系统管理」分组在菜单树里可达
+INSERT INTO sys_role_menu (role_id, menu_id)
+SELECT @tenant_admin_role, 1761400000000000001
+WHERE NOT EXISTS (
+    SELECT 1 FROM sys_role_menu
+    WHERE role_id = @tenant_admin_role AND menu_id = 1761400000000000001
 );
 
 -- ---------- 3. tenantb 改绑租户管理员（替换此前的部门级 test1 绑定） ----------

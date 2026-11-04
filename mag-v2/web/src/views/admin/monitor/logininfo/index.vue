@@ -77,8 +77,10 @@ onMounted(load);
 
     <el-card shadow="never">
       <div class="admin-toolbar">
-        <el-button type="danger" :disabled="!selected.length" @click="onDelete()">删除</el-button>
-        <el-button type="danger" plain @click="onClean">清空</el-button>
+        <el-button v-has-perm="'monitor:logininfo:remove'" type="danger" :disabled="!selected.length" @click="onDelete()"
+          >删除</el-button
+        >
+        <el-button v-has-perm="'monitor:logininfo:remove'" type="danger" plain @click="onClean">清空</el-button>
         <div class="spacer" />
         <el-button @click="load">刷新</el-button>
       </div>
@@ -108,7 +110,7 @@ onMounted(load);
         <el-table-column prop="loginTime" label="登录时间" width="170" />
         <el-table-column label="操作" width="80" fixed="right">
           <template #default="{ row }">
-            <el-link type="danger" @click="onDelete(row)">删除</el-link>
+            <el-link v-has-perm="'monitor:logininfo:remove'" type="danger" @click="onDelete(row)">删除</el-link>
           </template>
         </el-table-column>
       </el-table>

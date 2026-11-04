@@ -198,8 +198,10 @@ onMounted(load);
 
     <el-card shadow="never">
       <div class="admin-toolbar">
-        <el-button type="primary" @click="onAddType">新增</el-button>
-        <el-button type="danger" :disabled="!selected.length" @click="onDeleteType()">删除</el-button>
+        <el-button v-has-perm="'system:dict:add'" type="primary" @click="onAddType">新增</el-button>
+        <el-button v-has-perm="'system:dict:remove'" type="danger" :disabled="!selected.length" @click="onDeleteType()"
+          >删除</el-button
+        >
         <div class="spacer" />
         <el-button @click="load">刷新</el-button>
       </div>
@@ -219,9 +221,13 @@ onMounted(load);
         <el-table-column prop="createTime" label="创建时间" width="170" />
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
-            <el-link type="primary" @click="openData(row)">字典数据</el-link>
-            <el-link type="primary" style="margin-left: 10px" @click="onEditType(row)">修改</el-link>
-            <el-link type="danger" style="margin-left: 10px" @click="onDeleteType(row)">删除</el-link>
+            <el-link v-has-perm="'system:dict:query'" type="primary" @click="openData(row)">字典数据</el-link>
+            <el-link v-has-perm="'system:dict:edit'" type="primary" style="margin-left: 10px" @click="onEditType(row)"
+              >修改</el-link
+            >
+            <el-link v-has-perm="'system:dict:remove'" type="danger" style="margin-left: 10px" @click="onDeleteType(row)"
+              >删除</el-link
+            >
           </template>
         </el-table-column>
       </el-table>
@@ -270,8 +276,14 @@ onMounted(load);
         />
         <el-button type="primary" @click="dataQuery.pageNum = 1; loadData()">搜索</el-button>
         <div class="spacer" />
-        <el-button type="primary" @click="onAddData">新增</el-button>
-        <el-button type="danger" :disabled="!dataSelected.length" @click="onDeleteData()">删除</el-button>
+          <el-button v-has-perm="'system:dict:add'" type="primary" @click="onAddData">新增</el-button>
+          <el-button
+            v-has-perm="'system:dict:remove'"
+            type="danger"
+            :disabled="!dataSelected.length"
+            @click="onDeleteData()"
+            >删除</el-button
+          >
       </div>
 
       <el-table
@@ -292,8 +304,10 @@ onMounted(load);
         <el-table-column prop="remark" label="备注" min-width="130" show-overflow-tooltip />
         <el-table-column label="操作" width="130" fixed="right">
           <template #default="{ row }">
-            <el-link type="primary" @click="onEditData(row)">修改</el-link>
-            <el-link type="danger" style="margin-left: 10px" @click="onDeleteData(row)">删除</el-link>
+            <el-link v-has-perm="'system:dict:edit'" type="primary" @click="onEditData(row)">修改</el-link>
+            <el-link v-has-perm="'system:dict:remove'" type="danger" style="margin-left: 10px" @click="onDeleteData(row)"
+              >删除</el-link
+            >
           </template>
         </el-table-column>
       </el-table>

@@ -89,7 +89,7 @@ onMounted(load);
         <el-form-item>
           <el-button type="primary" native-type="submit">搜索</el-button>
           <el-button @click="reset">重置</el-button>
-          <el-button type="primary" plain @click="onAdd">新增</el-button>
+          <el-button v-has-perm="'system:tenant:add'" type="primary" plain @click="onAdd">新增</el-button>
         </el-form-item>
       </el-form>
       <el-table v-loading="loading" :data="rows" border>
@@ -107,8 +107,15 @@ onMounted(load);
         <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
         <el-table-column label="操作" width="160" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="onEdit(row)">编辑</el-button>
-            <el-button link type="danger" :disabled="row.id === 1" @click="onDelete(row)">删除</el-button>
+          <el-button v-has-perm="'system:tenant:edit'" link type="primary" @click="onEdit(row)">编辑</el-button>
+          <el-button
+            v-has-perm="'system:tenant:remove'"
+            link
+            type="danger"
+            :disabled="row.id === 1"
+            @click="onDelete(row)"
+            >删除</el-button
+          >
           </template>
         </el-table-column>
       </el-table>
