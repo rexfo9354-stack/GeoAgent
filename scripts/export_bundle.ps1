@@ -185,7 +185,7 @@ $manifest = [ordered]@{
         'geoserver logs excluded (regenerable)',
         'prometheus/grafana/tempo TSDB 与 mag-server 日志卷未导(可再生数据); dump.rdb 为 SAVE 后一致快照',
         'mag_knowledge.dump 同时覆盖 knowledge-service 与 model-gateway(共库); n8n credentials 需源机 N8N_ENCRYPTION_KEY',
-        'restore: 按包内 RESTORE.md 六步手工执行(目标机已部署过旧版时按 1b 起跳)',
+        'restore: 按包内 RESTORE.md 六步手工执行(目标机已部署过旧版时按 1b 起跳)'
     )
     created   = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
     artifacts = @($artifacts)
