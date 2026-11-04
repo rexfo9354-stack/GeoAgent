@@ -194,7 +194,6 @@ func (c *Config) applyEnvOverrides() {
 	if v := strings.TrimSpace(os.Getenv(EnvGiteaToken)); v != "" {
 		c.Cicd.Gitea.Token = v
 		c.Cicd.Gitea.TokenFromEnv = true
-		return
 	}
 	// 兜底：计划任务 / 双击 exe 启动时不会注入环境变量，直接读仓库的
 	// script/docker/.env（该文件已 gitignore），否则 /cicd 的 CI 视图会整块空掉。
@@ -207,11 +206,33 @@ func (c *Config) applyEnvOverrides() {
 			}
 		}
 	}
+	// MQTT 观察器凭据：broker 已启用认证（mosquitto passwd + ACL），
+	// 优先取环境变量，缺省回退读仓库 .env 的网关服务账号，与 device-gateway 同源。
+	if v := strings.TrimSpace(os.Getenv("MAG_MQTT_USERNAME")); v != "" {
+		c.Broker.Username = v
+	}
+	if v := strings.TrimSpace(os.Getenv("MAG_MQTT_PASSWORD")); v != "" {
+		c.Broker.Password = v
+	}
+	if c.Broker.Password == "" {
+		if wd, err := os.Getwd(); err == nil {
+			if v, _ := readEnvFileKey(wd, "MAG_MQTT_GATEWAY_PASSWORD"); v != "" {
+				c.Broker.Username = "device-gateway"
+				c.Broker.Password = v
+			}
+		}
+	}
 }
 
 // ReadTokenFromEnvFile 从 startDir 向上最多 6 层查找 script/docker/.env 并取 MAG_GITEA_TOKEN。
 // 返回 (token, 命中的文件路径)；找不到 token 时 token 为空。
 func ReadTokenFromEnvFile(startDir string) (string, string) {
+	return readEnvFileKey(startDir, EnvGiteaToken)
+}
+
+// readEnvFileKey 从 startDir 向上最多 6 层查找 script/docker/.env 并取指定键。
+// 返回 (值, 命中的文件路径)；找不到时值与路径均为空。
+func readEnvFileKey(startDir, key string) (string, string) {
 	dir := startDir
 	for i := 0; i < 6; i++ {
 		if dir == "" {
@@ -225,7 +246,7 @@ func ReadTokenFromEnvFile(startDir string) (string, string) {
 					continue
 				}
 				k, v, ok := strings.Cut(line, "=")
-				if !ok || strings.TrimSpace(k) != EnvGiteaToken {
+				if !ok || strings.TrimSpace(k) != key {
 					continue
 				}
 				if v = strings.Trim(strings.TrimSpace(v), `"'`); v != "" {

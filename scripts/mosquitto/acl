@@ -1,0 +1,20 @@
+# mag-stack MQTT 主题访问控制（ACL）
+#
+# 角色模型：
+#   1. device-gateway：平台侧服务账号，订阅全部设备上行、发布下行
+#   2. 设备：username = 设备主题标识（SN），仅能收发自己的主题树
+#
+# 防伪冒原理：pattern 规则中的 %u 会被替换为连接用户名，
+# 设备无法向 platform/device/<其他设备>/... 发布或订阅，
+# 网关侧 onMessage 解析出的 deviceID 即为可信身份（broker 已保证）。
+
+# ---- 网关服务账号 ----
+user device-gateway
+topic readwrite platform/#
+# 健康检查订阅（compose healthcheck 用同账号）
+topic read $SYS/#
+
+# ---- 设备账号：只允许自己的主题树 ----
+# 上行 telemetry|magnetic|gnss|heartbeat|mission/up|file/*
+# 下行 mission/down|control/*
+pattern readwrite platform/device/%u/#

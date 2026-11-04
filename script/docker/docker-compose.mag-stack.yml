@@ -84,10 +84,48 @@ services:
     networks:
       - mag-net
 
+  ### ---- MQTT 凭据初始化（一次性生成 passwd，幂等） ----
+  # 网关账号密码来自 MAG_MQTT_GATEWAY_PASSWORD；设备账号由 scripts/mosquitto/sync_mqtt_devices.py 增量追加
+  mag-mqtt-auth-init:
+    image: eclipse-mosquitto:2
+    container_name: mag-mqtt-auth-init
+    restart: "no"
+    volumes:
+      - ${MAG_HOST_ROOT:-../..}/scripts/mosquitto:/work
+    environment:
+      MAG_MQTT_GATEWAY_USER: device-gateway
+      MAG_MQTT_GATEWAY_PASSWORD: ${MAG_MQTT_GATEWAY_PASSWORD:?MAG_MQTT_GATEWAY_PASSWORD 未配置（见 script/docker/.env）}
+      # 可选：设备账号批量注入，格式 "sn1:pass1,sn2:pass2"（密码由 sync_mqtt_devices.py 派生）
+      MAG_MQTT_DEVICE_CREDENTIALS: ${MAG_MQTT_DEVICE_CREDENTIALS:-}
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        PW="$${MAG_MQTT_GATEWAY_USER}:$${MAG_MQTT_GATEWAY_PASSWORD}"
+        if [ -n "$${MAG_MQTT_DEVICE_CREDENTIALS:-}" ]; then
+          PW="$$PW,$${MAG_MQTT_DEVICE_CREDENTIALS}"
+        fi
+        echo "user:pass pairs=$$(echo "$$PW" | awk -F',' '{print NF}')"
+        # 幂等重写 passwd（-c 覆盖），设备账号随后可用 mosquitto_passwd -b 追加
+        echo "$$PW" | tr ',' '\n' | while IFS=: read -r u p; do
+          [ -n "$$u" ] || continue
+          if [ -f /work/passwd ]; then
+            mosquitto_passwd -b /work/passwd "$$u" "$$p"
+          else
+            mosquitto_passwd -b -c /work/passwd "$$u" "$$p"
+          fi
+        done
+        chmod 600 /work/passwd 2>/dev/null || true
+        echo "passwd ready: $$(wc -l < /work/passwd) accounts"
+
   mqtt-broker:
     image: eclipse-mosquitto:2
     container_name: mqtt-broker
     restart: unless-stopped
+    depends_on:
+      mag-mqtt-auth-init:
+        condition: service_completed_successfully
     ports:
       - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_MQTT_PORT:-18831}:1883"
       - "${MAG_BIND_HOST:-127.0.0.1}:${MAG_MQTT_WS_PORT:-19001}:9001"
@@ -95,8 +133,15 @@ services:
       - mqtt-data:/mosquitto/data
       - mqtt-log:/mosquitto/log
       - ${MAG_HOST_ROOT:-../..}/scripts/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ${MAG_HOST_ROOT:-../..}/scripts/mosquitto/acl:/mosquitto/config/acl:ro
+      - ${MAG_HOST_ROOT:-../..}/scripts/mosquitto/passwd:/mosquitto/config/passwd:ro
+    environment:
+      TZ: Asia/Shanghai
+      # 仅供容器内 healthcheck 使用（mosquitto_sub 需要凭据才能连）
+      MAG_MQTT_GATEWAY_PASSWORD: ${MAG_MQTT_GATEWAY_PASSWORD:?MAG_MQTT_GATEWAY_PASSWORD 未配置}
     healthcheck:
-      test: ["CMD", "mosquitto_sub", "-h", "127.0.0.1", "-t", "$$SYS/broker/version", "-C", "1", "-W", "3"]
+      # 匿名已禁用，健康检查改用网关服务账号
+      test: ["CMD", "sh", "-c", "mosquitto_sub -h 127.0.0.1 -u device-gateway -P \"$$MAG_MQTT_GATEWAY_PASSWORD\" -t \"$$SYS/broker/version\" -C 1 -W 3"]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -1237,6 +1282,9 @@ services:
       MAG_GW_INGEST_KEY: ${MAG_GW_INGEST_KEY:?MAG_GW_INGEST_KEY 未配置（见 script/docker/.env）}
       # DISPATCH = 网关 /api/mission/dispatch 验签（platform→gateway）
       MAG_GW_DISPATCH_KEY: ${MAG_GW_DISPATCH_KEY:?MAG_GW_DISPATCH_KEY 未配置（见 script/docker/.env）}
+      # MQTT broker 已启用认证：网关服务账号凭据由 env 注入（mqtt.go 环境变量优先），不落字面量
+      MAG_MQTT_USERNAME: ${MAG_MQTT_GATEWAY_USER:-device-gateway}
+      MAG_MQTT_PASSWORD: ${MAG_MQTT_GATEWAY_PASSWORD:?MAG_MQTT_GATEWAY_PASSWORD 未配置（见 script/docker/.env）}
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "8000"]
       interval: 10s

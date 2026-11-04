@@ -7,8 +7,9 @@ server:
 mqtt:
   broker: "tcp://mqtt-broker:1883"
   clientId: "device-gateway-1"
+  # 用户名固定为服务账号；密码一律由 env MAG_MQTT_PASSWORD 注入（broker 已启用认证），此处不留字面量
   username: "device-gateway"
-  password: "device-gateway"
+  password: ""
   tls:
     enabled: false
     insecureSkipVerify: false

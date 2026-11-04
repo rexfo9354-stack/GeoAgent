@@ -61,6 +61,14 @@ func Start(ctx context.Context) error {
 	}
 	username := g.Cfg().MustGet(ctx, "mqtt.username").String()
 	password := g.Cfg().MustGet(ctx, "mqtt.password").String()
+	// 环境变量优先（MAG_MQTT_USERNAME/MAG_MQTT_PASSWORD）：
+	// 镜像内 config 只留默认值，真实凭据由 compose env 注入，避免字面量入库。
+	if v := os.Getenv("MAG_MQTT_USERNAME"); v != "" {
+		username = v
+	}
+	if v := os.Getenv("MAG_MQTT_PASSWORD"); v != "" {
+		password = v
+	}
 	_ = cfg
 
 	svc := &Service{}
