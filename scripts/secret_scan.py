@@ -65,10 +65,14 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     ("conn-string-password", re.compile(r"(?:jdbc|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^\s:@/]+:[^\s@/]{3,}@")),
     # 键值对形式的赋值（只认明显的凭据键名，且值不是占位符）
     # 值字符集里排除反引号：文档/代码里 `token: xxx` 这种行内代码不该算凭据。
+    # run#73 复盘：`password: acc.password!` 这类**对象属性访问**被误报为明文凭据
+    # （值恰好 13 字符过最短门槛）。补排除「标识符. 开头」的取值形态——
+    # 真实明文凭据几乎不会以 `word.` 开头，符合本脚本「误报压到零」的取舍。
     ("assigned-secret", re.compile(
         r"(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|token)\b"
         r"\s*[:=]\s*[\"']?(?!\s*[\"']?\s*$)(?!\*+)(?!CHANGE_?ME)(?!<)(?!\$\{)(?!\$env:)"
         r"(?!\{\{)(?!xxx)(?!placeholder)(?!your[_-])(?!this\.)(?!\w+\()"
+        r"(?![A-Za-z_$][\w$]*\.)"
         r"([^\s\"',;#}`]{8,})"
     )),
 ]
