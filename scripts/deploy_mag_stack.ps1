@@ -274,25 +274,46 @@ printf 'POST /agent/v1/chat HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: applica
 cat <&3
 '@
         $utf8 = New-Object System.Text.UTF8Encoding $false
-        [IO.File]::WriteAllText($tmp, $bash, $utf8)
-        $proc = Start-Process -FilePath 'docker' -ArgumentList @('exec', '-i', 'mag-agent-service', 'bash', '-s') `
-            -RedirectStandardInput $tmp -RedirectStandardOutput $outFile -RedirectStandardError $errFile `
-            -NoNewWindow -PassThru
-        $finished = $proc.WaitForExit(120000)
-        if (-not $finished) {
-            try { $proc.Kill() } catch {}
-            Write-Host '   LangChain4j 冒烟超时（120s）' -ForegroundColor Red
-            return $false
+        # run#75-#77 复盘：ps1 仓内为 CRLF，here-string 原样带 \r，bash 收到 'set -eu\r' 立即报错
+        # （空 stdout、秒败、原因在 stderr 被吞）→ 冒烟在 CI 从未真正发过请求。写临时文件前强制归一为 LF。
+        $bashLf = $bash.Replace("`r`n", "`n")
+        [IO.File]::WriteAllText($tmp, $bashLf, $utf8)
+        # 3 次尝试（10s/20s 退避）：run#75-#77 复盘显示冒烟曾以 <0.3s 空输出速败且 stderr 被吞，
+        # 无从诊断。此处采集 stderr + 退出码，并对瞬时性失败（容器刚起、连接未就绪）重试。
+        $maxAttempts = 3
+        for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            if ($attempt -gt 1) {
+                $waitSec = 10 * [Math]::Pow(2, $attempt - 2)
+                Write-Host "   第 $attempt/$maxAttempts 次重试（退避 ${waitSec}s）…" -ForegroundColor Yellow
+                Start-Sleep -Seconds $waitSec
+            }
+            if (Test-Path $outFile) { Remove-Item $outFile -Force -ErrorAction SilentlyContinue }
+            if (Test-Path $errFile) { Remove-Item $errFile -Force -ErrorAction SilentlyContinue }
+            $proc = Start-Process -FilePath 'docker' -ArgumentList @('exec', '-i', 'mag-agent-service', 'bash', '-s') `
+                -RedirectStandardInput $tmp -RedirectStandardOutput $outFile -RedirectStandardError $errFile `
+                -NoNewWindow -PassThru
+            $finished = $proc.WaitForExit(120000)
+            if (-not $finished) {
+                try { $proc.Kill() } catch {}
+                Write-Host "   LangChain4j 冒烟超时（120s，第 $attempt/$maxAttempts 次）" -ForegroundColor Red
+                continue
+            }
+            $exitCode = $proc.ExitCode
+            $out = ''
+            if (Test-Path $outFile) { $out = [IO.File]::ReadAllText($outFile) }
+            $errText = ''
+            if (Test-Path $errFile) { $errText = [IO.File]::ReadAllText($errFile) }
+            if ($out -match '"code"\s*:\s*200' -and $out -match '"mode"\s*:\s*"local"') {
+                Remove-Item $tmp, $outFile, $errFile -Force -ErrorAction SilentlyContinue
+                Write-Host '   LangChain4j local 应答 200'
+                return $true
+            }
+            $briefParts = @("exit=$exitCode")
+            if ($out.Length -gt 0) { $briefParts += ('out: ' + $(if ($out.Length -gt 200) { $out.Substring(0, 200) } else { $out })) }
+            if ($errText.Trim().Length -gt 0) { $briefParts += ('err: ' + $(if ($errText.Length -gt 300) { $errText.Substring(0, 300) } else { $errText })) }
+            Write-Host ("   LangChain4j 冒烟未通过（第 $attempt/$maxAttempts 次）: " + ($briefParts -join ' | ')) -ForegroundColor Red
         }
-        $out = ''
-        if (Test-Path $outFile) { $out = [IO.File]::ReadAllText($outFile) }
         Remove-Item $tmp, $outFile, $errFile -Force -ErrorAction SilentlyContinue
-        if ($out -match '"code"\s*:\s*200' -and $out -match '"mode"\s*:\s*"local"') {
-            Write-Host '   LangChain4j local 应答 200'
-            return $true
-        }
-        $brief = if ($out.Length -gt 240) { $out.Substring(0, 240) } else { $out }
-        Write-Host "   LangChain4j 冒烟未通过: $brief" -ForegroundColor Red
         return $false
     }
 
