@@ -515,10 +515,6 @@ cat <&3
             foreach ($pv in 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy') {
                 if (Test-Path "env:$pv") { Remove-Item "env:$pv" -ErrorAction SilentlyContinue }
             }
-            # run#72 复盘：宿主 IPv6 路由半通（TCP 握手成功、TLS 字节静默丢弃），
-            # npmmirror 的 AAAA 记录排在前面时 Node 默认 verbatim 顺序会让 npm ci 卡到 ETIMEDOUT。
-            # 强制 DNS 结果 IPv4 优先（Node 17+ 支持，NODE_OPTIONS 白名单内）。
-            $env:NODE_OPTIONS = (($env:NODE_OPTIONS, '--dns-result-order=ipv4first' | Where-Object { $_ }) -join ' ')
             Write-Host '构建前端 dist…' -ForegroundColor Cyan
             Push-Location 'mag-v2/web'
             try {
