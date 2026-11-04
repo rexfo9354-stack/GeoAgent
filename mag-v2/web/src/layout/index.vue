@@ -56,6 +56,46 @@ async function onTenantChange(tenantId: number) {
   }
 }
 
+/** 六类账户快速切换（docs/ACCOUNT_DESIGN.md）：人工账户可点切，机器账户仅展示 */
+interface DemoAccount {
+  key: string;
+  label: string;
+  desc: string;
+  username?: string;
+  password?: string;
+  tenantId?: number;
+  machine?: boolean;
+}
+const demoAccounts: DemoAccount[] = [
+  { key: 'superadmin', label: '超级管理员', desc: 'superadmin · 全部数据 · 可跨租户', username: 'admin', password: 'admin123', tenantId: 1 },
+  { key: 'tenant_admin', label: '租户管理员', desc: 'tenant_admin · 锁定本租户', username: 'tenantb', password: '666666', tenantId: 2 },
+  { key: 'dept', label: '部门级用户', desc: 'test1 档 · 本部门及以下', username: 'test', password: '666666', tenantId: 1 },
+  { key: 'self', label: '本人级用户', desc: 'test2 档 · 仅本人', username: 'test1', password: '666666', tenantId: 1 },
+  { key: 'api', label: 'API 客户端', desc: '机器账户 · OpenAPI 签名通道', machine: true },
+  { key: 'device', label: '设备账户', desc: '机器账户 · 证书 + MQTT 接入', machine: true }
+];
+const switchingAccount = ref<string | null>(null);
+
+async function onAccountPick(acc: DemoAccount) {
+  if (acc.machine || switching.value || switchingAccount.value) return;
+  if (acc.username === userStore.me?.userName) return;
+  switchingAccount.value = acc.key;
+  try {
+    try {
+      await difyLogout();
+    } catch {
+      /* 无 Dify 会话时忽略 */
+    }
+    await userStore.login({ username: acc.username!, password: acc.password!, tenantId: acc.tenantId });
+    toastOk(`已切换为${acc.label}（${acc.username}）`);
+    window.location.reload();
+  } catch (e) {
+    toastErr(e);
+  } finally {
+    switchingAccount.value = null;
+  }
+}
+
 async function openDifyConsole() {
   try {
     const res = await difySso();
@@ -232,6 +272,35 @@ async function onLogout() {
               </section>
             </div>
           </el-popover>
+          <el-dropdown
+            trigger="click"
+            class="account-switch"
+            :disabled="switching"
+            @command="onAccountPick"
+          >
+            <button type="button" class="account-switch-btn">
+              切换账户<span v-if="switchingAccount">…</span>
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item
+                  v-for="acc in demoAccounts"
+                  :key="acc.key"
+                  :command="acc"
+                  :disabled="!!acc.machine || acc.username === userStore.me?.userName || switchingAccount !== null"
+                >
+                  <div class="acc-item">
+                    <span class="acc-label">
+                      {{ acc.label }}
+                      <el-tag v-if="acc.username === userStore.me?.userName" size="small" type="success">当前</el-tag>
+                      <el-tag v-else-if="acc.machine" size="small" type="info">机器</el-tag>
+                    </span>
+                    <span class="acc-desc">{{ acc.desc }}</span>
+                  </div>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
           <span class="user-name">{{ userStore.me?.nickName || userStore.me?.userName || '用户' }}</span>
           <el-button link type="primary" @click="onLogout">退出</el-button>
         </div>
@@ -360,6 +429,37 @@ async function onLogout() {
 }
 .tenant-select {
   width: 140px;
+}
+
+.account-switch-btn {
+  border: 1px solid var(--el-border-color);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.account-switch-btn:hover {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary);
+}
+.acc-item {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.4;
+  padding: 2px 0;
+  min-width: 220px;
+}
+.acc-label {
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.acc-desc {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 .user-name {
   color: var(--hud-text, var(--hud-accent-dim));
