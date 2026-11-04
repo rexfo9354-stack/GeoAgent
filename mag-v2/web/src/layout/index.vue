@@ -288,6 +288,7 @@ async function onLogout() {
                   :key="acc.key"
                   :command="acc"
                   :disabled="!!acc.machine || acc.username === userStore.me?.userName || switchingAccount !== null"
+                  :title="acc.machine ? '机器账户无页面会话：API 客户端走 OpenAPI 签名，设备账户走证书+MQTT' : undefined"
                 >
                   <div class="acc-item">
                     <span class="acc-label">
