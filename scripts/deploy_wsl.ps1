@@ -62,6 +62,11 @@ function Add-History([string]$status, [string]$note) {
 # ---- 0. WSL 前置检查 ----
 # run#78 复盘：WSL 空闲回收后冷启动，CI 在 1.4s 内跑 docker info，WSL 内 docker.service
 # （systemd）尚未就绪 → 秒败。这里先显式拉起 daemon，再带 5 次退避重试。
+# run#79 复盘：runner 以 SYSTEM 运行，WSL 发行版按用户注册在交互用户下——WSL 冷状态时
+# SYSTEM 无法启动它（5 次重试均 0.1s 瞬败），只有发行版已在运行时可附加（run#69 实证）。
+# 结论：预热重试只能解决 daemon 慢，解决不了跨用户冷启动。故 WSL 不可达时降级为
+# 软跳过（写账本 + 显著告警），不拖垮已全绿的主部署；保持 WSL 常驻由运维侧解决
+# （交互用户登录项常驻 `wsl -d Ubuntu -- exec sleep infinity` 或等效 keepalive）。
 if (-not $DryRun) {
     wsl -d $Distro -u root -- sh -c 'systemctl start docker 2>/dev/null || service docker start 2>/dev/null || true' *> $null
     $wslOk = $false
@@ -71,7 +76,12 @@ if (-not $DryRun) {
         Write-Host "WSL($Distro) docker 未就绪（第 $wi/5 次），10s 后重试…" -ForegroundColor Yellow
         Start-Sleep -Seconds 10
     }
-    if (-not $wslOk) { throw "WSL($Distro) 里的 docker 不可用（确认 WSL 在跑且已装 docker）" }
+    if (-not $wslOk) {
+        Write-Host '✘ WSL 不可达（发行版冷状态且 runner 为 SYSTEM，无法跨用户启动）——跳过 WSL Linux 环境同步' -ForegroundColor Red
+        Write-Host '  提示：让交互用户保持 WSL 常驻（登录项: wsl -d Ubuntu -- exec sleep infinity），CI 即可附加并同步' -ForegroundColor Yellow
+        Add-History 'wsl-skip' 'WSL 不可达（冷状态 + SYSTEM 无法跨用户启动），跳过 Linux 环境同步'
+        exit 0
+    }
 }
 
 # ---- 1. 确定本次 release 服务集 ----
