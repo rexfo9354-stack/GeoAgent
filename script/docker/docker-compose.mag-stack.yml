@@ -107,7 +107,9 @@ services:
           PW="$$PW,$${MAG_MQTT_DEVICE_CREDENTIALS}"
         fi
         echo "user:pass pairs=$$(echo "$$PW" | awk -F',' '{print NF}')"
-        # 幂等重写 passwd（-c 覆盖），设备账号随后可用 mosquitto_passwd -b 追加
+        # 幂等重写 passwd：先删后建（-c 对已有文件报 File exists；宿主文件缺失时
+        # Docker 挂载曾把 passwd 自动建成目录，两种残留都要清掉）
+        rm -rf /work/passwd
         echo "$$PW" | tr ',' '\n' | while IFS=: read -r u p; do
           [ -n "$$u" ] || continue
           if [ -f /work/passwd ]; then
@@ -116,7 +118,9 @@ services:
             mosquitto_passwd -b -c /work/passwd "$$u" "$$p"
           fi
         done
-        chmod 600 /work/passwd 2>/dev/null || true
+        # 必须 644：broker 以 mosquitto 用户运行，Docker Desktop 会透传真实 POSIX 权限，
+        # 600(root) 会让 broker 读不到 pwfile（"Unable to open pwfile"）
+        chmod 644 /work/passwd 2>/dev/null || true
         echo "passwd ready: $$(wc -l < /work/passwd) accounts"
 
   mqtt-broker:
@@ -141,7 +145,8 @@ services:
       MAG_MQTT_GATEWAY_PASSWORD: ${MAG_MQTT_GATEWAY_PASSWORD:?MAG_MQTT_GATEWAY_PASSWORD 未配置}
     healthcheck:
       # 匿名已禁用，健康检查改用网关服务账号
-      test: ["CMD", "sh", "-c", "mosquitto_sub -h 127.0.0.1 -u device-gateway -P \"$$MAG_MQTT_GATEWAY_PASSWORD\" -t \"$$SYS/broker/version\" -C 1 -W 3"]
+      # 注意：$SYS 用单引号防 sh 展开（双引号下 $SYS 是空变量，会订到 /broker/version 永远超时）
+      test: ["CMD", "sh", "-c", "mosquitto_sub -h 127.0.0.1 -u device-gateway -P \"$$MAG_MQTT_GATEWAY_PASSWORD\" -t '$$SYS/broker/version' -C 1 -W 5"]
       interval: 10s
       timeout: 5s
       retries: 6
