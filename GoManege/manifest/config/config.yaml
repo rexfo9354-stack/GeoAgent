@@ -24,7 +24,8 @@ broker:
   # 与 device-gateway、mqtt-broker 一致（宿主映射 18831，勿用 :1883 外项目 JetLinks）
   url: "tcp://127.0.0.1:18831"
   username: "device-gateway"
-  password: "device-gateway"
+  # 密码留空：由 config.go 回退读 script/docker/.env 的 MAG_MQTT_GATEWAY_PASSWORD（broker 已启用认证）
+  password: ""
   clientId: "gomanege-observer"
   # 监听主题前缀（通配符订阅）
   subscribeTopic: "platform/device/#"
