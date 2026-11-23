@@ -289,6 +289,13 @@
  {
   "module": "mag-module-stream",
   "class": "MagLiveDataController",
+  "method": "spaceWeather",
+  "verb": "GET",
+  "path": "/mag/monitor/space-weather"
+ },
+ {
+  "module": "mag-module-stream",
+  "class": "MagLiveDataController",
   "method": "monitorTelemetryRecent",
   "verb": "GET",
   "path": "/mag/monitor/telemetry/recent"
@@ -2287,6 +2294,13 @@
   "method": "runLog",
   "verb": "POST",
   "path": "/mag/agent/tools/run-log"
+ },
+ {
+  "module": "other",
+  "class": "MagAgentToolController",
+  "method": "spatial",
+  "verb": "GET",
+  "path": "/mag/agent/tools/spatial"
  },
  {
   "module": "other",

@@ -6,8 +6,8 @@
 | 维度 | 数据 |
 |---|---|
 | Controller | 101 个 |
-| 端点总数 | **583** |
-| HTTP 动词 | GET 270 · POST 192 · PUT 70 · DELETE 51 |
+| 端点总数 | **585** |
+| HTTP 动词 | GET 272 · POST 192 · PUT 70 · DELETE 51 |
 
 **按模块：**
 
@@ -16,11 +16,11 @@
 | `mag-infra` | 3 |
 | `mag-module-biz` | 31 |
 | `mag-module-openapi` | 2 |
-| `mag-module-stream` | 19 |
+| `mag-module-stream` | 20 |
 | `mag-module-system` | 147 |
 | `mag-module-workflow` | 61 |
 | `mag-security` | 6 |
-| `other` | 314 |
+| `other` | 315 |
 
 **按路径前缀 TOP：**
 
@@ -28,7 +28,7 @@
 mag/model                                    37
 model/v1                                     33
 agent/v1                                     30
-mag/agent                                    22
+mag/agent                                    23
 knowledge/v1                                 21
 system/user                                  20
 mag/knowledge                                19
@@ -121,7 +121,7 @@ mag/spatial                                  14
 | GET | `/open-api/mag/bootstrap` | MagOpenApiProxyController.bootstrap |
 | POST | `/open-api/mag/token` | MagOpenApiController.token |
 
-### `mag-module-stream`（19）
+### `mag-module-stream`（20）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
@@ -134,6 +134,7 @@ mag/spatial                                  14
 | GET | `/mag/monitor/metrics` | MagStreamMetricsController.metrics |
 | GET | `/mag/monitor/positions` | MagLiveDataController.monitorPositions |
 | GET | `/mag/monitor/snapshot-all` | MagLiveDataController.monitorSnapshotAll |
+| GET | `/mag/monitor/space-weather` | MagLiveDataController.spaceWeather |
 | GET | `/mag/monitor/telemetry/recent` | MagLiveDataController.monitorTelemetryRecent |
 | POST | `/mag/monitor/trace/send` | MagLiveDataController.traceSend |
 | POST | `/mag/stream/ingest` | MagStreamIngestController.ingest |
@@ -374,7 +375,7 @@ mag/spatial                                  14
 | POST | `/auth/switch-tenant` | AuthController.switchTenant |
 | GET | `/auth/tenants` | AuthController.tenants |
 
-### `other`（314）
+### `other`（315）
 
 | 动词 | 路径 | Controller.method |
 |---|---|---|
@@ -454,6 +455,7 @@ mag/spatial                                  14
 | GET | `/mag/agent/tools/missions/{id}` | MagAgentToolController.mission |
 | POST | `/mag/agent/tools/missions/{id}/dispatch/prepare` | MagAgentToolController.prepareDispatch |
 | POST | `/mag/agent/tools/run-log` | MagAgentToolController.runLog |
+| GET | `/mag/agent/tools/spatial` | MagAgentToolController.spatial |
 | GET | `/mag/agent/tools/workflows` | MagAgentToolController.workflows |
 | POST | `/mag/agent/tools/workflows/run` | MagAgentToolController.runWorkflow |
 | POST | `/mag/alarm` | MagAlarmController.add |
