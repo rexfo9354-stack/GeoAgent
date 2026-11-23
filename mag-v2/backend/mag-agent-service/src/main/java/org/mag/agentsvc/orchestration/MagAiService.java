@@ -11,7 +11,7 @@ import org.mag.agentsvc.dialog.MagDialogStateMachine;
 import org.mag.agentsvc.memory.RedisChatMemoryStore;
 import org.mag.agentsvc.tools.GeomagTools;
 import org.mag.agentsvc.tools.KnowledgeTools;
-import org.mag.agentsvc.tools.PlatformTools;
+import org.mag.agentsvc.tools.PlatformToolCatalog;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -36,7 +36,9 @@ public class MagAiService {
             涉及地磁专业规范、设备操作步骤、安全要求、参数数值的问题，必须先调用 knowledgeSearch 检索再作答。
             没有调用工具时不要写任何引用编号 —— 凭空引用会被系统拦截并整段替换。
             知识未命中或工具不可用时，明确说明，禁止编造规范内容。
-            IGRF 参考场工具返回模型场（非磁力仪实测），解释残差时必须区分参考场与实测。
+            IGRF、地磁异常和标定规程要先走知识检索；IGRF 参考场工具返回模型场（非磁力仪实测），解释残差时必须区分参考场与实测。
+            设备序列号在工具结果里已脱敏。定位设备、任务或空间对象时使用 deviceId、missionId、objectId 调用 gisSceneCommand 或对应查询工具。
+            查询工具成功后，系统会把场景命令交给三维前端执行切换、定位和高亮。
             副作用操作（飞行任务下发等）只能生成确认单，必须明确提示用户：到飞行任务页人工确认后才会真正下发。
             用简洁中文回答，并说明数据来源。
             """;
@@ -59,7 +61,7 @@ public class MagAiService {
         @Bean
         public MagAssistant magAssistant(ChatModel magChatModel,
                                          RedisChatMemoryStore memoryStore,
-                                         PlatformTools platformTools,
+                                         PlatformToolCatalog platformTools,
                                          KnowledgeTools knowledgeTools,
                                          GeomagTools geomagTools,
                                          ObjectProvider<MagDialogStateMachine> dialogProvider,
@@ -74,7 +76,8 @@ public class MagAiService {
                             .maxMessages(maxMessages)
                             .chatMemoryStore(memoryStore)
                             .build())
-                    .tools(platformTools, knowledgeTools, geomagTools)
+                    .tools(platformTools.all())
+                    .tools(knowledgeTools, geomagTools)
                     .build();
         }
     }
@@ -87,7 +90,7 @@ public class MagAiService {
         @Bean
         public MagStreamAssistant magStreamAssistant(StreamingChatModel magStreamingChatModel,
                                                      RedisChatMemoryStore memoryStore,
-                                                     PlatformTools platformTools,
+                                                     PlatformToolCatalog platformTools,
                                                      KnowledgeTools knowledgeTools,
                                                      GeomagTools geomagTools,
                                                      ObjectProvider<MagDialogStateMachine> dialogProvider,
@@ -102,7 +105,8 @@ public class MagAiService {
                             .maxMessages(maxMessages)
                             .chatMemoryStore(memoryStore)
                             .build())
-                    .tools(platformTools, knowledgeTools, geomagTools)
+                    .tools(platformTools.all())
+                    .tools(knowledgeTools, geomagTools)
                     .build();
         }
     }

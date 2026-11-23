@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.mag.agent.dify.MagDifyKnowledgeClient;
 import org.mag.agent.gis.GisSceneCommand;
 import org.mag.agent.gis.GisSceneCommandParser;
+import org.mag.agent.gis.MagSceneWorkflow;
 import org.mag.agent.plan.MagAgentIntent;
 import org.mag.agent.plan.MagAgentPlan;
 import org.mag.agent.plan.MagAgentPlanner;
@@ -111,10 +112,13 @@ public class MagGisAskService {
         boolean autoMode = mode == null || mode.isBlank();
         boolean llmCandidate = "unsupported".equals(bizName) || "knowledge".equals(bizName);
         if (autoMode && llmCandidate && sceneCommands.isEmpty() && !sceneHint) {
-            String ai = callLc4j(q, conversationId, tenantId);
-            if (ai != null && !ai.isBlank()) {
+            Lc4jTurn ai = callLc4jTurn(q, conversationId, tenantId);
+            if (ai != null && ai.answer != null && !ai.answer.isBlank()) {
                 out.put("intent", "llm");
-                out.put("answer", ai);
+                out.put("answer", ai.answer);
+                List<GisSceneCommand> fromModel = new ArrayList<>();
+                MagSceneWorkflow.mergeLc4j(fromModel, ai.sceneCommands);
+                out.put("sceneCommands", GisSceneCommand.toMaps(fromModel));
                 return out;
             }
         }
@@ -142,7 +146,7 @@ public class MagGisAskService {
             enrichBusinessPayload(business, observations);
             // mixed: 在线设备 → 自动补 flyToDevice（取首个在线）
             if ("mixed".equals(route) && sceneCommands.isEmpty()) {
-                appendFlyToFirstOnline(sceneCommands, observations);
+                MagSceneWorkflow.flyFirstOnline(sceneCommands, observations);
             }
             // 业务查询结果也交给大模型做自然语言汇总；失败/未配置则降级回结构化拼接。
             String summary = autoMode ? summarizeBusiness(q, observations, conversationId, tenantId) : null;
@@ -188,9 +192,23 @@ public class MagGisAskService {
         }
 
         if ("scene".equals(route) || "mixed".equals(route)) {
+            if (wantsSpatialQuery(q, sceneCommands)) {
+                List<Map<String, Object>> spatial = toolService.querySpatial(null, spatialKeyword(q), 5);
+                business.put("spatial", spatial);
+                MagSceneWorkflow.locateSpatial(sceneCommands, spatial);
+            }
+            if (autoMode) {
+                Lc4jTurn ai = callLc4jTurn(q, conversationId, tenantId);
+                if (ai != null) {
+                    MagSceneWorkflow.mergeLc4j(sceneCommands, ai.sceneCommands);
+                    if (answer.isEmpty() && ai.answer != null && !ai.answer.isBlank()) {
+                        answer.append(ai.answer.trim());
+                    }
+                }
+            }
             if (sceneCommands.isEmpty() && "scene".equals(route)) {
                 out.put("intent", "clarify");
-                out.put("answer", "可以这样说：切到双屏 / 飞到 121.47, 31.23 / 聚焦 UAV-001。");
+                out.put("answer", "可以这样说：切到双屏 / 飞到 121.47, 31.23 / 聚焦 UAV-001 / 选中设备 4 的孪生。");
                 return out;
             }
             // fill highlightSpatial id from mapContext.selectedId
@@ -288,28 +306,39 @@ public class MagGisAskService {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private void appendFlyToFirstOnline(List<GisSceneCommand> cmds, List<Map<String, Object>> observations) {
-        for (Map<String, Object> o : observations) {
-            if (!"device.list".equals(String.valueOf(o.get("tool"))) || !Boolean.TRUE.equals(o.get("ok"))) continue;
-            Object data = o.get("data");
-            if (!(data instanceof List<?> list)) continue;
-            for (Object item : list) {
-                if (!(item instanceof Map<?, ?> row)) continue;
-                Object status = row.get("onlineStatus");
-                if (status != null && "ONLINE".equalsIgnoreCase(String.valueOf(status))) {
-                    Object sn = row.get("sn");
-                    if (sn != null) {
-                        GisSceneCommand fly = new GisSceneCommand();
-                        fly.setOp("flyToDevice");
-                        fly.setSn(String.valueOf(sn));
-                        fly.setHeight(800.0);
-                        cmds.add(fly);
-                        return;
-                    }
+    private static boolean wantsSpatialQuery(String question, List<GisSceneCommand> commands) {
+        if (commands != null) {
+            for (GisSceneCommand command : commands) {
+                if ("flyToSpatial".equals(command.getOp()) || "highlightSpatial".equals(command.getOp())) {
+                    return false;
                 }
             }
         }
+        return containsAny(question, "空间对象", "空域", "禁飞", "航线", "航路", "走廊", "要素");
+    }
+
+    private static String spatialKeyword(String question) {
+        String text = question == null ? "" : question;
+        for (String word : List.of("请", "帮我", "查询", "搜索", "定位", "高亮", "一下", "空间对象", "场景")) {
+            text = text.replace(word, " ");
+        }
+        text = text.replaceAll("\\s+", " ").trim();
+        if (text.length() > 40) {
+            text = text.substring(0, 40);
+        }
+        return text.isBlank() ? question : text;
+    }
+
+    private static boolean containsAny(String text, String... keys) {
+        if (text == null) {
+            return false;
+        }
+        for (String key : keys) {
+            if (key != null && text.contains(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void fillSelectedId(List<GisSceneCommand> cmds, Map<String, Object> mapContext) {
@@ -335,8 +364,17 @@ public class MagGisAskService {
      * 识别不了的问题转发给 mag-agent-service 的 LangChain4j 编排（/agent/v1/chat）。
      * 返回大模型作答文本；失败返回 null 交由调用方降级。
      */
+    private record Lc4jTurn(String answer, List<Map<String, Object>> sceneCommands) {
+    }
+
     @SuppressWarnings("unchecked")
     private String callLc4j(String question, String conversationId, Long tenantId) {
+        Lc4jTurn turn = callLc4jTurn(question, conversationId, tenantId);
+        return turn == null ? null : turn.answer;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Lc4jTurn callLc4jTurn(String question, String conversationId, Long tenantId) {
         if (agentBaseUrl == null || agentBaseUrl.isBlank()) {
             return null;
         }
@@ -368,10 +406,22 @@ public class MagGisAskService {
                 return null;
             }
             Object answer = raw.get("answer");
-            if (answer == null || String.valueOf(answer).isBlank()) {
+            String text = answer == null ? "" : String.valueOf(answer).trim();
+            List<Map<String, Object>> scenes = new ArrayList<>();
+            Object rawScenes = raw.get("sceneCommands");
+            if (rawScenes instanceof List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof Map<?, ?> scene) {
+                        Map<String, Object> copy = new LinkedHashMap<>();
+                        scene.forEach((k, v) -> copy.put(String.valueOf(k), v));
+                        scenes.add(copy);
+                    }
+                }
+            }
+            if (text.isBlank() && scenes.isEmpty()) {
                 return null;
             }
-            return String.valueOf(answer).trim();
+            return new Lc4jTurn(text, scenes);
         } catch (Exception e) {
             log.warn("gis-ask lc4j fallback fail: {}", e.getMessage());
             return null;
@@ -512,10 +562,16 @@ public class MagGisAskService {
             parts.add(switch (c.getOp()) {
                 case "switchView" -> "切换视图→" + c.getView();
                 case "flyToLonLat" -> "飞到 " + c.getLon() + "," + c.getLat();
-                case "flyToDevice" -> "聚焦设备 " + c.getSn();
+                case "flyToDevice" -> "聚焦设备 " + (c.getDeviceId() != null ? "#" + c.getDeviceId() : c.getSn());
+                case "focusMission" -> "聚焦任务 #" + c.getId();
+                case "switchBasemap" -> "切换底图→" + c.getView();
+                case "flyToBbox" -> "缩放到范围";
                 case "flyToSpatial" -> "定位空间对象 #" + c.getId();
                 case "highlightSpatial" -> "高亮 #" + c.getId();
                 case "clearFocus" -> "清除聚焦";
+                case "selectTwin" -> "选中孪生 #" + c.getDeviceId();
+                case "setSceneClock" -> "场景时钟 " + c.getSceneTime();
+                case "setTwinPose" -> "场景位姿 #" + c.getDeviceId();
                 default -> c.getOp();
             });
         }

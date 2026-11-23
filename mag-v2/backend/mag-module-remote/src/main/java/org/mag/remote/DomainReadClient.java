@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.mag.common.core.exception.ServiceException;
+import org.mag.infra.tenant.TenantContext;
 import org.mag.infra.web.MagInternalQueryPermit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
@@ -111,6 +112,21 @@ public class DomainReadClient {
     }
 
     private void applyAuth(HttpHeaders headers) {
+        Long tenantId = TenantContext.get();
+        if ((tenantId == null || tenantId <= 0)
+            && RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes current) {
+            String header = current.getRequest().getHeader("X-Mag-Tenant-Id");
+            if (StringUtils.hasText(header)) {
+                try {
+                    tenantId = Long.parseLong(header.trim());
+                } catch (NumberFormatException ignored) {
+                    tenantId = null;
+                }
+            }
+        }
+        if (tenantId != null && tenantId > 0) {
+            headers.set("X-Mag-Tenant-Id", String.valueOf(tenantId));
+        }
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
             String auth = attrs.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
             if (StringUtils.hasText(auth)) {

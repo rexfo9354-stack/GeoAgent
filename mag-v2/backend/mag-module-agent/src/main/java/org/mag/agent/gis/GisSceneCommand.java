@@ -18,6 +18,10 @@ public class GisSceneCommand {
     private Double height;
     private List<Double> bbox;
     private Long id;
+    /** 设备主键。序列号脱敏后仍可用它在地图上定位。 */
+    private Long deviceId;
+    /** 钉住的场景时刻，毫秒。直播、回放和磁图生效共用。 */
+    private Long sceneTime;
     private String sn;
     private String layer;
     private Boolean visible;
@@ -31,6 +35,8 @@ public class GisSceneCommand {
         if (height != null) m.put("height", height);
         if (bbox != null) m.put("bbox", bbox);
         if (id != null) m.put("id", id);
+        if (deviceId != null) m.put("deviceId", deviceId);
+        if (sceneTime != null) m.put("sceneTime", sceneTime);
         if (sn != null) m.put("sn", sn);
         if (layer != null) m.put("layer", layer);
         if (visible != null) m.put("visible", visible);

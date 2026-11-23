@@ -19,3 +19,16 @@ export function fetchGatewaySummary() {
 export function fetchMonitorPositions() {
   return request.get<any, ApiResult<{ devices: Record<string, unknown>[] }>>('/mag/monitor/positions');
 }
+
+export type SpaceWeather = {
+  latestKp?: number | null;
+  maxKpRecent?: number | null;
+  stormWindow?: boolean | null;
+  observedAt?: string | null;
+  note?: string | null;
+  error?: string | null;
+};
+
+export function fetchSpaceWeather() {
+  return request.get<any, ApiResult<SpaceWeather>>('/mag/monitor/space-weather');
+}

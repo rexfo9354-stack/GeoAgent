@@ -77,6 +77,10 @@ export interface MagMapProduct {
   version?: string;
   status?: string;
   resolutionM?: number;
+  /** 产品定位不确定度（米） */
+  uncertaintyM?: number | null;
+  /** {model,offsets,rate,base_version} */
+  driftParams?: string | null;
   validFrom?: string;
   validTo?: string;
   /** 历史 UI 字段；后端实体无此列，勿当作权威 */

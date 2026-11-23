@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
@@ -23,6 +24,11 @@ public class TenantContextInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        Long internalTenant = internalTenant(request);
+        if (internalTenant != null) {
+            TenantContext.set(internalTenant);
+            return true;
+        }
         TenantIdResolver resolver = resolverProvider.getIfAvailable();
         if (resolver != null) {
             try {
@@ -39,5 +45,33 @@ public class TenantContextInterceptor implements HandlerInterceptor {
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
                                 Object handler, Exception ex) {
         TenantContext.clear();
+    }
+
+    /**
+     * 服务间内部查询没有登录态。只在 /internal/ 且未带 Authorization 时接受 X-Mag-Tenant-Id，
+     * 避免浏览器请求用请求头改租户。
+     */
+    private static Long internalTenant(HttpServletRequest request) {
+        if (request == null) {
+            return null;
+        }
+        String uri = request.getRequestURI();
+        if (uri == null || !uri.startsWith("/internal/")) {
+            return null;
+        }
+        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (authorization != null && !authorization.isBlank()) {
+            return null;
+        }
+        String header = request.getHeader("X-Mag-Tenant-Id");
+        if (header == null || header.isBlank()) {
+            return null;
+        }
+        try {
+            long tenantId = Long.parseLong(header.trim());
+            return tenantId > 0 ? tenantId : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 }

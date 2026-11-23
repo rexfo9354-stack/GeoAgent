@@ -8,6 +8,7 @@ import org.mag.agent.service.MagAgentRunLogService;
 import org.mag.agent.support.MagAgentKeyGuard;
 import org.mag.agent.workflow.MagLlmWorkflowService;
 import org.mag.common.core.R;
+import org.mag.infra.tenant.TenantContext;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * 平台 Agent 工具面（阶段3）。鉴权：请求头 {@code X-Mag-Agent-Key} = MAG_AGENT_TOOL_KEY。
@@ -48,6 +50,7 @@ public class MagAgentToolController {
             Map.of("name", "alarm.list", "sideEffect", false, "path", "GET /mag/agent/tools/alarms"),
             Map.of("name", "duty.briefing", "sideEffect", false, "path", "GET /mag/agent/tools/duty-briefing"),
             Map.of("name", "device.inspect", "sideEffect", false, "path", "GET /mag/agent/tools/device-inspect"),
+            Map.of("name", "spatial.search", "sideEffect", false, "path", "GET /mag/agent/tools/spatial"),
             Map.of("name", "mission.dispatch", "sideEffect", true, "path",
                 "POST .../missions/{id}/dispatch/prepare → POST .../missions/dispatch/execute")
         ));
@@ -56,9 +59,10 @@ public class MagAgentToolController {
 
     @GetMapping("/devices")
     public R<List<Map<String, Object>>> devices(@RequestHeader(value = "X-Mag-Agent-Key", required = false) String key,
+                                                @RequestHeader(value = "X-Mag-Tenant-Id", required = false) String tenant,
                                                 @RequestParam(defaultValue = "20") int limit) {
         keyGuard.require(key);
-        return R.ok(toolService.listDevices(limit));
+        return R.ok(withTenant(tenant, () -> toolService.listDevices(limit)));
     }
 
     /** 阶段7：LangChain4j 运行留痕回写（agent-service 无数据库，经此落 mag_agent_run） */
@@ -71,16 +75,18 @@ public class MagAgentToolController {
 
     @GetMapping("/missions")
     public R<List<Map<String, Object>>> missions(@RequestHeader(value = "X-Mag-Agent-Key", required = false) String key,
+                                                 @RequestHeader(value = "X-Mag-Tenant-Id", required = false) String tenant,
                                                  @RequestParam(defaultValue = "20") int limit) {
         keyGuard.require(key);
-        return R.ok(toolService.listMissions(limit));
+        return R.ok(withTenant(tenant, () -> toolService.listMissions(limit)));
     }
 
     @GetMapping("/missions/{id}")
     public R<Map<String, Object>> mission(@RequestHeader(value = "X-Mag-Agent-Key", required = false) String key,
+                                          @RequestHeader(value = "X-Mag-Tenant-Id", required = false) String tenant,
                                           @PathVariable Long id) {
         keyGuard.require(key);
-        return R.ok(toolService.getMission(id));
+        return R.ok(withTenant(tenant, () -> toolService.getMission(id)));
     }
 
     @GetMapping("/kpi")
@@ -105,10 +111,21 @@ public class MagAgentToolController {
 
     @GetMapping("/device-inspect")
     public R<Map<String, Object>> deviceInspect(@RequestHeader(value = "X-Mag-Agent-Key", required = false) String key,
+                                                @RequestHeader(value = "X-Mag-Tenant-Id", required = false) String tenant,
                                                 @RequestParam(required = false) Long deviceId,
                                                 @RequestParam(required = false) String sn) {
         keyGuard.require(key);
-        return R.ok(toolService.deviceInspect(deviceId, sn, true));
+        return R.ok(withTenant(tenant, () -> toolService.deviceInspect(deviceId, sn, true)));
+    }
+
+    @GetMapping("/spatial")
+    public R<List<Map<String, Object>>> spatial(@RequestHeader(value = "X-Mag-Agent-Key", required = false) String key,
+                                                @RequestHeader(value = "X-Mag-Tenant-Id", required = false) String tenant,
+                                                @RequestParam(required = false) Long objectId,
+                                                @RequestParam(required = false) String keyword,
+                                                @RequestParam(defaultValue = "5") int limit) {
+        keyGuard.require(key);
+        return R.ok(withTenant(tenant, () -> toolService.querySpatial(objectId, keyword, limit)));
     }
 
     @PostMapping("/missions/{id}/dispatch/prepare")
@@ -153,6 +170,36 @@ public class MagAgentToolController {
         keyGuard.require(key);
         String q = body == null ? null : body.getQuestion();
         return R.ok(chatService.chat(q, null, null, "agent-key"));
+    }
+
+    private <T> T withTenant(String tenantHeader, Supplier<T> action) {
+        Long tenantId = parseTenant(tenantHeader);
+        if (tenantId == null) {
+            return action.get();
+        }
+        Long previous = TenantContext.get();
+        TenantContext.set(tenantId);
+        try {
+            return action.get();
+        } finally {
+            if (previous == null) {
+                TenantContext.clear();
+            } else {
+                TenantContext.set(previous);
+            }
+        }
+    }
+
+    private static Long parseTenant(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            long tenantId = Long.parseLong(raw.trim());
+            return tenantId > 0 ? tenantId : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     @Data

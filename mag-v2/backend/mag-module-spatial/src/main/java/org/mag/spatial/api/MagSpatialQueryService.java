@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 空间域对外查询门面。
@@ -17,6 +18,11 @@ public interface MagSpatialQueryService {
     List<MagSpatialObject> listRecent(int limit);
 
     List<MagSpatialObject> listActiveByProject(Long projectId, int limit);
+
+    Optional<MagSpatialObject> findById(Long id);
+
+    /** 按名称、编码、类型或中文别名（禁飞/航线等）检索未删除的空间对象。 */
+    List<MagSpatialObject> search(String keyword, int limit);
 
     List<MagCoverageCell> listCoverageCells(int limit);
 

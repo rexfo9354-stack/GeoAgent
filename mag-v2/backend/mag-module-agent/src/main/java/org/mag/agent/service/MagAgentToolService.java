@@ -4,9 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.mag.agent.gis.GeoJsonAnchor;
 import org.mag.biz.service.MagDashboardService;
 import org.mag.biz.support.Jsons;
 import org.mag.common.core.exception.ServiceException;
+import org.mag.common.sensitive.MagSnMask;
 import org.mag.domain.vo.MagDashboardKpiVo;
 import org.mag.remote.DomainReadClient;
 import org.springframework.beans.factory.annotation.Value;
@@ -232,6 +234,26 @@ public class MagAgentToolService {
         return vo;
     }
 
+    /**
+     * 空间对象查询。objectId 优先；否则按关键字（名称/编码/类型/禁飞、航线等别名）检索。
+     * 返回不含原始几何大字段，只给前端定位用的中心与范围。
+     */
+    public List<Map<String, Object>> querySpatial(Long objectId, String keyword, int limit) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (objectId != null) {
+            JsonNode one = reads.one("spatial", "findById", Jsons.args("id", objectId));
+            if (one != null && one.isObject()) {
+                out.add(summarizeSpatial(one));
+            }
+            return out;
+        }
+        String kw = keyword == null ? "" : keyword.trim();
+        for (JsonNode row : reads.list("spatial", "search", Jsons.args("keyword", kw, "limit", clamp(limit)))) {
+            out.add(summarizeSpatial(row));
+        }
+        return out;
+    }
+
     public List<Map<String, Object>> listOpenAlarms(int limit, boolean bypassAcl) {
         int lim = clamp(limit);
         List<Map<String, Object>> out = new ArrayList<>();
@@ -292,13 +314,28 @@ public class MagAgentToolService {
     private static Map<String, Object> summarizeDevice(JsonNode d) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", Jsons.lng(d, "id"));
-        m.put("sn", Jsons.text(d, "sn"));
+        m.put("sn", MagSnMask.mask(Jsons.text(d, "sn")));
         m.put("model", Jsons.text(d, "model"));
         m.put("onlineStatus", Jsons.text(d, "onlineStatus"));
         m.put("status", Jsons.text(d, "status"));
         m.put("lastSeen", Jsons.text(d, "lastSeen"));
         m.put("battery", Jsons.dbl(d, "battery"));
         m.put("signalQuality", Jsons.integer(d, "signalQuality"));
+        return m;
+    }
+
+    private static Map<String, Object> summarizeSpatial(JsonNode row) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", Jsons.lng(row, "id"));
+        m.put("name", Jsons.text(row, "name"));
+        m.put("code", Jsons.text(row, "code"));
+        m.put("objType", Jsons.text(row, "objType"));
+        m.put("status", Jsons.text(row, "status"));
+        GeoJsonAnchor.Anchor anchor = GeoJsonAnchor.fromGeoJson(Jsons.text(row, "geometry"));
+        if (anchor != null) {
+            m.put("center", List.of(anchor.lon(), anchor.lat()));
+            m.put("bbox", anchor.bbox());
+        }
         return m;
     }
 

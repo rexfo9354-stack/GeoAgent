@@ -12,7 +12,10 @@ public enum GisSceneCommandType {
     SWITCH_BASEMAP("切换底图"),
     SET_MAP_VIEW("设置地图视图（中心/缩放/范围）"),
     QUERY_SPATIAL_OBJECT("查询空间对象"),
-    CLEAR_SELECTION("清除选择");
+    CLEAR_SELECTION("清除选择"),
+    SELECT_TWIN("选中授权范围内的孪生对象"),
+    SET_SCENE_CLOCK("钉住直播与回放共用的场景时刻"),
+    SET_TWIN_POSE("把三维预览位姿写回场景，不下发飞行指令");
 
     private final String description;
 

@@ -9,6 +9,7 @@ import org.mag.agentsvc.client.MagKnowledgeClient.Hit;
 import org.mag.agentsvc.dialog.MagDialogStateMachine;
 import org.mag.agentsvc.knowledge.MagAppKnowledgeContext;
 import org.mag.agentsvc.knowledge.MagCitationContext;
+import org.mag.agentsvc.knowledge.MagKnowledgeTopics;
 import org.mag.agentsvc.knowledge.MagKnowledgeReranker;
 import org.mag.agentsvc.knowledge.MagQueryExpansionService;
 import org.mag.agentsvc.security.MagUntrusted;
@@ -47,7 +48,7 @@ public class KnowledgeTools {
     @Value("${mag.agent.knowledge.graph-expand:true}")
     private boolean graphExpand;
 
-    @Tool("在地磁平台知识库中检索：地磁探测原理、设备使用说明、平台操作指南等领域知识。"
+    @Tool("在地磁平台知识库中检索：地磁探测原理、设备使用说明、IGRF 参考场、地磁异常、标定规程。"
         + "返回带 [1][2]… 编号的片段；回答时必须引用这些编号，禁止无引用编造。")
     public String knowledgeSearch(@P("检索问题") String query) {
         try {
@@ -60,7 +61,6 @@ public class KnowledgeTools {
                     + "多租户部署下会跨租户检索，引用校验也会失效", Thread.currentThread().getName());
             }
             MagAppKnowledgeContext.Scope scope = MagAppKnowledgeContext.get();
-            List<String> cols = scope == null ? null : scope.collectionCodes();
             String mode = scope == null ? null : scope.mode();
             String rerankMode = scope == null || scope.rerankMode() == null ? "llm" : scope.rerankMode();
 
@@ -76,6 +76,9 @@ public class KnowledgeTools {
                 extraQueries = ex.getVariants() == null ? List.of() : ex.getVariants();
                 hyde = ex.getHydePassage();
             }
+
+            List<String> cols = MagKnowledgeTopics.collectionsFor(
+                searchQuery, scope == null ? null : scope.collectionCodes());
 
             boolean llmRerank = rerankEnabled
                 && !"none".equalsIgnoreCase(rerankMode)

@@ -23,6 +23,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -60,6 +65,11 @@ public class MagLiveDataController {
     private final DomainReadClient domainReads;
     private final MagTransferJobMapper transferJobMapper;
     private final ObjectMapper objectMapper;
+    private static final HttpClient SPACE_WEATHER_HTTP = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(3))
+        .build();
+    private volatile Map<String, Object> spaceWeatherCache;
+    private volatile long spaceWeatherCachedAt;
 
     @GetMapping("/monitor/telemetry/recent")
     public R<Map<String, Object>> monitorTelemetryRecent(
@@ -83,6 +93,13 @@ public class MagLiveDataController {
                 gnssByDevice.put(number.longValue(), row);
             }
         }
+        Map<Long, Map<String, Object>> magByDevice = new LinkedHashMap<>();
+        for (Map<String, Object> row : frameMapper.selectLatestMagVectors()) {
+            Object id = row.get("deviceId");
+            if (id instanceof Number number) {
+                magByDevice.put(number.longValue(), row);
+            }
+        }
         List<JsonNode> devices = domainReads.list("device", "listActiveScoped", java.util.Map.of("limit", 200));
         List<Map<String, Object>> out = new ArrayList<>();
         for (JsonNode device : devices) {
@@ -98,6 +115,7 @@ public class MagLiveDataController {
             row.put("signalQuality", device.get("signalQuality") != null && device.get("signalQuality").isNumber()
                 ? device.get("signalQuality").intValue() : null);
             row.put("onlineStatus", textOrNull(device, "onlineStatus"));
+            row.put("capabilities", textOrNull(device, "capabilities"));
             Map<String, Object> gnss = gnssByDevice.get(id);
             row.put("lat", gnss == null ? null : gnss.get("lat"));
             row.put("lon", gnss == null ? null : gnss.get("lon"));
@@ -105,11 +123,111 @@ public class MagLiveDataController {
             row.put("gnssFix", gnss == null ? null : gnss.get("gnssFix"));
             row.put("heading", gnss == null ? null : gnss.get("heading"));
             row.put("ts", gnss == null ? null : gnss.get("ts"));
+            Map<String, Object> mag = magByDevice.get(id);
+            row.put("magX", mag == null ? null : mag.get("magX"));
+            row.put("magY", mag == null ? null : mag.get("magY"));
+            row.put("magZ", mag == null ? null : mag.get("magZ"));
+            row.put("magTs", mag == null ? null : mag.get("magTs"));
             out.add(row);
         }
         Map<String, Object> vo = new LinkedHashMap<>();
         vo.put("devices", out);
         return R.ok(vo);
+    }
+
+    /** NOAA 行星 K 指数。给三维场景标磁暴窗口，不是测点总场。 */
+    @GetMapping("/monitor/space-weather")
+    public R<Map<String, Object>> spaceWeather() {
+        long now = System.currentTimeMillis();
+        Map<String, Object> cached = spaceWeatherCache;
+        if (cached != null && now - spaceWeatherCachedAt < 10 * 60_000L) {
+            return R.ok(cached);
+        }
+        Map<String, Object> fresh = loadSpaceWeather();
+        if (fresh.get("error") == null) {
+            spaceWeatherCache = fresh;
+            spaceWeatherCachedAt = now;
+        }
+        return R.ok(fresh);
+    }
+
+    private Map<String, Object> loadSpaceWeather() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("source", "noaa-swpc");
+        out.put("note", "Kp 是全球地磁活动指数，不是测点总场，也不能解释地壳磁异常");
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json"))
+                .timeout(Duration.ofSeconds(6))
+                .header("Accept", "application/json")
+                .header("User-Agent", "MAG-GeoAgent/1.0")
+                .GET()
+                .build();
+            HttpResponse<String> response = SPACE_WEATHER_HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                out.put("error", "空间天气暂不可用");
+                return out;
+            }
+            JsonNode root = objectMapper.readTree(response.body());
+            if (root == null || !root.isArray() || root.size() < 2 || !root.get(0).isArray()) {
+                out.put("error", "空间天气暂不可用");
+                return out;
+            }
+            int kpCol = -1;
+            int timeCol = -1;
+            JsonNode header = root.get(0);
+            for (int c = 0; c < header.size(); c++) {
+                String name = header.get(c).asText("");
+                if ("Kp".equalsIgnoreCase(name)) {
+                    kpCol = c;
+                }
+                if ("time_tag".equalsIgnoreCase(name)) {
+                    timeCol = c;
+                }
+            }
+            if (kpCol < 0) {
+                out.put("error", "空间天气暂不可用");
+                return out;
+            }
+            Double latest = null;
+            Double max = null;
+            String observedAt = null;
+            int from = Math.max(1, root.size() - 8);
+            for (int i = from; i < root.size(); i++) {
+                JsonNode row = root.get(i);
+                if (!row.isArray() || row.size() <= kpCol) {
+                    continue;
+                }
+                try {
+                    double value = Double.parseDouble(row.get(kpCol).asText("").trim());
+                    latest = value;
+                    if (max == null || value > max) {
+                        max = value;
+                    }
+                    if (timeCol >= 0 && row.size() > timeCol) {
+                        observedAt = row.get(timeCol).asText(null);
+                    }
+                } catch (NumberFormatException ignored) {
+                    // 跳过无法解析的行
+                }
+            }
+            if (latest == null) {
+                out.put("error", "空间天气暂不可用");
+                return out;
+            }
+            out.put("latestKp", latest);
+            out.put("maxKpRecent", max);
+            out.put("stormWindow", latest >= 5.0);
+            out.put("observedAt", observedAt);
+            return out;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            out.put("error", "空间天气暂不可用");
+            return out;
+        } catch (Exception e) {
+            out.put("error", "空间天气暂不可用");
+            return out;
+        }
     }
 
     @GetMapping("/monitor/snapshot-all")

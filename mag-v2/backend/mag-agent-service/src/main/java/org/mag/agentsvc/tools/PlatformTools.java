@@ -1,27 +1,22 @@
 package org.mag.agentsvc.tools;
 
-import dev.langchain4j.agent.tool.P;
-import dev.langchain4j.agent.tool.Tool;
 import org.mag.agentsvc.client.MagPlatformToolClient;
 import org.mag.agentsvc.dialog.MagDialogStateMachine;
+import org.mag.agentsvc.gis.GisSceneCommandContext;
 import org.mag.agentsvc.gis.GisSceneCommandService;
+import org.mag.agentsvc.gis.GisSceneCommandType;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 平台工具面 → LangChain4j @Tool 包装。
- * 红线：executeDispatch 故意不暴露 —— 任务下发只能走人工确认接口（prepare → 人工确认 → execute）。
- * 工具成功后推进对话状态机（prepareDispatch → AWAITING_CONFIRM）。
- *
- * GIS 场景：gisSceneCommand 只生成受白名单约束的地图命令，不执行脚本、不推进对话状态机。
- * 放在本类是为了随现有 AiServices.tools(platformTools, ...) 一起被装配扫描到（本仓不做 @Tool 自动扫描）。
+ * 平台工具实现。{@code @Tool} 挂在 {@link PlatformToolCatalog} 的单个方法对象上，
+ * 应用白名单可以按方法名挂载，而不是整类暴露。
  */
 @Component
-@ConditionalOnProperty(name = "mag.agent.ai.enabled", havingValue = "true")
 public class PlatformTools {
 
     private final MagPlatformToolClient platform;
@@ -36,45 +31,88 @@ public class PlatformTools {
         this.gisSceneCommandService = gisSceneCommandService;
     }
 
-    @Tool("查询地磁设备列表，包含设备ID、名称、在线状态")
-    public List<Map<String, Object>> listDevices(@P("最多返回条数") int limit) {
+    public List<Map<String, Object>> listDevices(int limit) {
         List<Map<String, Object>> rows = platform.listDevices(limit);
         notifyTool("listDevices", Map.of("limit", limit, "size", rows == null ? 0 : rows.size()));
+        if (rows != null && rows.size() == 1) {
+            bind(GisSceneCommandType.LOCATE_DEVICE, devicePayload(rows.get(0)));
+        }
         return rows;
     }
 
-    @Tool("查询地磁任务列表")
-    public List<Map<String, Object>> listMissions(@P("最多返回条数") int limit) {
+    public Map<String, Object> inspectDevice(Long deviceId, String sn) {
+        Map<String, Object> row = platform.inspectDevice(deviceId, sn);
+        notifyTool("inspectDevice", Map.of("deviceId", deviceId == null ? 0 : deviceId));
+        if (row != null) {
+            Object device = row.get("device");
+            if (device instanceof Map<?, ?> map) {
+                bind(GisSceneCommandType.LOCATE_DEVICE, devicePayload(map));
+            }
+        }
+        return row;
+    }
+
+    public List<Map<String, Object>> listMissions(int limit) {
         List<Map<String, Object>> rows = platform.listMissions(limit);
         notifyTool("listMissions", Map.of("limit", limit, "size", rows == null ? 0 : rows.size()));
         return rows;
     }
 
-    @Tool("按ID查询单个地磁任务详情")
-    public Map<String, Object> getMission(@P("任务ID") long missionId) {
+    public Map<String, Object> getMission(long missionId) {
         Map<String, Object> row = platform.getMission(missionId);
         notifyTool("getMission", Map.of("missionId", missionId));
+        if (row != null && row.get("id") != null) {
+            bind(GisSceneCommandType.LOCATE_MISSION, Map.of("missionId", row.get("id")));
+        }
         return row;
     }
 
-    @Tool("为已发布的飞行任务生成下发确认单；只准备不执行，必须提示用户到飞行任务页人工确认后才会真正下发到设备")
-    public Map<String, Object> prepareDispatch(@P("任务ID") long missionId) {
+    public Map<String, Object> prepareDispatch(long missionId) {
         Map<String, Object> result = platform.prepareDispatch(missionId);
         notifyTool("prepareDispatch", Map.of("missionId", missionId, "result", result == null ? Map.of() : result));
         return result;
     }
 
-    @Tool("""
-        只生成受控地图命令，不执行任意脚本。
-        command 必须是白名单命令名（LOCATE_DEVICE / LOCATE_MISSION / SET_MAP_LAYER / SWITCH_BASEMAP /
-        SET_MAP_VIEW / QUERY_SPATIAL_OBJECT / CLEAR_SELECTION）；
-        payloadJson 为 JSON 对象字符串，键仅限 deviceId/missionId/layerId/visible/basemap/center/zoom/bbox/objectId。
-        返回规范化 {"command":"...","payload":{...}}，由前端桥接器二次校验后执行；
-        校验失败返回 {"ok":false,"reason":"..."}，绝不返回可执行命令。
-        """)
-    public String gisSceneCommand(@P("白名单命令名，如 SET_MAP_VIEW") String command,
-                                  @P("payload 的 JSON 对象字符串，可空") String payloadJson) {
+    public List<Map<String, Object>> querySpatial(Long objectId, String keyword, int limit) {
+        List<Map<String, Object>> rows = platform.querySpatial(objectId, keyword, limit);
+        notifyTool("querySpatial", Map.of("size", rows == null ? 0 : rows.size()));
+        if (rows != null && !rows.isEmpty()) {
+            Map<String, Object> first = rows.get(0);
+            if (first.get("id") != null) {
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("objectId", first.get("id"));
+                bind(GisSceneCommandType.QUERY_SPATIAL_OBJECT, payload);
+            }
+            Object center = first.get("center");
+            if (center instanceof List<?> list && list.size() == 2) {
+                bind(GisSceneCommandType.SET_MAP_VIEW, Map.of("center", center));
+            }
+        }
+        return rows;
+    }
+
+    public String gisSceneCommand(String command, String payloadJson) {
         return gisSceneCommandService.buildFromTool(command, payloadJson);
+    }
+
+    private void bind(GisSceneCommandType type, Map<String, Object> payload) {
+        if (payload == null || payload.isEmpty()) {
+            return;
+        }
+        try {
+            GisSceneCommandContext.add(gisSceneCommandService.build(type, payload));
+        } catch (RuntimeException ignored) {
+            // 查询结果不足以生成合法场景命令时，对话仍返回数据
+        }
+    }
+
+    private static Map<String, Object> devicePayload(Map<?, ?> row) {
+        if (row == null || row.get("id") == null) {
+            return Map.of();
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("deviceId", row.get("id"));
+        return payload;
     }
 
     private void notifyTool(String name, Map<String, ?> detail) {

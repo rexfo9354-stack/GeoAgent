@@ -5,9 +5,13 @@ describe('GIS 场景命令白名单（前端独立校验）', () => {
   it('白名单包含全部受控命令与 payload 字段', () => {
     expect(GIS_COMMAND_TYPES).toContain('SET_MAP_LAYER');
     expect(GIS_COMMAND_TYPES).toContain('CLEAR_SELECTION');
-    expect(GIS_COMMAND_TYPES).toHaveLength(7);
+    expect(GIS_COMMAND_TYPES).toContain('SELECT_TWIN');
+    expect(GIS_COMMAND_TYPES).toContain('SET_SCENE_CLOCK');
+    expect(GIS_COMMAND_TYPES).toContain('SET_TWIN_POSE');
+    expect(GIS_COMMAND_TYPES).toHaveLength(10);
     expect(GIS_PAYLOAD_KEYS).toContain('bbox');
-    expect(GIS_PAYLOAD_KEYS).toContain('objectId');
+    expect(GIS_PAYLOAD_KEYS).toContain('sceneTime');
+    expect(GIS_PAYLOAD_KEYS).toContain('pose');
   });
 
   it('拒绝未知命令', () => {

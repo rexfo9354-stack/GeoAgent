@@ -21,6 +21,7 @@ import 'ol/ol.css';
 import PageHead from '@/components/PageHead.vue';
 import GisMapAskPanel from '@/components/GisMapAskPanel.vue';
 import CesiumGlobe from '@/components/CesiumGlobe.vue';
+import GlobeSceneStrip from '@/components/GlobeSceneStrip.vue';
 import MapLayerPanel from '@/components/MapLayerPanel.vue';
 import ReplayTrackChart from '@/components/ReplayTrackChart.vue';
 import type { BaseMapKind, CameraOrbit, LayerFilterState, MapBookmark } from '@/components/MapLayerPanel.vue';
@@ -39,15 +40,16 @@ import {
   type AirspaceRouteCheckRow,
   type SpatialSaveBody
 } from '@/api/mag/gis';
-import { fetchMonitorPositions } from '@/api/mag/monitor';
+import { fetchMonitorPositions, fetchSpaceWeather } from '@/api/mag/monitor';
 import { fetchReplayMeta, fetchReplayNav } from '@/api/mag/replay';
 import { listMissions } from '@/api/mag/mission';
 import { listPlans } from '@/api/mag/plan';
-import { listMapProducts, saveMapProductSurfaceGrid } from '@/api/mag/mapprod';
+import { listCoverageByMap, listMapProducts, saveMapProductSurfaceGrid } from '@/api/mag/mapprod';
+import { listCalibs } from '@/api/mag/asset';
 import { listDevices } from '@/api/mag/device';
 import { fetchAlignedMagFrames, type AlignedMagFrameDto } from '@/api/mag/mag-frames';
 import { fetchWaypointPhotoBlob, fetchWaypointPhotos, type WaypointPhoto } from '@/api/mag/waypointPhoto';
-import type { MagMission, MagNavPoint, MagReplayMeta } from '@/api/mag/types';
+import type { MagCalib, MagCoverageCell, MagMapProduct, MagMission, MagNavPoint, MagReplayMeta } from '@/api/mag/types';
 import { useTelemetrySocket, useThrottledReload } from '@/composables/useTelemetrySocket';
 import { useReplayPlayback } from '@/composables/useReplayPlayback';
 import { useFlightAlerts, type FlightSample } from '@/composables/useFlightAlerts';
@@ -84,6 +86,18 @@ import {
   type MagSurfaceGrid,
   type TrackMarker
 } from '@/utils/magScene';
+import {
+  coastFix,
+  coverageCellsToOverlays,
+  describeScene,
+  parseTimeMs,
+  pickCalib,
+  pickMapProduct,
+  visitedCellOverlays
+} from '@/utils/globeBindings';
+import { reduceField } from '@/lib/geomag/fieldChain';
+import { computeIgrf } from '@/lib/geomag/igrf-model';
+import { buildTwin, sceneInstant, twinLine, type TwinPose } from '@/utils/twinScene';
 import type { GisMapContext } from '@/api/mag/agent';
 
 /**
@@ -93,11 +107,11 @@ import type { GisMapContext } from '@/api/mag/agent';
  */
 
 const VIEW_LABEL: Record<string, string> = {
-  layers: '业务图层（2D）',
-  dual: 'GIS 双屏（2D + 3D）',
-  replay: '回放三维（Cesium）',
-  monitor: '实时监控地图',
-  dash: '工作台总览地图'
+  layers: '图层',
+  dual: '双屏',
+  replay: '回放',
+  monitor: '监控',
+  dash: '总览'
 };
 
 type Tool = 'pan' | 'edit' | 'point' | 'line' | 'poly' | 'note';
@@ -151,7 +165,7 @@ let monitorWms: TileLayer | null = null;
 let monitorWmts: TileLayer | null = null;
 const tool = ref<Tool>('pan');
 const selectedId = ref<number | null>(null);
-let highlightFeatureId: number | null = null;
+const highlightFeatureId = ref<number | null>(null);
 const projectId = ref(1);
 const form = ref({
   name: '新对象',
@@ -195,6 +209,9 @@ const SWEEP_MAX = 260;
 const flightDockOpen = ref(false);
 const flightDockAvailable = computed(() => view.value === 'layers' || view.value === 'dual' || view.value === 'replay');
 const showFlightDock = computed(() => flightDockOpen.value && flightDockAvailable.value);
+const showReplayBar = computed(
+  () => (view.value === 'replay' || view.value === 'dash') && !showFlightDock.value && replayPoints.value.length > 0
+);
 
 function footprintLayer() {
   return new VectorLayer({
@@ -459,7 +476,7 @@ function featureStyle(feature: FeatureLike) {
   if (st && st.visible === false) return undefined;
   const alpha = st?.opacity ?? 1;
   const fid = Number(feature.get('id'));
-  const active = fid === selectedId.value || fid === highlightFeatureId;
+  const active = fid === selectedId.value || fid === highlightFeatureId.value;
   const color = objType === 'restricted_zone' ? '#f85149' : objType === 'operation_route' ? '#d29922' : objType === 'map_note' ? '#e6edf3' : '#00d4ff';
   const regionName =
     flightPreview.value && showRegionLabels.value && (kind === 'Polygon' || kind === 'MultiPolygon')
@@ -797,6 +814,39 @@ watch(positions, (list) => {
       }
     }
     fixPrev.set(key, { lat, lon, ts });
+    const mx = numOrNull(d.magX);
+    const my = numOrNull(d.magY);
+    const mz = numOrNull(d.magZ);
+    const magTs = numOrNull(d.magTs) ?? ts;
+    if (mx != null && my != null && mz != null) {
+      const prevMag = magMemory.value[key];
+      const changed = !prevMag || prevMag.t !== magTs || prevMag.x !== mx || prevMag.y !== my || prevMag.z !== mz;
+      if (changed) {
+        const f = Math.hypot(mx, my, mz);
+        magMemory.value = {
+          ...magMemory.value,
+          [key]: {
+            x: mx,
+            y: my,
+            z: mz,
+            t: magTs,
+            prevX: prevMag?.x ?? mx,
+            prevY: prevMag?.y ?? my,
+            prevZ: prevMag?.z ?? mz,
+            prevT: prevMag?.t ?? magTs,
+            sum: (prevMag?.sum ?? 0) + f,
+            n: (prevMag?.n ?? 0) + 1
+          }
+        };
+      }
+    }
+    const focused = monitorDeviceKey.value || deviceKey(list[0] ?? {});
+    if (key === focused) {
+      const prevTrail = liveTrail.value[liveTrail.value.length - 1];
+      if (!prevTrail || Math.abs(prevTrail.lon - lon) > 1e-6 || Math.abs(prevTrail.lat - lat) > 1e-6) {
+        liveTrail.value = [...liveTrail.value, { lon, lat }].slice(-800);
+      }
+    }
   }
 });
 
@@ -1012,7 +1062,7 @@ function ensureDualMap() {
       else selectFeature(hit);
     } else {
       selectFeature(null);
-      highlightFeatureId = null;
+      highlightFeatureId.value = null;
       vectorSource.changed();
     }
   });
@@ -1049,16 +1099,51 @@ const trackColorBusy = ref(false);
 const trackMarkers = ref<TrackMarker[]>([]);
 const homeRing = ref<HomeRing | null>(null);
 const magGrid = ref<MagSurfaceGrid | null>(null);
-/** 当前任务色面归属的磁图产品（把 ΔF 网格写进 meta_json.surfaceGrid 时用） */
-const gridProductId = ref<number | null>(null);
-const gridProductResolution = ref<number | null>(null);
+const savedGridProductId = ref<number | null>(null);
+const mapProductRows = ref<MagMapProduct[]>([]);
+const coverageCells = ref<MagCoverageCell[]>([]);
+const calibRows = ref<MagCalib[]>([]);
+const spaceWx = ref<{ latestKp?: number | null; stormWindow?: boolean | null; error?: string | null } | null>(null);
+const sceneNow = ref(Date.now());
+const pinnedSceneMs = ref<number | null>(null);
+const selectedTwinId = ref<number | null>(null);
+const previewPose = ref<(TwinPose & { deviceId: number }) | null>(null);
+const magMemory = ref<Record<string, {
+  x: number; y: number; z: number; t: number;
+  prevX: number; prevY: number; prevZ: number; prevT: number;
+  sum: number; n: number;
+}>>({});
+const liveTrail = ref<Array<{ lon: number; lat: number }>>([]);
 const surfaceSaving = ref(false);
 const showMagSurface = ref(true);
 const showSceneTrack = computed(
   () => view.value === 'replay' || view.value === 'dual' || view.value === 'dash' || flightPreview.value
 );
+const sceneAtMs = computed(() => {
+  let replayMs: number | null = null;
+  if (showSceneTrack.value && replayPoints.value.length) {
+    const point = replayPoints.value[Math.min(replayIndex.value, replayPoints.value.length - 1)];
+    replayMs = parseTimeMs(point?.ts);
+  }
+  return sceneInstant({
+    liveMs: sceneNow.value,
+    replayMs,
+    pinnedMs: pinnedSceneMs.value,
+    replaying: showSceneTrack.value && replayMs != null
+  });
+});
+const activeMapProduct = computed(() => pickMapProduct(mapProductRows.value, sceneAtMs.value));
+const gridProductId = computed(() => (activeMapProduct.value?.id == null ? null : Number(activeMapProduct.value.id)));
+const gridProductResolution = computed(() => {
+  const res = Number(activeMapProduct.value?.resolutionM);
+  return Number.isFinite(res) && res > 0 ? res : null;
+});
 const sceneGrid = computed(() => {
-  if (magGrid.value) return magGrid.value;
+  const fromProduct = parseSurfaceGrid(activeMapProduct.value?.metaJson);
+  if (magGrid.value && savedGridProductId.value != null && savedGridProductId.value === gridProductId.value) {
+    return magGrid.value;
+  }
+  if (fromProduct) return fromProduct;
   if (!showSceneTrack.value) return null;
   const useDelta = trackColorMode.value === 'deltaF' && !!trackScalars.value;
   return gridFromSamples(
@@ -1081,7 +1166,7 @@ const sceneGrid = computed(() => {
  * 3) 都没有 → null，剖面退回色面（高程）并在卡片上明确标注。
  */
 const anomalyGrid = computed<MagSurfaceGrid | null>(() => {
-  if (magGrid.value && magGrid.value.field === 'deltaF') return magGrid.value;
+  if (sceneGrid.value && sceneGrid.value.field === 'deltaF') return sceneGrid.value;
   const scalars = trackScalars.value;
   if (!scalars || !scalars.some((v) => v != null)) return null;
   return gridFromSamples(
@@ -1174,6 +1259,7 @@ async function saveAnomalySurface() {
       algorithm: 'idw+igrf(frontend-align)'
     });
     magGrid.value = { ...grid, rampId: 'delta-surface' };
+    savedGridProductId.value = pid;
     ElMessage.success(
       `已写入产品 #${pid} 色面：${grid.cols}×${grid.rows}，格距 ${grid.cellM.toFixed(0)} m`
     );
@@ -1354,7 +1440,7 @@ function selectDualLayer(id: number) {
   const f = vectorSource.getFeatures().find((x) => Number(x.get('id')) === id) as Feature<Geometry> | undefined;
   if (!f) return;
   selectFeature(f);
-  highlightFeatureId = id;
+  highlightFeatureId.value = id;
   vectorSource.changed();
   focusSpatialOnMaps(id);
 }
@@ -1400,25 +1486,48 @@ function parseAttrsRadius(raw: unknown): number | undefined {
   }
 }
 
+const sigmaOverlays = computed(() => coverageCellsToOverlays(coverageCells.value));
+const liveCoverageSamples = computed(() => {
+  if (showSceneTrack.value && replayPoints.value.length) {
+    const end = Math.min(replayPoints.value.length, replayIndex.value + 1);
+    return replayPoints.value.slice(0, end).map((p) => ({ lon: Number(p.lon), lat: Number(p.lat) }));
+  }
+  return liveTrail.value;
+});
+const liveCoverageOverlays = computed(() => {
+  const samples = liveCoverageSamples.value.filter((p) => Number.isFinite(p.lon) && Number.isFinite(p.lat));
+  if (!samples.length) return [];
+  const grid = sceneGrid.value;
+  const originLon = grid?.originLon ?? samples[0].lon;
+  const originLat = grid?.originLat ?? samples[0].lat;
+  const cellM = grid?.cellM ?? gridProductResolution.value ?? 50;
+  return visitedCellOverlays(samples, originLon, originLat, cellM);
+});
+
 const globeSpatial = computed<GlobeSpatial[]>(() => {
   spatialRev.value;
-  return vectorSource.getFeatures().map((f) => {
+  const base = vectorSource.getFeatures().map((f) => {
     const written = geojson.writeFeatureObject(f) as {
       geometry: GlobeSpatial['geometry'];
       properties?: Record<string, unknown>;
     };
     const p = written.properties ?? {};
+    const id = Number(p.id ?? f.get('id'));
+    const highlighted = Number.isFinite(id) && highlightFeatureId.value != null && id === highlightFeatureId.value;
     return {
-      id: Number(p.id ?? f.get('id')),
+      id,
       name: String(p.name ?? f.get('name') ?? ''),
       objType: String(p.objType ?? f.get('objType') ?? ''),
       geometry: written.geometry,
       altitudeMin: Number(p.altitudeMin ?? f.get('altitudeMin') ?? 0),
       altitudeMax: Number(p.altitudeMax ?? f.get('altitudeMax') ?? 80),
       widthM: parseAttrsWidth(p.attrs ?? f.get('attrs')),
-      radiusM: parseAttrsRadius(p.attrs ?? f.get('attrs'))
+      radiusM: parseAttrsRadius(p.attrs ?? f.get('attrs')),
+      color: highlighted ? '#ffe08a' : undefined,
+      emphasis: highlighted
     };
   });
+  return [...base, ...sigmaOverlays.value, ...liveCoverageOverlays.value];
 });
 
 const globeDevices = computed<GlobeDevice[]>(() =>
@@ -1443,16 +1552,128 @@ const liveCraftState = computed<LiveCraftState | null>(() => {
   const hit = focused ?? list[0];
   const raw = positions.value.find((p) => deviceKey(p) === hit.sn);
   const alt = numOrNull(raw?.alt);
-  const heading = headingByDevice.value[hit.sn];
-  return {
-    enabled: true,
+  const gnssHeading = numOrNull(raw?.heading);
+  const heading = gnssHeading != null ? gnssHeading : headingByDevice.value[hit.sn];
+  const fixMs = parseTimeMs(raw?.ts) ?? sceneNow.value;
+  const speed = speedByDevice.value[hit.sn] ?? 0;
+  const coast = coastFix({
     lon: hit.lon,
     lat: hit.lat,
-    alt: alt != null ? alt : 80,
+    headingDeg: heading ?? Number.NaN,
+    speedMs: speed,
+    fixMs,
+    nowMs: sceneAtMs.value
+  });
+  const deviceId = numOrNull(raw?.deviceId);
+  const posed = previewPose.value && deviceId != null && previewPose.value.deviceId === deviceId
+    ? previewPose.value
+    : null;
+  return {
+    enabled: true,
+    lon: posed ? posed.lon : coast.lon,
+    lat: posed ? posed.lat : coast.lat,
+    alt: posed ? posed.alt : alt != null ? alt : 80,
     heading: heading != null ? heading : 0,
     sn: hit.sn,
-    online: hit.online
+    online: hit.online,
+    estimated: coast.estimated,
+    stalled: coast.stalled,
+    ageSec: coast.ageSec
   };
+});
+
+const sceneFacts = computed(() => {
+  const product = activeMapProduct.value;
+  const grid = sceneGrid.value;
+  const raw = positions.value.find((p) => deviceKey(p) === liveCraftState.value?.sn);
+  const deviceId = numOrNull(raw?.deviceId);
+  const calib = pickCalib(calibRows.value, deviceId, sceneAtMs.value);
+  const placed = coverageCellsToOverlays(coverageCells.value).length;
+  const diurnalStations = positions.value.filter((d) => String(d.model ?? '').includes('日变')).length;
+  const me = user.me;
+  const scope = me
+    ? `${me.tenantName || '当前租户'} · ${(me.roles ?? []).join('、') || '无角色'} · 球上设备来自已授权清单`
+    : '未登录';
+  const key = raw ? deviceKey(raw) : '';
+  const mem = key ? magMemory.value[key] : undefined;
+  const lon = numOrNull(raw?.lon);
+  const lat = numOrNull(raw?.lat);
+  const alt = numOrNull(raw?.alt);
+  const bases = positions.value
+    .filter((d) => String(d.model ?? '').includes('日变'))
+    .map((d) => {
+      const id = deviceKey(d);
+      const sample = magMemory.value[id];
+      return {
+        lon: Number(d.lon),
+        lat: Number(d.lat),
+        fNt: sample ? Math.hypot(sample.x, sample.y, sample.z) : Number.NaN,
+        meanNt: sample && sample.n > 1 ? sample.sum / sample.n : null
+      };
+    })
+    .filter((base) => Number.isFinite(base.lon) && Number.isFinite(base.lat));
+  let fIgrf: number | null = null;
+  if (lon != null && lat != null) {
+    fIgrf = computeIgrf({
+      latDeg: lat,
+      lonDeg: lon,
+      altKm: (alt ?? 0) / 1000,
+      date: new Date(sceneAtMs.value)
+    }).f;
+  }
+  const chain = reduceField({
+    meas: mem ? [mem.x, mem.y, mem.z] : null,
+    prevMeas: mem && mem.prevT !== mem.t ? [mem.prevX, mem.prevY, mem.prevZ] : null,
+    dtSec: mem && mem.t > mem.prevT ? (mem.t - mem.prevT) / 1000 : null,
+    coefficient: calib?.coefficient,
+    fIgrf,
+    altM: alt,
+    at: lon != null && lat != null ? { lon, lat } : null,
+    bases
+  });
+  const scopedIds = positions.value
+    .map((d) => numOrNull(d.deviceId))
+    .filter((id): id is number => id != null);
+  const focusId = selectedTwinId.value ?? deviceId;
+  const focus = focusId == null ? null : positions.value.find((d) => numOrNull(d.deviceId) === focusId);
+  const rms = Number(calib?.residualRms);
+  const twin = focusId == null
+    ? null
+    : buildTwin({
+        deviceId: focusId,
+        sn: focus ? deviceKey(focus) : raw ? deviceKey(raw) : null,
+        model: focus ? String(focus.model ?? '') : raw ? String(raw.model ?? '') : null,
+        capabilities: (focus ?? raw)?.capabilities,
+        calibLabel: calib
+          ? `标定 ${calib.version || calib.method || '#' + calib.id} · 残差 ${Number.isFinite(rms) ? rms.toFixed(2) + ' nT' : '未填'}`
+          : null,
+        pose: liveCraftState.value
+          ? { lon: liveCraftState.value.lon, lat: liveCraftState.value.lat, alt: liveCraftState.value.alt }
+          : null,
+        scopedIds
+      });
+  return describeScene({
+    product,
+    grid,
+    calib,
+    kp: spaceWx.value,
+    sigmaCount: placed,
+    sigmaSkipped: Math.max(0, coverageCells.value.length - placed),
+    liveCells: liveCoverageOverlays.value.length,
+    diurnalStations,
+    fix: liveCraftState.value
+      ? {
+          lon: liveCraftState.value.lon,
+          lat: liveCraftState.value.lat,
+          estimated: !!liveCraftState.value.estimated,
+          stalled: !!liveCraftState.value.stalled,
+          ageSec: liveCraftState.value.ageSec ?? 0
+        }
+      : null,
+    scope,
+    fieldLine: chain.line,
+    twin: twinLine(twin)
+  });
 });
 
 async function loadMissions() {
@@ -2278,29 +2499,15 @@ async function loadReplayDecor() {
   trackMarkers.value = buildTrackMarkers(vertices, photos, alt);
   homeRing.value = home;
   magGrid.value = null;
-  gridProductId.value = null;
-  gridProductResolution.value = null;
+  savedGridProductId.value = null;
+  mapProductRows.value = [];
   const projectIdForGrid = mission?.projectId;
   if (projectIdForGrid == null) return;
   try {
     const prod = await listMapProducts({ pageNum: 1, pageSize: 20, projectId: projectIdForGrid });
-    const rows = (prod.data?.rows ?? []) as Array<{ id?: number | string; status?: string; resolutionM?: number | string; metaJson?: unknown }>;
-    // 优先取 CURRENT 产品做色面归属，退而取第一条（写色面时需要落到具体产品上）
-    const pick = rows.find((r) => String(r.status ?? '').toUpperCase() === 'CURRENT') ?? rows[0];
-    if (pick?.id != null) {
-      gridProductId.value = Number(pick.id);
-      const res = Number(pick.resolutionM);
-      gridProductResolution.value = Number.isFinite(res) && res > 0 ? res : null;
-    }
-    for (const row of rows) {
-      const grid = parseSurfaceGrid(row.metaJson);
-      if (grid) {
-        magGrid.value = grid;
-        break;
-      }
-    }
+    mapProductRows.value = prod.data?.rows ?? [];
   } catch {
-    magGrid.value = null;
+    mapProductRows.value = [];
   }
 }
 
@@ -2435,7 +2642,6 @@ function onView(v: string | number | boolean) {
     }
     if ((v === 'dash' || v === 'dual') && !monitorLoaded) void loadPositions();
     if (v === 'dual' || v === 'replay' || v === 'dash') {
-      flightDockOpen.value = true;
       void (async () => {
         if (!missionsLoaded) await loadMissions();
         if (replayPoints.value.length === 0) await loadReplay();
@@ -2451,17 +2657,51 @@ function setViewFromAsk(next: string) {
   onView(next);
 }
 
+function devicePosition(d: Record<string, unknown>) {
+  const lat = Number(d.lat);
+  const lon = Number(d.lon);
+  return Number.isFinite(lat) && Number.isFinite(lon) ? { lon, lat } : null;
+}
+
 function findDeviceLonLat(sn: string) {
   const target = sn.toUpperCase();
   for (const d of positions.value) {
     const ds = String(d.deviceSn ?? d.sn ?? '').toUpperCase();
     if (ds === target) {
-      const lat = Number(d.lat);
-      const lon = Number(d.lon);
-      if (Number.isFinite(lat) && Number.isFinite(lon)) return { lon, lat };
+      const pos = devicePosition(d);
+      if (pos) return pos;
     }
   }
   return null;
+}
+
+function findDeviceById(deviceId: number) {
+  for (const d of positions.value) {
+    const id = Number(d.deviceId ?? d.id);
+    if (id === deviceId) {
+      const pos = devicePosition(d);
+      if (pos) return pos;
+    }
+  }
+  return null;
+}
+
+function setAskBaseMap(kind: string) {
+  if (kind !== 'dark' && kind !== 'imagery' && kind !== 'street' && kind !== 'none') return false;
+  baseMap.value = kind;
+  applyBaseMap(kind);
+  return true;
+}
+
+function setAskLayerVisible(layerId: string, visible: boolean) {
+  const prev = layerFilter.value[layerId] ?? { visible: true, opacity: 1 };
+  onLayerFilter({ ...layerFilter.value, [layerId]: { ...prev, visible } });
+  return true;
+}
+
+function focusAskMission(missionId: number) {
+  selectedMissionId.value = missionId;
+  return true;
 }
 
 function findSpatialLonLat(id: number) {
@@ -2475,7 +2715,7 @@ function findSpatialLonLat(id: number) {
 }
 
 function highlightSpatial(id: number | null) {
-  highlightFeatureId = id;
+  highlightFeatureId.value = id;
   vectorSource.changed();
   if (id != null) selectedId.value = id;
 }
@@ -2487,6 +2727,35 @@ const mapAskContext = computed<GisMapContext>(() => ({
   bbox: null
 }));
 
+function scopedDeviceIds(): number[] {
+  return positions.value
+    .map((row) => numOrNull(row.deviceId))
+    .filter((id): id is number => id != null);
+}
+
+function selectTwinDevice(deviceId: number): boolean {
+  if (!scopedDeviceIds().includes(deviceId)) return false;
+  selectedTwinId.value = deviceId;
+  const raw = positions.value.find((row) => numOrNull(row.deviceId) === deviceId);
+  const sn = raw ? deviceKey(raw) : '';
+  if (sn) monitorDeviceKey.value = sn;
+  const pos = findDeviceById(deviceId);
+  if (pos) cesiumRef.value?.flyTo(pos.lon, pos.lat, 800);
+  return true;
+}
+
+function writeSceneClock(timeMs: number): boolean {
+  pinnedSceneMs.value = timeMs;
+  return true;
+}
+
+function writeTwinPose(deviceId: number, lon: number, lat: number, alt: number): boolean {
+  if (!scopedDeviceIds().includes(deviceId)) return false;
+  selectedTwinId.value = deviceId;
+  previewPose.value = { deviceId, lon, lat, alt };
+  return true;
+}
+
 const { applyCommands: applySceneCommands } = useMapSceneBridge({
   getView: () => view.value,
   setView: setViewFromAsk,
@@ -2495,8 +2764,15 @@ const { applyCommands: applySceneCommands } = useMapSceneBridge({
   flyCesium: (lon, lat, height) => cesiumRef.value?.flyTo(lon, lat, height),
   getSelectedId: () => selectedId.value,
   findDeviceLonLat,
+  findDeviceById,
   findSpatialLonLat,
-  highlightSpatial
+  highlightSpatial,
+  setBaseMap: setAskBaseMap,
+  setLayerVisible: setAskLayerVisible,
+  focusMission: focusAskMission,
+  selectTwin: selectTwinDevice,
+  setSceneClock: writeSceneClock,
+  setTwinPose: writeTwinPose
 });
 
 /** 后端曾把整行 MagSpatialObject 放进 properties，其中 geometry 是 GeoJSON 字符串。
@@ -2635,6 +2911,35 @@ function openFlightDual() {
 
 const pageRoute = useRoute();
 
+watch(gridProductId, (id) => {
+  coverageCells.value = [];
+  if (id == null) return;
+  listCoverageByMap(id)
+    .then((res) => {
+      coverageCells.value = res.data ?? [];
+    })
+    .catch(() => {
+      coverageCells.value = [];
+    });
+});
+
+async function loadSceneBindings() {
+  try {
+    const res = await listCalibs({ pageNum: 1, pageSize: 200 });
+    calibRows.value = res.data?.rows ?? [];
+  } catch {
+    calibRows.value = [];
+  }
+  try {
+    const wx = await fetchSpaceWeather();
+    spaceWx.value = wx.data ?? { error: '空间天气暂不可用' };
+  } catch {
+    spaceWx.value = { error: '空间天气暂不可用' };
+  }
+}
+
+let sceneClock = 0;
+
 onMounted(async () => {
   const mid = Number(pageRoute.query.missionId);
   const sn = String(pageRoute.query.sn || '').trim();
@@ -2649,6 +2954,10 @@ onMounted(async () => {
   }
   await nextTick();
   ensureMap();
+  sceneClock = window.setInterval(() => {
+    sceneNow.value = Date.now();
+  }, 1000);
+  void loadSceneBindings();
   await loadLayers();
   monitorPollTimer = window.setInterval(() => {
     if (view.value === 'monitor') void loadPositions();
@@ -2662,6 +2971,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  if (sceneClock) window.clearInterval(sceneClock);
   closePhoto();
   stopPlay();
   clearInteractions();
@@ -2698,19 +3008,28 @@ onUnmounted(() => {
           </el-radio-button>
         </el-radio-group>
         <el-button v-if="flightDockAvailable" :type="flightDockOpen ? 'primary' : 'default'" @click="flightDockOpen = !flightDockOpen">
-          飞行预览
+          飞行
         </el-button>
-        <el-button v-if="flightDockAvailable" type="primary" plain :loading="replayLoading" @click="locateFlightScene">
-          定位航迹
-        </el-button>
-        <el-checkbox v-model="wmsOn">WMS 业务层</el-checkbox>
-        <el-checkbox v-model="wmtsOn">WMTS 覆盖</el-checkbox>
-        <el-button v-if="view === 'layers'" :loading="loading" @click="loadLayers">刷新图层</el-button>
-        <el-button v-if="view === 'layers'" type="warning" plain :loading="airspaceChecking" @click="runAirspaceCheck">
-          空域核查
-        </el-button>
-        <el-button v-if="view === 'monitor' || view === 'dash'" :loading="monitorLoading" @click="loadPositions">刷新位置</el-button>
-        <el-button v-if="view === 'replay'" :loading="replayLoading" @click="loadReplay">加载回放</el-button>
+        <el-popover placement="bottom-end" :width="220" trigger="click">
+          <template #reference>
+            <el-button>工具</el-button>
+          </template>
+          <div class="tool-pop">
+            <el-checkbox v-model="wmsOn">WMS 业务层</el-checkbox>
+            <el-checkbox v-model="wmtsOn">WMTS 覆盖</el-checkbox>
+            <el-button v-if="flightDockAvailable" size="small" :loading="replayLoading" @click="locateFlightScene">
+              定位航迹
+            </el-button>
+            <el-button v-if="view === 'layers'" size="small" :loading="loading" @click="loadLayers">刷新图层</el-button>
+            <el-button v-if="view === 'layers'" size="small" type="warning" plain :loading="airspaceChecking" @click="runAirspaceCheck">
+              空域核查
+            </el-button>
+            <el-button v-if="view === 'monitor' || view === 'dash'" size="small" :loading="monitorLoading" @click="loadPositions">
+              刷新位置
+            </el-button>
+            <el-button v-if="view === 'replay'" size="small" :loading="replayLoading" @click="loadReplay">加载回放</el-button>
+          </div>
+        </el-popover>
       </template>
     </PageHead>
 
@@ -2809,7 +3128,7 @@ onUnmounted(() => {
     </el-card>
 
     <el-card v-show="view === 'dual' || view === 'replay' || view === 'dash'" shadow="never" body-style="padding:0" class="map-card">
-      <div class="cesium-wrap" :class="{ dual: view === 'dual', 'dual-shell': view === 'dual' }">
+      <div class="cesium-wrap" :class="{ dual: view === 'dual', 'dual-shell': view === 'dual', 'has-prop': view === 'dual' && !!selectedId }">
         <!-- 双屏业务左栏：空间资源（对齐旧 #view-gis .gis-left） -->
         <aside v-if="view === 'dual'" class="dual-left" @wheel.stop>
           <div class="dual-left-head">
@@ -2905,6 +3224,28 @@ onUnmounted(() => {
             @replay-seek="onReplaySeek"
             @pick-marker="onPickMarker"
           />
+          <div v-if="view === 'dual' || view === 'replay' || view === 'dash'" class="globe-bottom">
+            <GlobeSceneStrip :facts="sceneFacts" />
+            <div v-if="showReplayBar" class="replay-bar">
+              <el-button size="small" :disabled="replayPoints.length < 2" @click="togglePlay">
+                {{ playing ? '暂停' : '播放' }}
+              </el-button>
+              <el-slider
+                class="replay-bar-slider"
+                :model-value="Math.round(replayCursor)"
+                :min="0"
+                :max="Math.max(0, replayPoints.length - 1)"
+                :disabled="replayPoints.length < 1"
+                :show-tooltip="false"
+                @input="onReplaySliderInput"
+              />
+              <span class="hint-inline">{{ replayIndex + 1 }}/{{ replayPoints.length }}</span>
+              <el-select v-model="replaySpeed" size="small" class="flight-speed">
+                <el-option v-for="s in replaySpeeds" :key="s" :value="s" :label="`${s}x`" />
+              </el-select>
+              <el-button size="small" @click="flightDockOpen = true">更多</el-button>
+            </div>
+          </div>
           <aside v-if="photoCard && showSceneTrack" class="photo-card">
             <header>
               <b>{{ photoCard.fileName || '航点' }}</b>
@@ -2988,7 +3329,7 @@ onUnmounted(() => {
         </div>
 
         <!-- 双屏业务右栏：属性面板（对齐旧 #view-gis .gis-right） -->
-        <aside v-if="view === 'dual'" class="dual-right" @wheel.stop>
+        <aside v-if="view === 'dual' && selectedId" class="dual-right" @wheel.stop>
           <div class="dual-right-head">
             属性面板
             <el-tag v-if="selectedId" size="small" type="info">#{{ selectedId }}</el-tag>
@@ -3178,6 +3519,8 @@ onUnmounted(() => {
         打开双屏看三维
       </el-button>
 
+      <details class="flight-more">
+        <summary>观察、云台与显示</summary>
       <div class="flight-label">观察方式</div>
       <el-radio-group v-model="observe" size="small" class="flight-modes">
         <el-radio-button value="first">第一人称</el-radio-button>
@@ -3212,6 +3555,7 @@ onUnmounted(() => {
       <p class="hint">
         播放时每 5 帧按云台视场在地面着色一次（绿色覆盖）。第一人称、第三人称、鸟瞰时机位跟着飞机。点区块名称会改成自由视角。画中画默认关闭。
       </p>
+      </details>
     </aside>
     </div>
 
@@ -3351,9 +3695,56 @@ onUnmounted(() => {
 }
 .cesium-wrap.dual-shell {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1fr) 260px;
+  grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
+}
+.cesium-wrap.dual-shell.has-prop {
+  grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr) 240px;
+}
+.tool-pop {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.globe-bottom {
+  position: absolute;
+  z-index: 12;
+  left: 12px;
+  right: 12px;
+  bottom: 32px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.globe-bottom > * {
+  pointer-events: auto;
+}
+.replay-bar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: rgba(13, 17, 23, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.replay-bar-slider {
+  flex: 1;
+  min-width: 80px;
+  margin: 0 4px;
+}
+.flight-more {
+  margin-top: 8px;
+}
+.flight-more summary {
+  cursor: pointer;
+  color: #e6edf3;
+  font-size: 12px;
+  font-weight: 600;
 }
 .dual-left,
 .dual-right {
@@ -3792,8 +4183,12 @@ onUnmounted(() => {
   color: #8b949e;
 }
 @media (max-width: 1280px) {
-  .cesium-wrap.dual-shell {
-    grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1fr) 220px;
+  .cesium-wrap.dual-shell,
+  .cesium-wrap.dual-shell.has-prop {
+    grid-template-columns: 180px minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .cesium-wrap.dual-shell.has-prop {
+    grid-template-columns: 180px minmax(0, 1fr) minmax(0, 1fr) 200px;
   }
 }
 </style>

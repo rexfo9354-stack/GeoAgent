@@ -28,8 +28,31 @@ public class MagAgentBudgetService {
     @Value("${mag.agent.max-calls-per-app-per-hour:0}")
     private int defaultAppQuotaPerHour;
 
+    /** 会话或租户每分钟调用上限；0=不限制 */
+    @Value("${mag.agent.rate-limit-per-minute:30}")
+    private int ratePerMinute;
+
     public MagAgentBudgetService(StringRedisTemplate redis) {
         this.redis = redis;
+    }
+
+    /**
+     * 每分钟限流。bucket 用租户，没有租户时用会话 id，避免轮换 runId 绕过。
+     */
+    public void checkRate(String bucket) {
+        if (ratePerMinute <= 0) {
+            return;
+        }
+        String id = (bucket == null || bucket.isBlank()) ? "anon" : bucket.trim();
+        String minute = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmm"));
+        String key = "mag:agent:rate:" + id + ":" + minute;
+        Long n = redis.opsForValue().increment(key);
+        if (n != null && n == 1L) {
+            redis.expire(key, 2, TimeUnit.MINUTES);
+        }
+        if (n != null && n > ratePerMinute) {
+            throw new ServiceException("调用过于频繁，请稍后再试（上限 " + ratePerMinute + " 次/分钟）");
+        }
     }
 
     public void checkAndCount(String runId) {

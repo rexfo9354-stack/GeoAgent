@@ -13,6 +13,11 @@ runner:
   insecure: false
   fetch_timeout: 5s
   fetch_interval: 2s
+  # 执行器标签：host 模式跑容器/镜像构建，Docker 模式跑语言测试
+  labels:
+    - "self-hosted:host"
+    - "ubuntu-latest:docker://node:20-bookworm"
+    - "python-3.12:docker://python:3.12-bookworm"
 
 cache:
   enabled: true

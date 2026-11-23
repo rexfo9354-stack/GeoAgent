@@ -81,6 +81,11 @@ export type LiveCraftState = {
   heading: number;
   sn: string;
   online?: boolean;
+  /** 短时丢点后的航向外推 */
+  estimated?: boolean;
+  /** 超过外推窗口，停在最后实测点 */
+  stalled?: boolean;
+  ageSec?: number;
 };
 
 /** 剖面采样结果（A→B 双线性采样，供父组件画断面图） */
@@ -144,6 +149,10 @@ const props = withDefaults(
     trackColorBusy?: boolean;
     /** 实时遥测实体（监控视图的设备定位驱动） */
     liveCraft?: LiveCraftState | null;
+    /** GeoServer WMS 业务层。与二维地图同一组图层 */
+    wmsOn?: boolean;
+    /** GeoServer WMTS 覆盖格 */
+    wmtsOn?: boolean;
   }>(),
   {
     replayPoints: () => [],
@@ -238,7 +247,7 @@ let posing = false;
 /** 实时遥测实体（liveCraft 驱动），与回放预览 craft 分数据源、可同屏 */
 let liveDs: import('cesium').CustomDataSource | null = null;
 let liveCraftEntity: import('cesium').Entity | null = null;
-const liveCraftBox = { on: false, lon: 0, lat: 0, alt: 80, heading: 0, sn: '' };
+const liveCraftBox = { on: false, lon: 0, lat: 0, alt: 80, heading: 0, sn: '', estimated: false, stalled: false };
 /** 磁测剖面：色面上取 A/B 两点双线性采样 */
 let profileDs: import('cesium').CustomDataSource | null = null;
 let profilePts: Array<{ east: number; north: number }> = [];
@@ -1292,6 +1301,8 @@ function syncLiveCraft() {
     liveCraftBox.alt = Number.isFinite(lc.alt) ? lc.alt : 80;
     liveCraftBox.heading = Number.isFinite(lc.heading) ? lc.heading : 0;
     liveCraftBox.sn = lc.sn || '实时';
+    liveCraftBox.estimated = !!lc.estimated;
+    liveCraftBox.stalled = !!lc.stalled;
     if (!liveCraftEntity || !liveDs.entities.contains(liveCraftEntity)) {
       liveCraftEntity = liveDs.entities.add({
         name: '实时实体',
@@ -1314,12 +1325,21 @@ function syncLiveCraft() {
           minimumPixelSize: 40,
           maximumScale: 60,
           scale: 2.5,
-          color: Cesium.Color.fromCssColorString('#00d4ff').withAlpha(0.92),
+          color: new Cesium.CallbackProperty(
+            () =>
+              Cesium.Color.fromCssColorString(
+                liveCraftBox.stalled ? '#8b949e' : liveCraftBox.estimated ? '#d29922' : '#00d4ff'
+              ).withAlpha(0.92),
+            false
+          ) as unknown as import('cesium').Color,
           colorBlendMode: Cesium.ColorBlendMode.MIX,
           colorBlendAmount: 0.55
         },
         label: {
-          text: new Cesium.CallbackProperty(() => liveCraftBox.sn, false) as unknown as import('cesium').Property,
+          text: new Cesium.CallbackProperty(() => {
+            const tag = liveCraftBox.stalled ? ' · 中断' : liveCraftBox.estimated ? ' · 推估' : '';
+            return liveCraftBox.sn + tag;
+          }, false) as unknown as import('cesium').Property,
           font: '12px sans-serif',
           fillColor: Cesium.Color.fromCssColorString('#00d4ff'),
           outlineColor: Cesium.Color.BLACK,
@@ -2525,7 +2545,7 @@ watch(
   () => {
     const lc = props.liveCraft;
     if (!lc) return null;
-    return [lc.enabled, lc.lon, lc.lat, lc.alt, lc.heading, lc.sn] as const;
+    return [lc.enabled, lc.lon, lc.lat, lc.alt, lc.heading, lc.sn, lc.estimated, lc.stalled] as const;
   },
   () => syncLiveCraft()
 );

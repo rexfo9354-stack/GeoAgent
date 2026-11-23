@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -40,6 +41,53 @@ public class MagSpatialQueryServiceImpl implements MagSpatialQueryService {
             q.eq(MagSpatialObject::getProjectId, projectId);
         }
         return spatialObjectMapper.selectList(q);
+    }
+
+    @Override
+    public Optional<MagSpatialObject> findById(Long id) {
+        if (id == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(spatialObjectMapper.selectById(id));
+    }
+
+    @Override
+    public List<MagSpatialObject> search(String keyword, int limit) {
+        int lim = clamp(limit, 1, 50);
+        LambdaQueryWrapper<MagSpatialObject> q = new LambdaQueryWrapper<MagSpatialObject>()
+            .ne(MagSpatialObject::getStatus, "deleted")
+            .orderByDesc(MagSpatialObject::getId)
+            .last("LIMIT " + lim);
+        String kw = keyword == null ? "" : keyword.trim();
+        if (!kw.isEmpty()) {
+            String alias = aliasType(kw);
+            q.and(w -> {
+                w.like(MagSpatialObject::getName, kw)
+                    .or().like(MagSpatialObject::getCode, kw)
+                    .or().like(MagSpatialObject::getObjType, kw)
+                    .or().like(MagSpatialObject::getDescription, kw);
+                if (alias != null) {
+                    w.or().eq(MagSpatialObject::getObjType, alias);
+                }
+            });
+        }
+        return spatialObjectMapper.selectList(q);
+    }
+
+    private static String aliasType(String keyword) {
+        if (keyword.contains("禁飞")) {
+            return "restricted_zone";
+        }
+        if (keyword.contains("航线") || keyword.contains("航路")) {
+            return "operation_route";
+        }
+        if (keyword.contains("走廊")) {
+            return "airway_corridor";
+        }
+        if (keyword.contains("可飞")) {
+            return "flyable_zone";
+        }
+        return null;
     }
 
     @Override

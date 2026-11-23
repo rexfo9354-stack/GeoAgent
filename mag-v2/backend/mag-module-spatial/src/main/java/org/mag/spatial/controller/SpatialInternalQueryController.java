@@ -43,6 +43,8 @@ public class SpatialInternalQueryController {
         return switch (op == null ? "" : op) {
             case "listRecent" -> queries.listRecent(limit);
             case "listActiveByProject" -> queries.listActiveByProject(QueryArgs.lng(body, "projectId"), limit);
+            case "findById" -> queries.findById(QueryArgs.lng(body, "id")).orElse(null);
+            case "search" -> queries.search(QueryArgs.str(body, "keyword"), limit);
             case "listCoverageCells" -> queries.listCoverageCells(limit);
             case "listCoverageCellsByMapIds" -> queries.listCoverageCellsByMapIds(QueryArgs.longs(body, "magMapIds"));
             case "countNavByTaskId" -> queries.countNavByTaskId(taskId);

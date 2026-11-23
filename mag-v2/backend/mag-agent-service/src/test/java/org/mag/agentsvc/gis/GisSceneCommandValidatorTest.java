@@ -97,6 +97,12 @@ class GisSceneCommandValidatorTest {
         var device = validator.validate("LOCATE_DEVICE", payload("deviceId", 12));
         assertTrue(device.ok(), device.reason());
 
+        var pose = validator.validate("SET_TWIN_POSE", payload("deviceId", 4, "pose", List.of(121.5, 31.2, 80)));
+        assertTrue(pose.ok(), pose.reason());
+        assertEquals(GisSceneCommandType.SET_TWIN_POSE, pose.type());
+        assertFalse(validator.validate("SET_TWIN_POSE", payload("pose", List.of(200.0, 0.0, 0.0))).ok());
+        assertFalse(validator.validate("SET_SCENE_CLOCK", payload("sceneTime", "now")).ok());
+
         var spatial = validator.validate("QUERY_SPATIAL_OBJECT",
             payload("objectId", "sp-1", "bbox", List.of(120, 30, 121, 31)));
         assertTrue(spatial.ok(), spatial.reason());

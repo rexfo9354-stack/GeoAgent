@@ -1,6 +1,7 @@
 import type { Map as OlMap } from 'ol';
 import { fromLonLat, transformExtent } from 'ol/proj';
 import type { GisSceneCommand } from '@/api/mag/agent';
+import { expandSceneCommands, type SceneOp } from './agentSceneCommands';
 
 export type MapSceneBridgeApi = {
   getView: () => string;
@@ -11,8 +12,15 @@ export type MapSceneBridgeApi = {
   flyCesium?: (lon: number, lat: number, height?: number) => void;
   getSelectedId: () => number | null;
   findDeviceLonLat?: (sn: string) => { lon: number; lat: number } | null;
+  findDeviceById?: (deviceId: number) => { lon: number; lat: number } | null;
   findSpatialLonLat?: (id: number) => { lon: number; lat: number; extent?: number[] } | null;
   highlightSpatial?: (id: number | null) => void;
+  setBaseMap?: (basemap: string) => boolean;
+  setLayerVisible?: (layerId: string, visible: boolean) => boolean;
+  focusMission?: (missionId: number) => boolean;
+  selectTwin?: (deviceId: number) => boolean;
+  setSceneClock?: (timeMs: number) => boolean;
+  setTwinPose?: (deviceId: number, lon: number, lat: number, alt: number) => boolean;
 };
 
 export function useMapSceneBridge(api: MapSceneBridgeApi) {
@@ -31,7 +39,7 @@ export function useMapSceneBridge(api: MapSceneBridgeApi) {
     map.getView().fit(extent3857, { padding: [48, 48, 48, 48], duration: 600, maxZoom: 16 });
   }
 
-  function applyOne(cmd: GisSceneCommand): string {
+  function applyOne(cmd: SceneOp): string {
     const viewMode = api.getView();
     const useOl = viewMode === 'layers' || viewMode === 'monitor';
     const olMap = viewMode === 'monitor' ? api.getMonitorMap() : api.getOlMap();
@@ -59,27 +67,43 @@ export function useMapSceneBridge(api: MapSceneBridgeApi) {
         return '缩放到范围';
       }
       case 'flyToDevice': {
-        const sn = cmd.sn;
-        if (!sn) return '';
-        const pos = api.findDeviceLonLat?.(sn);
-        if (!pos) return `未找到设备 ${sn}`;
+        const pos = cmd.deviceId != null
+          ? api.findDeviceById?.(cmd.deviceId) ?? null
+          : cmd.sn
+            ? api.findDeviceLonLat?.(cmd.sn) ?? null
+            : cmd.lon != null && cmd.lat != null
+              ? { lon: cmd.lon, lat: cmd.lat }
+              : null;
+        if (!pos && cmd.lon != null && cmd.lat != null) {
+          if (useOl) flyOl(olMap, cmd.lon, cmd.lat, 15);
+          else flyCesium(cmd.lon, cmd.lat, cmd.height ?? 800);
+          return `聚焦设备 ${cmd.deviceId ?? ''}`;
+        }
+        if (!pos) return `未找到设备 ${cmd.deviceId ?? cmd.sn ?? ''}`;
         if (useOl) flyOl(olMap, pos.lon, pos.lat, 15);
         else flyCesium(pos.lon, pos.lat, cmd.height ?? 800);
-        return `聚焦设备 ${sn}`;
+        return `聚焦设备 ${cmd.deviceId ?? cmd.sn ?? ''}`;
       }
       case 'flyToSpatial': {
         const id = cmd.id ?? api.getSelectedId();
         if (id == null) return '缺少空间对象 ID';
         const pos = api.findSpatialLonLat?.(id);
-        if (!pos) return `未找到空间对象 #${id}`;
-        if (pos.extent && useOl) {
-          fitOlExtent(olMap, pos.extent);
-        } else if (useOl) {
-          flyOl(olMap, pos.lon, pos.lat, 15);
-        } else {
-          flyCesium(pos.lon, pos.lat, cmd.height ?? 1200);
+        if (pos) {
+          if (pos.extent && useOl) {
+            fitOlExtent(olMap, pos.extent);
+          } else if (useOl) {
+            flyOl(olMap, pos.lon, pos.lat, 15);
+          } else {
+            flyCesium(pos.lon, pos.lat, cmd.height ?? 1200);
+          }
+          return `定位空间对象 #${id}`;
         }
-        return `定位空间对象 #${id}`;
+        if (cmd.lon != null && cmd.lat != null) {
+          if (useOl) flyOl(olMap, cmd.lon, cmd.lat, 15);
+          else flyCesium(cmd.lon, cmd.lat, cmd.height ?? 1200);
+          return `定位空间对象 #${id}`;
+        }
+        return `未找到空间对象 #${id}`;
       }
       case 'highlightSpatial': {
         const id = cmd.id ?? api.getSelectedId();
@@ -87,10 +111,37 @@ export function useMapSceneBridge(api: MapSceneBridgeApi) {
         return id != null ? `高亮 #${id}` : '高亮当前选中';
       }
       case 'clearFocus': {
+        api.highlightSpatial?.(null);
         return '清除聚焦';
       }
       case 'setLayerVisible': {
-        return `图层 ${cmd.layer} → ${cmd.visible ? '显示' : '隐藏'}`;
+        if (cmd.layer != null && cmd.visible != null && api.setLayerVisible?.(cmd.layer, cmd.visible)) {
+          return `图层 ${cmd.layer} → ${cmd.visible ? '显示' : '隐藏'}`;
+        }
+        return `图层 ${cmd.layer ?? ''} 未切换`;
+      }
+      case 'switchBasemap': {
+        const kind = cmd.basemap || cmd.view;
+        if (kind && api.setBaseMap?.(kind)) return `底图→${kind}`;
+        return `底图 ${kind ?? ''} 未切换`;
+      }
+      case 'focusMission': {
+        const id = cmd.id;
+        if (id != null && api.focusMission?.(id)) return `聚焦任务 #${id}`;
+        return '未找到任务';
+      }
+      case 'selectTwin': {
+        if (cmd.deviceId == null) return '缺少孪生设备';
+        return api.selectTwin?.(cmd.deviceId) ? `选中孪生 #${cmd.deviceId}` : `设备 #${cmd.deviceId} 不在授权范围`;
+      }
+      case 'setSceneClock': {
+        if (cmd.sceneTime == null) return '缺少场景时刻';
+        return api.setSceneClock?.(cmd.sceneTime) ? `场景时钟 ${new Date(cmd.sceneTime).toISOString()}` : '场景时钟未写入';
+      }
+      case 'setTwinPose': {
+        if (cmd.deviceId == null || cmd.lon == null || cmd.lat == null || cmd.height == null) return '孪生位姿不完整';
+        const ok = api.setTwinPose?.(cmd.deviceId, cmd.lon, cmd.lat, cmd.height);
+        return ok ? `场景位姿 #${cmd.deviceId}` : `设备 #${cmd.deviceId} 不在授权范围`;
       }
       default:
         return '';
@@ -98,10 +149,11 @@ export function useMapSceneBridge(api: MapSceneBridgeApi) {
   }
 
   function applyCommands(cmds: GisSceneCommand[] | undefined | null): string[] {
-    if (!cmds?.length) return [];
+    const expanded = expandSceneCommands(cmds as unknown[]);
+    if (!expanded.length) return [];
     const done: string[] = [];
     let switched = false;
-    for (const cmd of cmds) {
+    for (const cmd of expanded) {
       if (cmd.op === 'switchView') {
         const label = applyOne(cmd);
         if (label) done.push(label);

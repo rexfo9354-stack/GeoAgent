@@ -20,7 +20,7 @@ public class GisSceneCommandValidator {
     /** payload 字段名白名单（顺序即规范化输出顺序） */
     public static final Set<String> ALLOWED_KEYS = new LinkedHashSet<>(List.of(
         "deviceId", "missionId", "layerId", "visible", "basemap",
-        "center", "zoom", "bbox", "objectId"));
+        "center", "zoom", "bbox", "objectId", "sceneTime", "pose"));
 
     /** zoom 合理范围（与 OpenLayers 在线底图常用层级对齐） */
     public static final double ZOOM_MIN = 0;
@@ -97,11 +97,42 @@ public class GisSceneCommandValidator {
             case "zoom" -> checkZoom(value);
             case "center" -> checkNumberArray(key, value, 2);
             case "bbox" -> checkNumberArray(key, value, 4);
+            case "sceneTime" -> checkSceneTime(value);
+            case "pose" -> checkPose(value);
             case "basemap" -> value instanceof String s && !s.isBlank()
                 ? null : "字段「basemap」必须是非空字符串，实际为 " + typeName(value);
             // deviceId / missionId / layerId / objectId：字符串或数值 ID
             default -> checkId(key, value);
         };
+    }
+
+    private static String checkSceneTime(Object value) {
+        if (!isFiniteNumber(value)) {
+            return "字段「sceneTime」必须是数值，实际为 " + typeName(value);
+        }
+        double time = ((Number) value).doubleValue();
+        if (time < 946684800000L || time > 4102444800000L) {
+            return "字段「sceneTime」必须是 2000–2100 年的毫秒时间戳，实际为 " + time;
+        }
+        return null;
+    }
+
+    private static String checkPose(Object value) {
+        String shape = checkNumberArray("pose", value, 3);
+        if (shape != null) {
+            return "字段「pose」必须是经度、纬度、椭球高";
+        }
+        List<?> pose = (List<?>) value;
+        double lon = ((Number) pose.get(0)).doubleValue();
+        double lat = ((Number) pose.get(1)).doubleValue();
+        double alt = ((Number) pose.get(2)).doubleValue();
+        if (lon < -180 || lon > 180 || lat < -90 || lat > 90) {
+            return "字段「pose」经纬度超出范围";
+        }
+        if (alt < -500 || alt > 100000) {
+            return "字段「pose」高度超出范围";
+        }
+        return null;
     }
 
     private static String checkZoom(Object value) {

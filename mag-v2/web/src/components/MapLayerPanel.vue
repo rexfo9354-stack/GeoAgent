@@ -49,7 +49,8 @@ const BASE_MAPS: { value: BaseMapKind; label: string }[] = [
   { value: 'none', label: '无' }
 ];
 
-const open = ref(true);
+const open = ref(false);
+const showOpacity = ref(false);
 const tab = ref<'layers' | 'view'>('layers');
 
 const totalHidden = computed(
@@ -117,6 +118,9 @@ function fmtTime(ts: number) {
 
         <div class="lp-label-row">
           <span class="lp-label">空间对象 · {{ types.length }} 组</span>
+          <button type="button" class="lp-link" @click="showOpacity = !showOpacity">
+            {{ showOpacity ? '收起透明度' : '透明度' }}
+          </button>
           <button v-if="totalHidden" type="button" class="lp-link" @click="allVisible">全部显示</button>
         </div>
         <p v-if="!types.length" class="lp-hint">暂无空间对象。</p>
@@ -130,7 +134,7 @@ function fmtTime(ts: number) {
             <span class="lp-row-name">{{ t.label }}</span>
             <span class="lp-row-count">{{ t.count }}</span>
           </label>
-          <div class="lp-opacity" :class="{ off: !stateOf(t.value).visible }">
+          <div v-if="showOpacity" class="lp-opacity" :class="{ off: !stateOf(t.value).visible }">
             <el-slider
               :model-value="stateOf(t.value).opacity"
               :min="5"

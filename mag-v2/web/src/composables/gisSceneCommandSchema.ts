@@ -14,7 +14,10 @@ export const GIS_COMMAND_TYPES = [
   'SWITCH_BASEMAP',
   'SET_MAP_VIEW',
   'QUERY_SPATIAL_OBJECT',
-  'CLEAR_SELECTION'
+  'CLEAR_SELECTION',
+  'SELECT_TWIN',
+  'SET_SCENE_CLOCK',
+  'SET_TWIN_POSE'
 ] as const;
 
 export type GisSceneCommandType = (typeof GIS_COMMAND_TYPES)[number];
@@ -29,7 +32,9 @@ export const GIS_PAYLOAD_KEYS = [
   'center',
   'zoom',
   'bbox',
-  'objectId'
+  'objectId',
+  'sceneTime',
+  'pose'
 ] as const;
 
 export type GisPayloadKey = (typeof GIS_PAYLOAD_KEYS)[number];
@@ -52,6 +57,8 @@ export type GisScenePayload = Partial<{
   zoom: number;
   bbox: number[];
   objectId: GisId;
+  sceneTime: number;
+  pose: number[];
 }>;
 
 export type ParsedGisSceneCommand = {
@@ -109,6 +116,15 @@ function checkValue(key: GisPayloadKey, value: unknown): string | null {
       return isNumberArray(value, 2) ? null : '字段「center」必须是 2 元数值数组';
     case 'bbox':
       return isNumberArray(value, 4) ? null : '字段「bbox」必须是 4 元数值数组';
+    case 'sceneTime':
+      if (!isFiniteNumber(value)) return '字段「sceneTime」必须是数值';
+      if (value < 946684800000 || value > 4102444800000) return '字段「sceneTime」必须是 2000–2100 年的毫秒时间戳';
+      return null;
+    case 'pose':
+      if (!isNumberArray(value, 3)) return '字段「pose」必须是经度、纬度、椭球高';
+      if (value[0] < -180 || value[0] > 180 || value[1] < -90 || value[1] > 90) return '字段「pose」经纬度超出范围';
+      if (value[2] < -500 || value[2] > 100000) return '字段「pose」高度超出范围';
+      return null;
     case 'basemap':
       return typeof value === 'string' && value.trim() !== '' ? null : '字段「basemap」必须是非空字符串';
     // deviceId / missionId / layerId / objectId

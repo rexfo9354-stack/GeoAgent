@@ -47,6 +47,15 @@ public class MagVectorStore {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
+    public int countReadyDocuments(long tenantId, String collectionCode) {
+        Integer n = jdbc.queryForObject("""
+            SELECT COUNT(*) FROM kb_document d
+            JOIN kb_collection c ON c.id = d.collection_id
+            WHERE d.tenant_id = ? AND c.code = ? AND d.status = 'READY'
+            """, Integer.class, tenantId, collectionCode);
+        return n == null ? 0 : n;
+    }
+
     public Long resolveCollectionId(long tenantId, String code) {
         String c = code == null || code.isBlank() ? "default" : code.trim();
         Map<String, Object> col = findCollection(tenantId, c);

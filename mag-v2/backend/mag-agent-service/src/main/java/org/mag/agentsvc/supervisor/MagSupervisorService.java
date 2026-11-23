@@ -13,7 +13,7 @@ import dev.langchain4j.model.chat.ChatModel;
 import lombok.extern.slf4j.Slf4j;
 import org.mag.agentsvc.client.MagRunLogClient;
 import org.mag.agentsvc.tools.KnowledgeTools;
-import org.mag.agentsvc.tools.PlatformTools;
+import org.mag.agentsvc.tools.PlatformToolCatalog;
 import org.mag.agentsvc.tools.SpaceWeatherTools;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -50,14 +50,14 @@ public class MagSupervisorService {
     private final ChatModel chatModel;
     private final MagRunLogClient runLog;
     private final ObjectMapper objectMapper;
-    private final ObjectProvider<PlatformTools> platformTools;
+    private final ObjectProvider<PlatformToolCatalog> platformTools;
     private final ObjectProvider<KnowledgeTools> knowledgeTools;
     private final ObjectProvider<SpaceWeatherTools> spaceWeatherTools;
 
     public MagSupervisorService(ChatModel chatModel,
                                 MagRunLogClient runLog,
                                 ObjectMapper objectMapper,
-                                ObjectProvider<PlatformTools> platformTools,
+                                ObjectProvider<PlatformToolCatalog> platformTools,
                                 ObjectProvider<KnowledgeTools> knowledgeTools,
                                 ObjectProvider<SpaceWeatherTools> spaceWeatherTools) {
         this.chatModel = chatModel;
@@ -132,7 +132,11 @@ public class MagSupervisorService {
                     .systemMessage(spec.systemMessage())
                     .userMessage("你被委派了以下任务，请使用可用工具完成并返回最终结论。委派任务：{{task}}")
                     .listener(listener);
-            if (tools != null) {
+            if (tools instanceof Object[] many) {
+                if (many.length > 0) {
+                    builder.tools(many);
+                }
+            } else if (tools != null) {
                 builder.tools(tools);
             }
             agents.add(builder.build());
@@ -208,7 +212,10 @@ public class MagSupervisorService {
     private Object toolsFor(String category) {
         String c = category == null ? "" : category.trim().toLowerCase(Locale.ROOT);
         return switch (c) {
-            case "platform", "device", "devices", "mission", "task" -> platformTools.getIfAvailable();
+            case "platform", "device", "devices", "mission", "task" -> {
+                PlatformToolCatalog catalog = platformTools.getIfAvailable();
+                yield catalog == null ? null : catalog.all();
+            }
             case "knowledge", "doc", "docs" -> knowledgeTools.getIfAvailable();
             case "weather", "space", "space-weather", "noaa" -> spaceWeatherTools.getIfAvailable();
             default -> null; // 无工具面的纯 LLM 子智能体

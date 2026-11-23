@@ -1,6 +1,7 @@
 package org.mag.agentsvc.client;
 
 import lombok.RequiredArgsConstructor;
+import org.mag.agentsvc.knowledge.MagAgentRequestContext;
 import org.mag.agentsvc.retry.MagRetryExecutor;
 import org.mag.common.core.exception.ServiceException;
 import org.springframework.beans.factory.annotation.Value;
@@ -52,6 +53,29 @@ public class MagPlatformToolClient {
 
     public Map<String, Object> getMission(Long id) {
         return get("/mag/agent/tools/missions/" + id, new ParameterizedTypeReference<>() {});
+    }
+
+    public Map<String, Object> inspectDevice(Long deviceId, String sn) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/mag/agent/tools/device-inspect");
+        if (deviceId != null) {
+            builder.queryParam("deviceId", deviceId);
+        }
+        if (sn != null && !sn.isBlank()) {
+            builder.queryParam("sn", sn);
+        }
+        return get(builder.toUriString(), new ParameterizedTypeReference<>() {});
+    }
+
+    public List<Map<String, Object>> querySpatial(Long objectId, String keyword, int limit) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/mag/agent/tools/spatial")
+            .queryParam("limit", limit);
+        if (objectId != null) {
+            builder.queryParam("objectId", objectId);
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            builder.queryParam("keyword", keyword);
+        }
+        return get(builder.toUriString(), new ParameterizedTypeReference<>() {});
     }
 
     public Map<String, Object> prepareDispatch(Long missionId) {
@@ -117,6 +141,10 @@ public class MagPlatformToolClient {
     private HttpHeaders headers() {
         HttpHeaders h = new HttpHeaders();
         h.set("X-Mag-Agent-Key", toolKey);
+        MagAgentRequestContext.Ctx ctx = MagAgentRequestContext.get();
+        if (ctx != null && ctx.tenantId() != null && ctx.tenantId() > 0) {
+            h.set("X-Mag-Tenant-Id", String.valueOf(ctx.tenantId()));
+        }
         return h;
     }
 

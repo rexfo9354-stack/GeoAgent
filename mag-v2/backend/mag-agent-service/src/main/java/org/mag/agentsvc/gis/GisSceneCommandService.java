@@ -56,8 +56,9 @@ public class GisSceneCommandService {
             return failJson(result.reason());
         }
         try {
-            return mapper.writeValueAsString(
-                new GisSceneCommand(result.type(), result.normalizedPayload()).toMap());
+            Map<String, Object> built = new GisSceneCommand(result.type(), result.normalizedPayload()).toMap();
+            GisSceneCommandContext.add(built);
+            return mapper.writeValueAsString(built);
         } catch (JsonProcessingException e) {
             return failJson("命令序列化失败：" + e.getOriginalMessage());
         }
@@ -114,6 +115,12 @@ public class GisSceneCommandService {
                 schema.put("zoom", "number 0-28（可选）");
             }
             case CLEAR_SELECTION -> schema.put("note", "无需 payload");
+            case SELECT_TWIN -> schema.put("deviceId", "string|number（必填，须在当前授权清单内）");
+            case SET_SCENE_CLOCK -> schema.put("sceneTime", "number（必填，2000–2100 年的毫秒时间戳）");
+            case SET_TWIN_POSE -> {
+                schema.put("deviceId", "string|number（必填，须在当前授权清单内）");
+                schema.put("pose", "number[3]（必填，经度、纬度、椭球高米；只改三维预览，不下发飞行）");
+            }
         }
         return schema;
     }

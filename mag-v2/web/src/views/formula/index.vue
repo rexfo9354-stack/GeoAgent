@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 
-type Status = '未实现' | '仅表结构' | '部分字段';
+type Status = '未实现' | '仅表结构' | '部分字段' | '已实现';
 
 interface FormulaRow {
   id: string;
@@ -89,10 +89,10 @@ const ROWS: FormulaRow[] = [
     name: '磁异常提取',
     latex:
       '\\Delta T(\\mathbf{x},t)=F_{obs}(\\mathbf{x},t)-F_{IGRF}(\\mathbf{x},t)-F_{diurnal}(t)-F_{platform}(t)',
-    usage: '逐点扣除主场、日变、平台干扰，剩下的才是目标异常（实验室已实现 F−F_IGRF；日变/平台未做）',
+    usage: '逐点扣除主场、日变、平台干扰。三项输入齐了才进入 ΔT；缺哪一项就在结果里标明未减',
     symbols: 'F_obs 实测总场；F_IGRF 模型主场；ΔT 待建图的磁异常',
     stage: '预处理',
-    status: '部分字段'
+    status: '已实现'
   },
   {
     id: 'O03',
@@ -100,20 +100,20 @@ const ROWS: FormulaRow[] = [
     name: '日变改正',
     latex:
       '\\begin{aligned}F_{diurnal}(t)&=F_{base}(t)-\\bar{F}_{base}\\\\F_{corr}(t)&=F_{obs}(t)-F_{diurnal}(t)\\end{aligned}',
-    usage: '用日变站同步观测扣除太阳活动引起的日变化',
+    usage: '用日变站同步观测扣除太阳活动引起的日变化。日均值来自该站本次会话中已经见到的总场',
     symbols: 'F_base 日变站读数；F̄_base 其日均值；F_corr 改正后观测',
     stage: '预处理',
-    status: '未实现'
+    status: '已实现'
   },
   {
     id: 'O04',
     cat: '观测与改正',
     name: '日变时空插值',
     latex: 'T_d(\\mathbf{x},t)=\\sum_{k}w_k(t)\\,T_{base,k}(\\mathbf{x}),\\quad \\sum_k w_k(t)=1',
-    usage: '多个日变站时按距离与时间加权，得到测区日变值',
-    symbols: 'w_k 第 k 个日变站权重（线性、三次样条或克里金给出）',
+    usage: '多个日变站时按距离倒数加权，权重和为 1',
+    symbols: 'w_k 第 k 个日变站权重（距离倒数）',
     stage: '预处理',
-    status: '未实现'
+    status: '已实现'
   },
   {
     id: 'O05',
@@ -131,30 +131,30 @@ const ROWS: FormulaRow[] = [
     name: '坐标转换（大地 ↔ 直角）',
     latex:
       'e^{2}=1-\\frac{b^{2}}{a^{2}},\\quad N=\\frac{a}{\\sqrt{1-e^{2}\\sin^{2}\\varphi}}\\\\[2pt]X=(N+h)\\cos\\varphi\\cos\\lambda,\\quad Y=(N+h)\\cos\\varphi\\sin\\lambda,\\quad Z=\\left[N(1-e^{2})+h\\right]\\sin\\varphi',
-    usage: 'WGS84 经纬高与地心直角坐标互换，统一全部数据坐标基准',
+    usage: 'WGS84 经纬高换到地心直角坐标。球上有经纬度时会算出 ECEF',
     symbols: 'a/b 椭球长短半轴；e 偏心率；φ/λ 纬度/经度；h 椭球高；N 卯酉圈曲率半径',
     stage: '坐标统一',
-    status: '未实现'
+    status: '已实现'
   },
   {
     id: 'C01',
     cat: '传感器标定',
     name: '三轴磁力计误差模型',
     latex: '\\mathbf{b}_{meas}=\\mathbf{A}\\,\\mathbf{b}_{true}+\\mathbf{b}_{0}+\\boldsymbol{\\varepsilon},\\quad \\mathbf{A}=\\mathbf{S}\\mathbf{R}',
-    usage: '描述刻度误差、轴间不正交、零偏三类系统误差',
+    usage: '描述刻度误差、轴间不正交、零偏。系数里有 A 和 b₀ 时按 A⁻¹(b−b₀) 还原',
     symbols: 'b_meas 测量值；b_true 真值；S 刻度矩阵；R 安装/非正交矩阵；b₀ 零偏',
     stage: '传感器标定',
-    status: '仅表结构'
+    status: '已实现'
   },
   {
     id: 'C02',
     cat: '传感器标定',
     name: '椭球拟合',
     latex: '\\mathbf{b}^{\\top}\\mathbf{Q}\\,\\mathbf{b}+\\mathbf{p}^{\\top}\\mathbf{b}+r=0',
-    usage: '多航向/转台采集的数据拟合二次曲面，解出 10 个待定参数',
-    symbols: 'b 三轴测量向量；Q（3×3）、p（3×1）、r 为待拟合参数',
+    usage: '至少 9 个不共面样本拟合 bᵀQb + pᵀb = 1，解出二次型',
+    symbols: 'b 三轴测量向量；Q（3×3）、p（3×1）为待拟合参数',
     stage: '传感器标定',
-    status: '未实现'
+    status: '已实现'
   },
   {
     id: 'C03',
@@ -162,20 +162,20 @@ const ROWS: FormulaRow[] = [
     name: '标定参数还原与校正',
     latex:
       '\\mathbf{b}_{0}=-\\tfrac{1}{2}\\mathbf{Q}^{-1}\\mathbf{p},\\quad \\mathbf{M}\\propto\\mathbf{Q},\\quad \\mathbf{b}_{corr}=\\mathbf{M}^{1/2}\\left(\\mathbf{b}_{meas}-\\mathbf{b}_{0}\\right)',
-    usage: '由二次型还原零偏与校正矩阵，把原始读数变成校正值',
+    usage: '由二次型还原零偏，并用 M½(b−b₀) 得到校正向量。Q 的迹为负时先反号，使校正矩阵正定',
     symbols: 'b₀ 零偏；M 校正矩阵；b_corr 校正后磁向量',
     stage: '传感器标定',
-    status: '未实现'
+    status: '已实现'
   },
   {
     id: 'C04',
     cat: '传感器标定',
     name: '标定残差',
     latex: 'RMS=\\sqrt{\\frac{1}{N}\\sum_{i=1}^{N}\\left(\\left\\|\\mathbf{b}_{corr,i}\\right\\|-B_{ref}\\right)^{2}}',
-    usage: '写入 calib_coeff.residual_rms，作为标定是否合格的判据',
+    usage: '校正模长相对参考场的均方根。标定记录里的 residual_rms 仍是入库值',
     symbols: 'N 样本数；B_ref 参考场强；‖·‖ 向量模长',
     stage: '传感器标定',
-    status: '仅表结构'
+    status: '已实现'
   },
   {
     id: 'P01',
@@ -183,10 +183,10 @@ const ROWS: FormulaRow[] = [
     name: 'Tolles–Lawson 模型',
     latex:
       '\\Delta F=\\sum_{i=1}^{3}a_i l_i+\\sum_{i=1}^{3}\\sum_{j=1}^{3}b_{ij}l_i l_j+\\sum_{i=1}^{3}\\sum_{j=1}^{3}c_{ij}l_i\\frac{dl_j}{dt}',
-    usage: '载体干扰拆成永久磁化、感生磁化、涡流三部分（3+9+9 项）',
+    usage: '有 a、b 系数和三分量时计算永久项与感生项。缺上一时刻时涡流项为 0 并标明',
     symbols: 'l_i 地磁场方向余弦；a 永久项；b 感生项；c 涡流项；t 时间',
     stage: '平台补偿',
-    status: '未实现'
+    status: '已实现'
   },
   {
     id: 'P02',
@@ -691,13 +691,15 @@ const stats = computed(() => ({
   total: ROWS.length,
   cats: categories.value.length,
   table: ROWS.filter((r) => r.status === '仅表结构').length,
-  field: ROWS.filter((r) => r.status === '部分字段').length
+  field: ROWS.filter((r) => r.status === '部分字段').length,
+  done: ROWS.filter((r) => r.status === '已实现').length
 }));
 
 const STATUS_CLASS: Record<Status, string> = {
   未实现: 'st-none',
   仅表结构: 'st-table',
-  部分字段: 'st-field'
+  部分字段: 'st-field',
+  已实现: 'st-done'
 };
 </script>
 
@@ -713,6 +715,7 @@ const STATUS_CLASS: Record<Status, string> = {
         <span>分类 <b>{{ stats.cats }}</b></span>
         <span>仅表结构 <b class="warn">{{ stats.table }}</b></span>
         <span>部分字段 <b class="ok">{{ stats.field }}</b></span>
+        <span>已实现 <b class="ok">{{ stats.done }}</b></span>
         <router-link class="lab-link" to="/pp/geomag-lab">打开地磁场实验室 →</router-link>
       </div>
     </header>
@@ -731,6 +734,7 @@ const STATUS_CLASS: Record<Status, string> = {
         <el-option label="未实现" value="未实现" />
         <el-option label="仅表结构" value="仅表结构" />
         <el-option label="部分字段" value="部分字段" />
+        <el-option label="已实现" value="已实现" />
       </el-select>
       <span class="count">共 {{ filtered.length }} 条</span>
     </div>
@@ -933,6 +937,9 @@ const STATUS_CLASS: Record<Status, string> = {
 }
 .st-field {
   color: #00d4ff;
+}
+.st-done {
+  color: #3fb950;
 }
 .empty {
   padding: 24px;

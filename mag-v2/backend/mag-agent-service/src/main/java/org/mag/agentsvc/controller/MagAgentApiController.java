@@ -151,6 +151,7 @@ public class MagAgentApiController {
                                        @RequestHeader(value = "X-Mag-Tenant-Id", required = false) String tenantHeader,
                                        @RequestBody ChatBody body) {
         String memoryId = resolveMemoryId(runId);
+        budget.checkRate(rateBucket(parseTenant(tenantHeader), memoryId));
         budget.checkAndCount(memoryId);
         String q = body == null ? null : body.getQuestion();
 
@@ -248,6 +249,7 @@ public class MagAgentApiController {
                 if (faith != null) {
                     vo.put("faithfulness", faith);
                 }
+                vo.put("sceneCommands", org.mag.agentsvc.gis.GisSceneCommandContext.claim());
                 vo.put("elapsedMs", System.currentTimeMillis() - start);
                 return R.ok(vo);
             } catch (RuntimeException e) {
@@ -272,6 +274,7 @@ public class MagAgentApiController {
                                  @RequestHeader(value = "X-Mag-Tenant-Id", required = false) String tenantHeader,
                                  @RequestBody ChatBody body) {
         String memoryId = resolveMemoryId(runId);
+        budget.checkRate(rateBucket(parseTenant(tenantHeader), memoryId));
         budget.checkAndCount(memoryId);
         MagStreamAssistant assistant = streamAssistantProvider.getIfAvailable();
         if (assistant == null) {
@@ -348,6 +351,11 @@ public class MagAgentApiController {
                         if (snap != null) {
                             emitter.send(SseEmitter.event().name("dialog").data(snap.toMap()));
                         }
+                        java.util.List<java.util.Map<String, Object>> scenes =
+                            org.mag.agentsvc.gis.GisSceneCommandContext.claim();
+                        if (!scenes.isEmpty()) {
+                            emitter.send(SseEmitter.event().name("scene").data(scenes));
+                        }
                         emitter.send(SseEmitter.event().name("done").data("ok"));
                     } catch (Exception e) {
                         // 校验或下发自身异常：不能把可能不合规的原文留在用户侧
@@ -397,6 +405,14 @@ public class MagAgentApiController {
     private void clearAgentContext() {
         org.mag.agentsvc.knowledge.MagAgentRequestContext.clear();
         MagCitationContext.clear();
+        org.mag.agentsvc.gis.GisSceneCommandContext.clear();
+    }
+
+    private static String rateBucket(Long tenantId, String memoryId) {
+        if (tenantId != null && tenantId > 0) {
+            return "tenant:" + tenantId;
+        }
+        return "run:" + (memoryId == null || memoryId.isBlank() ? "anon" : memoryId);
     }
 
     /**

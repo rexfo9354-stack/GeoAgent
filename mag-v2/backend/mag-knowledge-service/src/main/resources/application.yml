@@ -34,6 +34,10 @@ mag:
   knowledge:
     # 服务间密钥（X-Mag-Knowledge-Key）；空 = fail-closed（除 /actuator/** 监控口外全部拒绝）
     key: ${MAG_KNOWLEDGE_KEY:}
+    seed:
+      # 启动时把 IGRF / 地磁异常 / 标定规程写入对应集合；Embedding 不可用时跳过
+      professional: ${MAG_KNOWLEDGE_SEED_PROFESSIONAL:true}
+      tenants: ${MAG_KNOWLEDGE_SEED_TENANTS:1}
     embedding:
       base-url: ${MAG_KNOWLEDGE_EMBEDDING_BASE_URL:http://127.0.0.1:11434/v1}
       api-key: ${MAG_KNOWLEDGE_EMBEDDING_API_KEY:ollama}

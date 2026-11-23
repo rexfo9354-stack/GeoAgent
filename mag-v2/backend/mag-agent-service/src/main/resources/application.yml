@@ -20,6 +20,8 @@ mag:
     tool-key: ${MAG_AGENT_TOOL_KEY:}
     platform-base-url: ${MAG_AGENT_PLATFORM_BASE_URL:http://127.0.0.1:8083}
     max-tool-calls-per-run: ${MAG_AGENT_MAX_TOOL_CALLS:30}
+    # 会话/租户每分钟限流；0=关闭
+    rate-limit-per-minute: ${MAG_AGENT_RATE_LIMIT_PER_MINUTE:30}
     # 编排模式：生产默认 local（LC4j）；platform=转发 mag-server 旧链路（含 Dify 知识与 AI 审计，仅灾备）
     mode: ${MAG_AGENT_MODE:local}
     # 应用级小时配额默认值；0=不限制（可被 agent_app.quota_per_hour 覆盖）

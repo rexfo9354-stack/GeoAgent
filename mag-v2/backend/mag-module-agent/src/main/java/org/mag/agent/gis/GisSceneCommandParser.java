@@ -21,13 +21,21 @@ public class GisSceneCommandParser {
         "(?:UAV|DEVICE|SN)[-_]?\\w+", Pattern.CASE_INSENSITIVE);
     private static final Pattern SPATIAL_ID = Pattern.compile(
         "(?:空间|对象|图层|要素)\\s*(?:id|编号|#)?\\s*[:=]?\\s*(\\d{1,8})", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TWIN_DEVICE_ID = Pattern.compile("(?:设备|孪生)\\s*#?\\s*(\\d{1,12})");
+    private static final Pattern SCENE_MILLIS = Pattern.compile("(?<!\\d)(\\d{13})(?!\\d)");
+    private static final Pattern TWIN_POSE = Pattern.compile(
+        "(-?\\d{1,3}(?:\\.\\d+)?)\\s*[,，、]\\s*(?:[^\\d\\-,，、]{0,6})\\s*(-?\\d{1,2}(?:\\.\\d+)?)\\s*[,，、]\\s*(?:[^\\d\\-,，、]{0,6})\\s*(-?\\d+(?:\\.\\d+)?)");
+    private static final long SCENE_TIME_MIN = 946_684_800_000L;
+    private static final long SCENE_TIME_MAX = 4_102_444_800_000L;
 
     public boolean looksLikeScene(String question) {
         if (question == null || question.isBlank()) return false;
         String q = question.toLowerCase(Locale.ROOT);
         return containsAny(question,
             "飞到", "定位到", "聚焦", "对准", "切换", "切到", "打开双屏", "三维", "3d", "俯视",
-            "显示图层", "隐藏图层", "高亮", "相机", "场景", "地图上", "zoom")
+            "显示图层", "隐藏图层", "高亮", "相机", "场景", "地图上", "zoom",
+            "场景时钟", "场景时间", "预览位姿", "场景位姿")
+            || (question.contains("孪生") && containsAny(question, "选中", "收成", "位姿", "预览"))
             || q.contains("flyto") || LON_LAT.matcher(question).find();
     }
 
@@ -88,6 +96,45 @@ public class GisSceneCommandParser {
             cmds.add(c);
         }
 
+        if (raw.contains("孪生") && containsAny(raw, "选中", "收成")) {
+            Long deviceId = firstTwinDeviceId(raw);
+            if (deviceId != null) {
+                GisSceneCommand select = new GisSceneCommand();
+                select.setOp("selectTwin");
+                select.setDeviceId(deviceId);
+                cmds.add(select);
+            }
+        }
+
+        if (containsAny(raw, "场景时钟", "场景时间")) {
+            Long time = firstSceneMillis(raw);
+            if (time != null) {
+                GisSceneCommand clock = new GisSceneCommand();
+                clock.setOp("setSceneClock");
+                clock.setSceneTime(time);
+                cmds.add(clock);
+            }
+        }
+
+        if (containsAny(raw, "预览位姿", "场景位姿", "孪生位姿") || (raw.contains("孪生") && raw.contains("位姿"))) {
+            Matcher pose = TWIN_POSE.matcher(raw);
+            Long deviceId = firstTwinDeviceId(raw);
+            if (deviceId != null && pose.find()) {
+                double lon = Double.parseDouble(pose.group(1));
+                double lat = Double.parseDouble(pose.group(2));
+                double alt = Double.parseDouble(pose.group(3));
+                if (validLonLat(lon, lat) && alt >= -500 && alt <= 100_000) {
+                    GisSceneCommand write = new GisSceneCommand();
+                    write.setOp("setTwinPose");
+                    write.setDeviceId(deviceId);
+                    write.setLon(lon);
+                    write.setLat(lat);
+                    write.setHeight(alt);
+                    cmds.add(write);
+                }
+            }
+        }
+
         return sanitize(cmds);
     }
 
@@ -127,6 +174,20 @@ public class GisSceneCommandParser {
                     if (c.getSn() != null && !c.getSn().isBlank()) out.add(c);
                 }
                 case "focusEntity", "clearFocus", "setLayerVisible" -> out.add(c);
+                case "selectTwin" -> {
+                    if (c.getDeviceId() != null) out.add(c);
+                }
+                case "setSceneClock" -> {
+                    Long time = c.getSceneTime();
+                    if (time != null && time >= SCENE_TIME_MIN && time <= SCENE_TIME_MAX) out.add(c);
+                }
+                case "setTwinPose" -> {
+                    if (c.getDeviceId() != null && c.getLon() != null && c.getLat() != null && c.getHeight() != null
+                        && validLonLat(c.getLon(), c.getLat())
+                        && c.getHeight() >= -500 && c.getHeight() <= 100_000) {
+                        out.add(c);
+                    }
+                }
                 default -> { /* drop */ }
             }
         }
@@ -135,6 +196,27 @@ public class GisSceneCommandParser {
 
     private static boolean validLonLat(double lon, double lat) {
         return lon >= -180 && lon <= 180 && lat >= -90 && lat <= 90;
+    }
+
+    private static Long firstTwinDeviceId(String raw) {
+        Matcher matcher = TWIN_DEVICE_ID.matcher(raw);
+        if (!matcher.find()) return null;
+        try {
+            return Long.parseLong(matcher.group(1));
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private static Long firstSceneMillis(String raw) {
+        Matcher matcher = SCENE_MILLIS.matcher(raw);
+        if (!matcher.find()) return null;
+        try {
+            long time = Long.parseLong(matcher.group(1));
+            return time >= SCENE_TIME_MIN && time <= SCENE_TIME_MAX ? time : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private static String extractLooseSn(String raw) {

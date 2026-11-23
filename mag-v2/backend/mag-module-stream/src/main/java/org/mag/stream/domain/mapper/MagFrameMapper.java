@@ -105,6 +105,18 @@ public interface MagFrameMapper {
     List<java.util.Map<String, Object>> selectLatestGnssPositions();
 
     @Select("""
+        SELECT device_id AS deviceId, mag_x AS magX, mag_y AS magY, mag_z AS magZ, ts AS magTs
+        FROM (
+            SELECT device_id, mag_x, mag_y, mag_z, ts,
+                   ROW_NUMBER() OVER (PARTITION BY device_id ORDER BY ts DESC) AS rn
+            FROM mag_raw
+            WHERE mag_x IS NOT NULL AND mag_y IS NOT NULL AND mag_z IS NOT NULL
+        ) m
+        WHERE rn = 1
+        """)
+    List<java.util.Map<String, Object>> selectLatestMagVectors();
+
+    @Select("""
         SELECT CONCAT('POINT(', gnss_lon, ' ', gnss_lat, ')') AS wkt,
                device_id AS device_id, UNIX_TIMESTAMP(ts) * 1000 AS ts, IFNULL(heading, 0) AS heading
         FROM imu_gnss

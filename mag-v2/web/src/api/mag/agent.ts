@@ -121,16 +121,21 @@ export type GisMapContext = {
 };
 
 export type GisSceneCommand = {
-  op: string;
+  op?: string;
+  command?: string;
+  payload?: Record<string, unknown>;
   view?: string;
   lon?: number;
   lat?: number;
   height?: number;
   bbox?: number[];
   id?: number;
+  deviceId?: number;
+  sceneTime?: number;
   sn?: string;
   layer?: string;
   visible?: boolean;
+  basemap?: string;
 };
 
 export type GisAskResult = {
