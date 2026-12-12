@@ -169,47 +169,23 @@ public class MagLiveDataController {
                 return out;
             }
             JsonNode root = objectMapper.readTree(response.body());
-            if (root == null || !root.isArray() || root.size() < 2 || !root.get(0).isArray()) {
-                out.put("error", "空间天气暂不可用");
-                return out;
-            }
-            int kpCol = -1;
-            int timeCol = -1;
-            JsonNode header = root.get(0);
-            for (int c = 0; c < header.size(); c++) {
-                String name = header.get(c).asText("");
-                if ("Kp".equalsIgnoreCase(name)) {
-                    kpCol = c;
-                }
-                if ("time_tag".equalsIgnoreCase(name)) {
-                    timeCol = c;
-                }
-            }
-            if (kpCol < 0) {
+            List<Double> samples = new ArrayList<>();
+            List<String> times = new ArrayList<>();
+            if (!readKpSamples(root, samples, times)) {
                 out.put("error", "空间天气暂不可用");
                 return out;
             }
             Double latest = null;
             Double max = null;
             String observedAt = null;
-            int from = Math.max(1, root.size() - 8);
-            for (int i = from; i < root.size(); i++) {
-                JsonNode row = root.get(i);
-                if (!row.isArray() || row.size() <= kpCol) {
-                    continue;
+            int from = Math.max(0, samples.size() - 8);
+            for (int i = from; i < samples.size(); i++) {
+                double value = samples.get(i);
+                latest = value;
+                if (max == null || value > max) {
+                    max = value;
                 }
-                try {
-                    double value = Double.parseDouble(row.get(kpCol).asText("").trim());
-                    latest = value;
-                    if (max == null || value > max) {
-                        max = value;
-                    }
-                    if (timeCol >= 0 && row.size() > timeCol) {
-                        observedAt = row.get(timeCol).asText(null);
-                    }
-                } catch (NumberFormatException ignored) {
-                    // 跳过无法解析的行
-                }
+                observedAt = times.get(i);
             }
             if (latest == null) {
                 out.put("error", "空间天气暂不可用");
@@ -228,6 +204,85 @@ public class MagLiveDataController {
             out.put("error", "空间天气暂不可用");
             return out;
         }
+    }
+
+    /**
+     * NOAA 现行文件是对象数组 {@code {time_tag,Kp}}；旧文件是首行表头的二维数组。
+     * 按文件顺序收集，调用方只取最近 8 个（约 24 小时）。
+     */
+    static boolean readKpSamples(JsonNode root, List<Double> samples, List<String> times) {
+        if (root == null || !root.isArray() || root.isEmpty()) {
+            return false;
+        }
+        JsonNode first = root.get(0);
+        if (first.isObject()) {
+            for (JsonNode row : root) {
+                Double value = kpValue(row.get("Kp"));
+                if (value == null) {
+                    continue;
+                }
+                samples.add(value);
+                times.add(textOrNull(row.get("time_tag")));
+            }
+            return !samples.isEmpty();
+        }
+        if (!first.isArray()) {
+            return false;
+        }
+        int kpCol = -1;
+        int timeCol = -1;
+        for (int c = 0; c < first.size(); c++) {
+            String name = first.get(c).asText("");
+            if ("Kp".equalsIgnoreCase(name)) {
+                kpCol = c;
+            }
+            if ("time_tag".equalsIgnoreCase(name)) {
+                timeCol = c;
+            }
+        }
+        if (kpCol < 0) {
+            return false;
+        }
+        for (int i = 1; i < root.size(); i++) {
+            JsonNode row = root.get(i);
+            if (!row.isArray() || row.size() <= kpCol) {
+                continue;
+            }
+            Double value = kpValue(row.get(kpCol));
+            if (value == null) {
+                continue;
+            }
+            samples.add(value);
+            times.add(timeCol >= 0 && row.size() > timeCol ? textOrNull(row.get(timeCol)) : null);
+        }
+        return !samples.isEmpty();
+    }
+
+    private static Double kpValue(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (node.isNumber()) {
+            return node.asDouble();
+        }
+        try {
+            String text = node.asText("").trim();
+            if (text.isEmpty()) {
+                return null;
+            }
+            return Double.parseDouble(text);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String textOrNull(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        String text = node.asText("");
+        text = text.trim();
+        return text.isEmpty() ? null : text;
     }
 
     @GetMapping("/monitor/snapshot-all")

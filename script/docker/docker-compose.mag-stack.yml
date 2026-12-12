@@ -890,6 +890,7 @@ services:
       MAG_AGENT_TOOL_KEY: ${MAG_AGENT_TOOL_KEY:?MAG_AGENT_TOOL_KEY 未配置（见 script/docker/.env）}
       MAG_AGENT_PLATFORM_BASE_URL: http://mag-server:8083
       MAG_AGENT_MAX_TOOL_CALLS: "${MAG_AGENT_MAX_TOOL_CALLS:-30}"
+      MAG_AGENT_MAX_API_CALLS: "${MAG_AGENT_MAX_API_CALLS:-60}"
       # LangChain4j 本地编排开关与模型（复用 MAG_AGENT_LLM_* 模型变量，开关独立命名不触碰 mag-server 语义）
       # 生产默认 local + 知识 http；platform/dify 仅灾备对照
       MAG_AGENT_MODE: "${MAG_AGENT_MODE:-local}"
@@ -898,7 +899,7 @@ services:
       MAG_AGENT_AI_API_KEY: "${MAG_AGENT_LLM_API_KEY:-ollama}"
       # qwen2.5:7b 在 16GB 显存上无法分配 KV cache，CD 默认 3b
       MAG_AGENT_AI_MODEL: "${MAG_AGENT_LLM_MODEL:-qwen2.5:3b}"
-      # 阶段7 流式（SSE）：不经网关（同步口），直连宿主 Ollama；需 extra_hosts host.docker.internal
+      # 流式（SSE）：始终直连宿主 Ollama 以保留工具环；同步对话可走网关
       MAG_AGENT_AI_STREAM_ENABLED: "${MAG_AGENT_AI_STREAM_ENABLED:-true}"
       MAG_AGENT_AI_STREAM_BASE_URL: "${MAG_AGENT_AI_STREAM_BASE_URL:-http://host.docker.internal:11434/v1}"
       # 会话记忆 Redis db9
@@ -924,9 +925,13 @@ services:
       MAG_AGENT_MCP_ALLOWED_HOSTS: "${MAG_AGENT_MCP_ALLOWED_HOSTS:-mag-mcp-server,localhost,127.0.0.1}"
       # 外部工具返回值包 <untrusted_data>（间接注入防护），默认开
       MAG_AGENT_MCP_UNTRUSTED_WRAP: "${MAG_AGENT_MCP_UNTRUSTED_WRAP:-true}"
-      # 阶段7 知识检索模式与重排开关（默认 hybrid + LLM 重排开启）
+      # 知识检索：默认 hybrid；生产默认只留 query 改写，关 multi-query/HyDE/LLM 重排
       MAG_AGENT_KNOWLEDGE_MODE: "${MAG_AGENT_KNOWLEDGE_MODE:-hybrid}"
-      MAG_AGENT_KNOWLEDGE_RERANK: "${MAG_AGENT_KNOWLEDGE_RERANK:-true}"
+      MAG_AGENT_KNOWLEDGE_RERANK: "${MAG_AGENT_KNOWLEDGE_RERANK:-false}"
+      MAG_AGENT_KNOWLEDGE_RERANK_MODE: "${MAG_AGENT_KNOWLEDGE_RERANK_MODE:-none}"
+      MAG_AGENT_KNOWLEDGE_QUERY_REWRITE: "${MAG_AGENT_KNOWLEDGE_QUERY_REWRITE:-true}"
+      MAG_AGENT_KNOWLEDGE_MULTI_QUERY: "${MAG_AGENT_KNOWLEDGE_MULTI_QUERY:-false}"
+      MAG_AGENT_KNOWLEDGE_HYDE: "${MAG_AGENT_KNOWLEDGE_HYDE:-false}"
       # 阶段7 任务下发人工确认超时（秒），超时自动拒绝
       MAG_AGENT_DISPATCH_CONFIRM_TIMEOUT_SEC: "${MAG_AGENT_DISPATCH_CONFIRM_TIMEOUT_SEC:-300}"
       # 输入侧提示注入防护（规则式，零额外模型调用）：命中高危规则直接拒答并记 SECURITY_BLOCKED

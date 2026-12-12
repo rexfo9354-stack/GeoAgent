@@ -23,7 +23,7 @@ import java.util.Map;
  */
 @Slf4j
 @Component
-@ConditionalOnExpression("'${mag.agent.mode:platform}' == 'local' and ${mag.agent.ai.enabled:false} and !'${mag.agent.ai.gateway-url:}'.isEmpty()")
+@ConditionalOnExpression("'${mag.agent.mode:local}' == 'local' and ${mag.agent.ai.enabled:false} and !'${mag.agent.ai.gateway-url:}'.isEmpty()")
 public class MagModelGatewayClient {
 
     private final String gatewayUrl;

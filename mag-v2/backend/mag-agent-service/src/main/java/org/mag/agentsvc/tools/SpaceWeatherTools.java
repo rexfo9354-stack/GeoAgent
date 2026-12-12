@@ -3,6 +3,7 @@ package org.mag.agentsvc.tools;
 import dev.langchain4j.agent.tool.Tool;
 import org.mag.agentsvc.client.NoaaSwpcClient;
 import org.mag.agentsvc.dialog.MagDialogStateMachine;
+import org.mag.agentsvc.service.MagAgentBudgetService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -19,10 +20,14 @@ public class SpaceWeatherTools {
 
     private final NoaaSwpcClient swpc;
     private final ObjectProvider<MagDialogStateMachine> dialogProvider;
+    private final MagAgentBudgetService budget;
 
-    public SpaceWeatherTools(NoaaSwpcClient swpc, ObjectProvider<MagDialogStateMachine> dialogProvider) {
+    public SpaceWeatherTools(NoaaSwpcClient swpc,
+                             ObjectProvider<MagDialogStateMachine> dialogProvider,
+                             MagAgentBudgetService budget) {
         this.swpc = swpc;
         this.dialogProvider = dialogProvider;
+        this.budget = budget;
     }
 
     @Tool("""
@@ -59,6 +64,7 @@ public class SpaceWeatherTools {
     }
 
     private void notifyTool(String name, Map<String, ?> detail) {
+        budget.countToolFromContext();
         MagDialogStateMachine dialog = dialogProvider.getIfAvailable();
         if (dialog != null) {
             dialog.onToolExecuted(name, detail);

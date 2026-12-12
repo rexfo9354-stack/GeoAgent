@@ -4,6 +4,7 @@ import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import org.mag.agentsvc.client.NoaaNgdcClient;
 import org.mag.agentsvc.dialog.MagDialogStateMachine;
+import org.mag.agentsvc.service.MagAgentBudgetService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -21,10 +22,14 @@ public class NgdcGeomagTools {
 
     private final NoaaNgdcClient ngdc;
     private final ObjectProvider<MagDialogStateMachine> dialogProvider;
+    private final MagAgentBudgetService budget;
 
-    public NgdcGeomagTools(NoaaNgdcClient ngdc, ObjectProvider<MagDialogStateMachine> dialogProvider) {
+    public NgdcGeomagTools(NoaaNgdcClient ngdc,
+                           ObjectProvider<MagDialogStateMachine> dialogProvider,
+                           MagAgentBudgetService budget) {
         this.ngdc = ngdc;
         this.dialogProvider = dialogProvider;
+        this.budget = budget;
     }
 
     @Tool("""
@@ -56,6 +61,7 @@ public class NgdcGeomagTools {
     }
 
     private void notifyTool(String name, Map<String, ?> detail) {
+        budget.countToolFromContext();
         MagDialogStateMachine dialog = dialogProvider.getIfAvailable();
         if (dialog != null) {
             dialog.onToolExecuted(name, detail);

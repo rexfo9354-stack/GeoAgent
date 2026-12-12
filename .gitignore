@@ -56,6 +56,10 @@ script/docker/deploy_history.jsonl
 # 阶段4 自签 TLS 私钥（脚本 gen_front_tls.ps1 生成；勿提交）
 scripts/nginx/certs/
 
+# Mosquitto 运行时口令文件（含真实哈希，勿提交）
+scripts/mosquitto/passwd
+scripts/mosquitto/passwd.*
+
 # 备份快照(周期性 mysqldump/pg_dump 产物,运行时数据不入库;恢复路径见 bootstrap_target.ps1)
 sql/backup/
 

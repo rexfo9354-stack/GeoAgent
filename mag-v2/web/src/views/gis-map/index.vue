@@ -206,12 +206,14 @@ let lastSweepAt = -1;
 /** 地面绿色覆盖按回放帧号累计，每 5 帧着一次色 */
 const SWEEP_FRAME_STEP = 5;
 const SWEEP_MAX = 260;
-const flightDockOpen = ref(false);
-const flightDockAvailable = computed(() => view.value === 'layers' || view.value === 'dual' || view.value === 'replay');
-const showFlightDock = computed(() => flightDockOpen.value && flightDockAvailable.value);
-const showReplayBar = computed(
-  () => (view.value === 'replay' || view.value === 'dash') && !showFlightDock.value && replayPoints.value.length > 0
+/** 回放/双屏默认展开右侧飞行控制台，避免操作条“找不到” */
+const flightDockOpen = ref(true);
+const flightDockAvailable = computed(
+  () => view.value === 'layers' || view.value === 'dual' || view.value === 'replay' || view.value === 'dash'
 );
+const showFlightDock = computed(() => flightDockOpen.value && flightDockAvailable.value);
+/** 底部精简回放条：回放/总览始终可见；侧栏打开时仍保留，便于大屏操作 */
+const showReplayBar = computed(() => view.value === 'replay' || view.value === 'dash');
 
 function footprintLayer() {
   return new VectorLayer({
@@ -258,7 +260,8 @@ function readPrefs(): { baseMap?: BaseMapKind; filter?: LayerFilterState; terrai
 }
 
 const prefs = readPrefs();
-const baseMap = ref<BaseMapKind>(prefs.baseMap ?? 'dark');
+/** 默认卫星影像（高德/Esri）；本地若曾存 dark/none 仍尊重用户选择 */
+const baseMap = ref<BaseMapKind>(prefs.baseMap ?? 'imagery');
 const layerFilter = ref<LayerFilterState>(prefs.filter ?? {});
 const terrainEx = ref(Number.isFinite(Number(prefs.terrainEx)) ? Number(prefs.terrainEx) : 1);
 const orbit = ref<CameraOrbit>({ heading: 0, pitch: -90, height: 28000 });
@@ -1103,7 +1106,7 @@ const savedGridProductId = ref<number | null>(null);
 const mapProductRows = ref<MagMapProduct[]>([]);
 const coverageCells = ref<MagCoverageCell[]>([]);
 const calibRows = ref<MagCalib[]>([]);
-const spaceWx = ref<{ latestKp?: number | null; stormWindow?: boolean | null; error?: string | null } | null>(null);
+const spaceWx = ref<{ latestKp?: number | null; stormWindow?: boolean | null; observedAt?: string | null; error?: string | null } | null>(null);
 const sceneNow = ref(Date.now());
 const pinnedSceneMs = ref<number | null>(null);
 const selectedTwinId = ref<number | null>(null);
@@ -2642,6 +2645,7 @@ function onView(v: string | number | boolean) {
     }
     if ((v === 'dash' || v === 'dual') && !monitorLoaded) void loadPositions();
     if (v === 'dual' || v === 'replay' || v === 'dash') {
+      flightDockOpen.value = true;
       void (async () => {
         if (!missionsLoaded) await loadMissions();
         if (replayPoints.value.length === 0) await loadReplay();
@@ -3227,9 +3231,12 @@ onUnmounted(() => {
           <div v-if="view === 'dual' || view === 'replay' || view === 'dash'" class="globe-bottom">
             <GlobeSceneStrip :facts="sceneFacts" />
             <div v-if="showReplayBar" class="replay-bar">
+              <el-button size="small" :loading="replayLoading" @click="loadReplay">加载</el-button>
               <el-button size="small" :disabled="replayPoints.length < 2" @click="togglePlay">
                 {{ playing ? '暂停' : '播放' }}
               </el-button>
+              <el-button size="small" :disabled="replayPoints.length < 2" @click="stepReplay(-1)">上一帧</el-button>
+              <el-button size="small" :disabled="replayPoints.length < 2" @click="stepReplay(1)">下一帧</el-button>
               <el-slider
                 class="replay-bar-slider"
                 :model-value="Math.round(replayCursor)"
@@ -3239,11 +3246,13 @@ onUnmounted(() => {
                 :show-tooltip="false"
                 @input="onReplaySliderInput"
               />
-              <span class="hint-inline">{{ replayIndex + 1 }}/{{ replayPoints.length }}</span>
+              <span class="hint-inline">{{ replayPoints.length ? replayIndex + 1 : 0 }}/{{ replayPoints.length }}</span>
               <el-select v-model="replaySpeed" size="small" class="flight-speed">
                 <el-option v-for="s in replaySpeeds" :key="s" :value="s" :label="`${s}x`" />
               </el-select>
-              <el-button size="small" @click="flightDockOpen = true">更多</el-button>
+              <el-button size="small" :type="flightDockOpen ? 'primary' : 'default'" @click="flightDockOpen = !flightDockOpen">
+                {{ flightDockOpen ? '收起面板' : '更多' }}
+              </el-button>
             </div>
           </div>
           <aside v-if="photoCard && showSceneTrack" class="photo-card">

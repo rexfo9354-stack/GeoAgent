@@ -44,7 +44,7 @@ const emit = defineEmits<{
 
 const BASE_MAPS: { value: BaseMapKind; label: string }[] = [
   { value: 'dark', label: '暗色' },
-  { value: 'imagery', label: '影像' },
+  { value: 'imagery', label: '卫星影像' },
   { value: 'street', label: '街道' },
   { value: 'none', label: '无' }
 ];

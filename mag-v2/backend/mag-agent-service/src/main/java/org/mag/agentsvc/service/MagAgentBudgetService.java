@@ -1,5 +1,6 @@
 package org.mag.agentsvc.service;
 
+import org.mag.agentsvc.knowledge.MagAgentRequestContext;
 import org.mag.common.core.exception.ServiceException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -11,8 +12,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 运行预算（Redis）：每个 runId 最多 N 次工具调用；可选按 appKey 每小时配额。
- * 无 Redis 时降级为抛错前的 fail-open 不可接受——依赖已有 Redis 会话记忆配置。
+ * 运行预算（Redis）：
+ * <ul>
+ *   <li>API：HTTP 入口次数（{@code max-api-calls-per-run}）</li>
+ *   <li>Tool：LC4j 环内工具调用次数（{@code max-tool-calls-per-run}）</li>
+ * </ul>
+ * 另含应用小时配额与每分钟限流。
  */
 @Component
 public class MagAgentBudgetService {
@@ -21,8 +26,13 @@ public class MagAgentBudgetService {
 
     private final StringRedisTemplate redis;
 
+    /** LC4j 环内工具调用上限（真正的 tool 预算） */
     @Value("${mag.agent.max-tool-calls-per-run:30}")
-    private int maxCalls;
+    private int maxToolCalls;
+
+    /** HTTP API 入口调用上限（catalog/tools/chat 等）；与工具预算分开 */
+    @Value("${mag.agent.max-api-calls-per-run:60}")
+    private int maxApiCalls;
 
     /** 未在 agent_app.quota_per_hour 配置时的默认每应用每小时上限；0=不限制 */
     @Value("${mag.agent.max-calls-per-app-per-hour:0}")
@@ -55,16 +65,31 @@ public class MagAgentBudgetService {
         }
     }
 
+    /** HTTP 入口计数（chat / tools REST / duty 等） */
+    public void checkAndCountApi(String runId) {
+        bump("mag:agent:budget:api:run:", runId, Math.max(1, maxApiCalls), "API 调用预算");
+    }
+
+    /** LC4j 环内工具调用计数 */
+    public void checkAndCountTool(String runId) {
+        bump("mag:agent:budget:tool:run:", runId, Math.max(1, maxToolCalls), "工具调用预算");
+    }
+
+    /**
+     * 从请求上下文扣减工具预算；无上下文时用 anon（仍受上限约束，避免漏计）。
+     * 供 Platform/Knowledge/MCP 等工具入口统一调用。
+     */
+    public void countToolFromContext() {
+        MagAgentRequestContext.Ctx ctx = MagAgentRequestContext.get();
+        checkAndCountTool(ctx == null ? null : ctx.runId());
+    }
+
+    /**
+     * @deprecated 语义曾被误当成「工具预算」，实际计的是 HTTP；请改用 {@link #checkAndCountApi}。
+     */
+    @Deprecated
     public void checkAndCount(String runId) {
-        String id = (runId == null || runId.isBlank()) ? "anon" : runId.trim();
-        String key = "mag:agent:budget:run:" + id;
-        Long n = redis.opsForValue().increment(key);
-        if (n != null && n == 1L) {
-            redis.expire(key, Duration.ofHours(24));
-        }
-        if (n != null && n > Math.max(1, maxCalls)) {
-            throw new ServiceException("run " + id + " 超出工具调用预算 " + maxCalls);
-        }
+        checkAndCountApi(runId);
     }
 
     /**
@@ -91,11 +116,27 @@ public class MagAgentBudgetService {
         }
     }
 
-    /** 管理/诊断用：清空指定 run 计数（空=按前缀扫除成本高，仅删单 key） */
+    /** 管理/诊断用：清空指定 run 的 API+工具计数 */
     public void reset(String runId) {
         if (runId == null || runId.isBlank()) {
             return;
         }
-        redis.delete("mag:agent:budget:run:" + runId.trim());
+        String id = runId.trim();
+        redis.delete("mag:agent:budget:api:run:" + id);
+        redis.delete("mag:agent:budget:tool:run:" + id);
+        // 兼容旧 key
+        redis.delete("mag:agent:budget:run:" + id);
+    }
+
+    private void bump(String keyPrefix, String runId, int limit, String label) {
+        String id = (runId == null || runId.isBlank()) ? "anon" : runId.trim();
+        String key = keyPrefix + id;
+        Long n = redis.opsForValue().increment(key);
+        if (n != null && n == 1L) {
+            redis.expire(key, Duration.ofHours(24));
+        }
+        if (n != null && n > limit) {
+            throw new ServiceException("run " + id + " 超出" + label + " " + limit);
+        }
     }
 }

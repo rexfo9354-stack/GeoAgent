@@ -13,6 +13,7 @@ import java.util.Map;
 
 /**
  * 每个平台工具单独一个对象，应用配置里的工具名可以逐个挂载。
+ * 模型侧返回已包 {@code <untrusted_data>} 的 JSON 字符串。
  */
 @Component
 @ConditionalOnProperty(name = "mag.agent.ai.enabled", havingValue = "true")
@@ -56,8 +57,8 @@ public class PlatformToolCatalog {
         }
 
         @Tool("查询地磁设备列表，含设备ID、脱敏后的序列号、在线状态、电量。定位请用设备ID，不要依赖明文序列号。")
-        public List<Map<String, Object>> listDevices(@P("最多返回条数") int limit) {
-            return tools.listDevices(limit);
+        public String listDevices(@P("最多返回条数") int limit) {
+            return tools.listDevicesForModel(limit);
         }
     }
 
@@ -69,11 +70,11 @@ public class PlatformToolCatalog {
         }
 
         @Tool("查询单台设备状态：在线、电量、告警、当前任务和能否放飞。deviceId 与 sn 至少填一项；返回的序列号已脱敏。")
-        public Map<String, Object> inspectDevice(@P("设备ID，未知填 0") long deviceId,
-                                                 @P("设备序列号，未知留空") String sn) {
+        public String inspectDevice(@P("设备ID，未知填 0") long deviceId,
+                                    @P("设备序列号，未知留空") String sn) {
             Long id = deviceId <= 0 ? null : deviceId;
             String serial = sn == null || sn.isBlank() ? null : sn;
-            return tools.inspectDevice(id, serial);
+            return tools.inspectDeviceForModel(id, serial);
         }
     }
 
@@ -85,8 +86,8 @@ public class PlatformToolCatalog {
         }
 
         @Tool("查询地磁飞行任务列表")
-        public List<Map<String, Object>> listMissions(@P("最多返回条数") int limit) {
-            return tools.listMissions(limit);
+        public String listMissions(@P("最多返回条数") int limit) {
+            return tools.listMissionsForModel(limit);
         }
     }
 
@@ -98,8 +99,8 @@ public class PlatformToolCatalog {
         }
 
         @Tool("按ID查询单个地磁飞行任务详情")
-        public Map<String, Object> getMission(@P("任务ID") long missionId) {
-            return tools.getMission(missionId);
+        public String getMission(@P("任务ID") long missionId) {
+            return tools.getMissionForModel(missionId);
         }
     }
 
@@ -111,8 +112,8 @@ public class PlatformToolCatalog {
         }
 
         @Tool("为已发布的飞行任务生成下发确认单；只准备不执行，必须提示用户到飞行任务页人工确认后才会真正下发到设备")
-        public Map<String, Object> prepareDispatch(@P("任务ID") long missionId) {
-            return tools.prepareDispatch(missionId);
+        public String prepareDispatch(@P("任务ID") long missionId) {
+            return tools.prepareDispatchForModel(missionId);
         }
     }
 
@@ -124,11 +125,11 @@ public class PlatformToolCatalog {
         }
 
         @Tool("查询场景中的空间对象（空域、禁飞区、航线等）。objectId 未知填 0；keyword 可写名称或「禁飞」「航线」。")
-        public List<Map<String, Object>> querySpatial(@P("空间对象ID，未知填 0") long objectId,
-                                                      @P("名称、编码或类型关键字，可空") String keyword,
-                                                      @P("最多返回条数") int limit) {
+        public String querySpatial(@P("空间对象ID，未知填 0") long objectId,
+                                   @P("名称、编码或类型关键字，可空") String keyword,
+                                   @P("最多返回条数") int limit) {
             Long id = objectId <= 0 ? null : objectId;
-            return tools.querySpatial(id, keyword, limit);
+            return tools.querySpatialForModel(id, keyword, limit);
         }
     }
 

@@ -19,14 +19,17 @@ mag:
   agent:
     tool-key: ${MAG_AGENT_TOOL_KEY:}
     platform-base-url: ${MAG_AGENT_PLATFORM_BASE_URL:http://127.0.0.1:8083}
+    # LC4j 环内工具调用上限（Platform/Knowledge/MCP 等 @Tool 真正扣减）
     max-tool-calls-per-run: ${MAG_AGENT_MAX_TOOL_CALLS:30}
+    # HTTP 入口上限（/chat、/tools/*、duty 等）；与工具预算分开
+    max-api-calls-per-run: ${MAG_AGENT_MAX_API_CALLS:60}
     # 会话/租户每分钟限流；0=关闭
     rate-limit-per-minute: ${MAG_AGENT_RATE_LIMIT_PER_MINUTE:30}
-    # 编排模式：生产默认 local（LC4j）；platform=转发 mag-server 旧链路（含 Dify 知识与 AI 审计，仅灾备）
+    # 编排模式：默认 local（与 @ConditionalOnExpression / Controller 代码默认一致）；platform=灾备旧链路
     mode: ${MAG_AGENT_MODE:local}
     # 应用级小时配额默认值；0=不限制（可被 agent_app.quota_per_hour 覆盖）
     max-calls-per-app-per-hour: ${MAG_AGENT_MAX_CALLS_PER_APP_PER_HOUR:0}
-    # LangChain4j（OpenAI 兼容口，默认宿主 Ollama）；enabled=false 时不装配 LLM/记忆/工具 bean
+    # LangChain4j；enabled=false 时不装配 LLM/记忆/工具 bean（compose 生产通常显式 true）
     ai:
       enabled: ${MAG_AGENT_AI_ENABLED:false}
       base-url: ${MAG_AGENT_AI_BASE_URL:http://127.0.0.1:11434/v1}
@@ -43,6 +46,17 @@ mag:
     memory:
       max-messages: 20
       ttl-hours: 24
+      # 写入 Redis 前裁剪单条工具结果，避免挤掉系统约束
+      max-tool-result-chars: ${MAG_AGENT_MEMORY_MAX_TOOL_CHARS:2500}
+    # 默认助手额外工具面（与 App 对齐；bean 未装配时自动跳过）
+    tools:
+      default-include-ngdc: ${MAG_AGENT_TOOLS_INCLUDE_NGDC:true}
+      default-include-swpc: ${MAG_AGENT_TOOLS_INCLUDE_SWPC:true}
+      default-include-mcp: ${MAG_AGENT_TOOLS_INCLUDE_MCP:true}
+      max-list-limit: ${MAG_AGENT_TOOLS_MAX_LIST_LIMIT:50}
+    # Supervisor 子智能体调度上限（缓存管线；默认 6，约 2×子智能体数）
+    supervisor:
+      max-invocations: ${MAG_AGENT_SUPERVISOR_MAX_INVOCATIONS:6}
     # 对话侧多轮意图状态机（Redis；与 HITL/Outbox 正交）
     dialog:
       enabled: ${MAG_AGENT_DIALOG_ENABLED:true}
@@ -78,15 +92,17 @@ mag:
         min-support-rate: 0.70
       # 检索模式默认 hybrid（dense+bm25+sparse RRF）
       mode: ${MAG_AGENT_KNOWLEDGE_MODE:hybrid}
-      # LLM 重排（召回 candidate-k → 打分 → final-k）
-      rerank-enabled: ${MAG_AGENT_KNOWLEDGE_RERANK:true}
+      # 重排：生产默认关（避免每轮额外 LLM）；需要时开 CE（cross_encoder）或 llm
+      rerank-enabled: ${MAG_AGENT_KNOWLEDGE_RERANK:false}
+      # none | cross_encoder | llm（无 app 作用域时的默认）
+      rerank-mode: ${MAG_AGENT_KNOWLEDGE_RERANK_MODE:none}
       rerank-candidate-k: ${MAG_AGENT_KNOWLEDGE_RERANK_CANDIDATES:20}
       rerank-final-k: ${MAG_AGENT_KNOWLEDGE_RERANK_FINAL_K:5}
-      # Query 改写 / 多查询扩展 / HyDE（需 ChatModel；失败 fail-open）
+      # Query 增强：生产默认只留改写；multi-query / HyDE 各多 1 次 LLM，默认关
       query-rewrite: ${MAG_AGENT_KNOWLEDGE_QUERY_REWRITE:true}
-      multi-query: ${MAG_AGENT_KNOWLEDGE_MULTI_QUERY:true}
+      multi-query: ${MAG_AGENT_KNOWLEDGE_MULTI_QUERY:false}
       multi-query-n: ${MAG_AGENT_KNOWLEDGE_MULTI_QUERY_N:3}
-      hyde: ${MAG_AGENT_KNOWLEDGE_HYDE:true}
+      hyde: ${MAG_AGENT_KNOWLEDGE_HYDE:false}
       # 图扩展：同文档邻接 + 同 parent 兄弟
       graph-expand: ${MAG_AGENT_KNOWLEDGE_GRAPH_EXPAND:true}
       # 强制引用校验：knowledge 命中后回答必须含 [n]；否则拦截

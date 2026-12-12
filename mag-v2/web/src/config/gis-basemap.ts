@@ -5,6 +5,7 @@ import WMTS from 'ol/source/WMTS';
 import WMTSTileGrid from 'ol/tilegrid/WMTS';
 import { get as getProjection } from 'ol/proj';
 import { getTopLeft, getWidth } from 'ol/extent';
+import { BASE_MAP_SOURCES, SATELLITE_CANDIDATES } from '@/config/imagery-providers';
 
 /** 可选底图：暗色 / 影像 / 街道 / 无底图 */
 export type BaseMapKind = 'dark' | 'imagery' | 'street' | 'none';
@@ -13,28 +14,44 @@ export type BaseMapKind = 'dark' | 'imagery' | 'street' | 'none';
 export function createEsriBaseLayer() {
   return new TileLayer({
     source: new XYZ({
-      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-      attributions: 'Tiles © Esri',
-      maxZoom: 16
+      url: BASE_MAP_SOURCES.dark.url,
+      attributions: BASE_MAP_SOURCES.dark.credit,
+      maxZoom: BASE_MAP_SOURCES.dark.maximumLevel
     }),
     zIndex: 0
   });
 }
 
-const BASE_MAP_URL: Record<Exclude<BaseMapKind, 'none'>, string> = {
-  dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-  imagery: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-  street: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+const sat = SATELLITE_CANDIDATES[0];
+const BASE_MAP_URL: Record<Exclude<BaseMapKind, 'none'>, { url: string; attributions: string; maxZoom: number }> = {
+  dark: {
+    url: BASE_MAP_SOURCES.dark.url,
+    attributions: BASE_MAP_SOURCES.dark.credit,
+    maxZoom: BASE_MAP_SOURCES.dark.maximumLevel
+  },
+  // 国内默认高德卫星（谷歌常不可达）；子域取 1
+  imagery: {
+    url: sat.url.replace('{s}', sat.subdomains?.[0] || '1'),
+    attributions: sat.credit,
+    maxZoom: sat.maximumLevel
+  },
+  street: {
+    url: BASE_MAP_SOURCES.street.url,
+    attributions: BASE_MAP_SOURCES.street.credit,
+    maxZoom: BASE_MAP_SOURCES.street.maximumLevel
+  }
 };
 
 /** 二维底图按类型创建；none 返回 null（不挂底图层） */
 export function createBaseLayer(kind: BaseMapKind): TileLayer | null {
   if (kind === 'none') return null;
+  const cfg = BASE_MAP_URL[kind];
   return new TileLayer({
     source: new XYZ({
-      url: BASE_MAP_URL[kind],
-      attributions: 'Tiles © Esri',
-      maxZoom: 16
+      url: cfg.url,
+      attributions: cfg.attributions,
+      maxZoom: cfg.maxZoom,
+      crossOrigin: 'anonymous'
     }),
     zIndex: 0
   });

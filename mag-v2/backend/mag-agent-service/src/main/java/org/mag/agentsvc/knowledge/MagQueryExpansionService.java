@@ -19,7 +19,7 @@ import java.util.Set;
  */
 @Slf4j
 @Component
-@ConditionalOnExpression("'${mag.agent.mode:platform}' == 'local' and ${mag.agent.ai.enabled:false}")
+@ConditionalOnExpression("'${mag.agent.mode:local}' == 'local' and ${mag.agent.ai.enabled:false}")
 public class MagQueryExpansionService {
 
     private final ChatModel chatModel;
@@ -28,13 +28,13 @@ public class MagQueryExpansionService {
     @Value("${mag.agent.knowledge.query-rewrite:true}")
     private boolean rewriteEnabled;
 
-    @Value("${mag.agent.knowledge.multi-query:true}")
+    @Value("${mag.agent.knowledge.multi-query:false}")
     private boolean multiQueryEnabled;
 
     @Value("${mag.agent.knowledge.multi-query-n:3}")
     private int multiQueryN;
 
-    @Value("${mag.agent.knowledge.hyde:true}")
+    @Value("${mag.agent.knowledge.hyde:false}")
     private boolean hydeEnabled;
 
     public MagQueryExpansionService(ChatModel chatModel, ObjectMapper objectMapper) {

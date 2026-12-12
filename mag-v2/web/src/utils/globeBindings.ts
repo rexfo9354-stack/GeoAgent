@@ -290,7 +290,7 @@ export function describeScene(input: {
   product: MapProductLike | null;
   grid: MagSurfaceGrid | null;
   calib: CalibLike | null;
-  kp: { latestKp?: number | null; stormWindow?: boolean | null; error?: string | null } | null;
+  kp: { latestKp?: number | null; stormWindow?: boolean | null; observedAt?: string | null; error?: string | null } | null;
   sigmaCount: number;
   sigmaSkipped: number;
   liveCells: number;
@@ -326,7 +326,8 @@ export function describeScene(input: {
   else if (input.kp && input.kp.latestKp != null && Number.isFinite(Number(input.kp.latestKp))) {
     const value = Number(input.kp.latestKp);
     kpStorm = !!input.kp.stormWindow || value >= 5;
-    kp = `Kp ${value.toFixed(2)}${kpStorm ? ' · 磁暴窗口，这段场不宜当安静日' : ' · 安静'}`;
+    const when = input.kp.observedAt ? String(input.kp.observedAt).replace('T', ' ').slice(0, 16) : '';
+    kp = `Kp ${value.toFixed(2)}${when ? ' · ' + when : ''}${kpStorm ? ' · 磁暴窗口，这段场不宜当安静日' : ' · 安静'}`;
   }
   let fix = '定位实时';
   if (input.fix?.stalled) fix = `定位中断 ${Math.round(input.fix.ageSec)} s，停在最后实测点`;

@@ -3,7 +3,6 @@ package org.mag.agent.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.mag.agent.dify.MagDifyKnowledgeClient;
 import org.mag.agent.gis.GisSceneCommand;
 import org.mag.agent.gis.GisSceneCommandParser;
 import org.mag.agent.gis.MagSceneWorkflow;
@@ -29,7 +28,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * gis-map「地磁智航」：知识 / 业务 / 场景命令统一入口。
+ * gis-map「地磁智航」薄 BFF：本地只做场景解析 / 澄清 / 派发拦截；
+ * 知识与业务问答统一转发 mag-agent-service LangChain4j（/agent/v1/chat）。
+ * 不再直调 knowledge-service 或 Dify，避免与 agent-service 记忆/引用/工具环分裂。
  */
 @Slf4j
 @Service
@@ -38,18 +39,9 @@ public class MagGisAskService {
 
     private final MagAgentPlanner planner;
     private final MagAgentToolService toolService;
-    private final MagDifyKnowledgeClient dify;
     private final GisSceneCommandParser sceneParser;
     private final ObjectMapper objectMapper;
-    private final RestTemplate knowledgeRestTemplate = createKnowledgeRestTemplate();
     private final RestTemplate agentRestTemplate = createAgentRestTemplate();
-
-    private static RestTemplate createKnowledgeRestTemplate() {
-        SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
-        f.setConnectTimeout(5000);
-        f.setReadTimeout(30000);
-        return new RestTemplate(f);
-    }
 
     private static RestTemplate createAgentRestTemplate() {
         SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
@@ -59,17 +51,15 @@ public class MagGisAskService {
         return new RestTemplate(f);
     }
 
-    @Value("${mag.agent.knowledge.base-url:}")
-    private String knowledgeBaseUrl;
-
-    @Value("${mag.agent.knowledge.key:}")
-    private String knowledgeKey;
-
     @Value("${mag.agent.mcp.base-url:}")
     private String agentBaseUrl;
 
     @Value("${mag.agent.tool-key:}")
     private String toolKey;
+
+    /** 可选：GIS 专用 agent_app；空则走默认助手 */
+    @Value("${mag.agent.gis.app-key:}")
+    private String gisAppKey;
 
     public Map<String, Object> ask(
         String question,
@@ -95,35 +85,17 @@ public class MagGisAskService {
         MagAgentIntent intent = plan.getIntent() == null ? new MagAgentIntent() : plan.getIntent();
         String bizName = intent.getIntent() == null ? "unsupported" : intent.getIntent();
 
-        String route = resolveRoute(mode, sceneHint, sceneCommands, bizName, intent);
-
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("conversationId", conversationId);
-        out.put("intent", route);
+        out.put("intent", "llm");
         out.put("channel", "gis-map");
         out.put("mapContext", mapContext == null ? Map.of() : mapContext);
         out.put("citations", List.of());
         out.put("business", Map.of());
         out.put("sceneCommands", List.of());
 
-        // 接入大模型：自动模式下「识别不了」或「知识类」问题（且非场景操控），交给 LangChain4j 编排。
-        // 知识类走 agent-service 的 knowledgeSearch 工具（检索+重排+引用+生成），识别不了则自由回答。
-        // 失败（未配置/调用异常）则静默降级，继续走下方原有的知识检索兜底。
-        boolean autoMode = mode == null || mode.isBlank();
-        boolean llmCandidate = "unsupported".equals(bizName) || "knowledge".equals(bizName);
-        if (autoMode && llmCandidate && sceneCommands.isEmpty() && !sceneHint) {
-            Lc4jTurn ai = callLc4jTurn(q, conversationId, tenantId);
-            if (ai != null && ai.answer != null && !ai.answer.isBlank()) {
-                out.put("intent", "llm");
-                out.put("answer", ai.answer);
-                List<GisSceneCommand> fromModel = new ArrayList<>();
-                MagSceneWorkflow.mergeLc4j(fromModel, ai.sceneCommands);
-                out.put("sceneCommands", GisSceneCommand.toMaps(fromModel));
-                return out;
-            }
-        }
-
-        if ("clarify".equals(route)) {
+        if (intent.isNeedClarify() || "clarify".equals(bizName)) {
+            out.put("intent", "clarify");
             out.put("answer", intent.getClarifyQuestion() != null && !intent.getClarifyQuestion().isBlank()
                 ? intent.getClarifyQuestion()
                 : "请补充设备 SN、坐标或目标视图（如双屏/监控）后再试。");
@@ -136,59 +108,59 @@ public class MagGisAskService {
             return out;
         }
 
+        // 强制 scene 且本地已解析出命令：直接执行，不经 LLM
+        if ("scene".equals(mode) && !sceneCommands.isEmpty()) {
+            fillSelectedId(sceneCommands, mapContext);
+            out.put("intent", "scene");
+            out.put("sceneCommands", GisSceneCommand.toMaps(sceneCommands));
+            out.put("answer", describeScene(sceneCommands));
+            return out;
+        }
+
+        // 主路径：统一走 agent-service LC4j
+        String agentQuestion = enrichQuestion(q, mode, mapContext, sceneHint);
+        Lc4jTurn ai = callLc4jTurn(agentQuestion, conversationId, tenantId);
+        if (ai != null && (ai.answer != null && !ai.answer.isBlank() || ai.sceneCommands != null && !ai.sceneCommands.isEmpty())) {
+            List<GisSceneCommand> fromModel = new ArrayList<>(sceneCommands);
+            MagSceneWorkflow.mergeLc4j(fromModel, ai.sceneCommands);
+            fillSelectedId(fromModel, mapContext);
+            out.put("intent", sceneHint || !fromModel.isEmpty() ? "mixed" : "llm");
+            out.put("answer", ai.answer == null || ai.answer.isBlank()
+                ? describeScene(fromModel)
+                : ai.answer.trim());
+            out.put("sceneCommands", GisSceneCommand.toMaps(fromModel));
+            return out;
+        }
+
+        // 降级：agent 不可用时，仅本地场景解析 + 业务工具（无知识直调 / 无 Dify）
+        log.warn("gis-ask agent-service 不可用，降级本地 planner/场景");
+        return fallbackLocal(q, mode, sceneHint, sceneCommands, plan, bizName, intent, mapContext, out);
+    }
+
+    private Map<String, Object> fallbackLocal(
+        String q,
+        String mode,
+        boolean sceneHint,
+        List<GisSceneCommand> sceneCommands,
+        MagAgentPlan plan,
+        String bizName,
+        MagAgentIntent intent,
+        Map<String, Object> mapContext,
+        Map<String, Object> out
+    ) {
+        String route = resolveRoute(mode, sceneHint, sceneCommands, bizName, intent);
+        out.put("intent", route);
         StringBuilder answer = new StringBuilder();
         Map<String, Object> business = new LinkedHashMap<>();
-        List<Map<String, Object>> citations = new ArrayList<>();
 
         if ("business".equals(route) || "mixed".equals(route)) {
             List<Map<String, Object>> observations = execPlan(plan);
             business.put("observations", observations);
             enrichBusinessPayload(business, observations);
-            // mixed: 在线设备 → 自动补 flyToDevice（取首个在线）
             if ("mixed".equals(route) && sceneCommands.isEmpty()) {
                 MagSceneWorkflow.flyFirstOnline(sceneCommands, observations);
             }
-            // 业务查询结果也交给大模型做自然语言汇总；失败/未配置则降级回结构化拼接。
-            String summary = autoMode ? summarizeBusiness(q, observations, conversationId, tenantId) : null;
-            answer.append(summary != null && !summary.isBlank() ? summary : formatBusiness(q, observations));
-        }
-
-        if ("knowledge".equals(route) || "mixed".equals(route)) {
-            String knowledgeQuery = q;
-            if (mapContext != null && mapContext.get("bbox") instanceof List<?> bbox && bbox.size() == 4) {
-                knowledgeQuery = q + "（地图视野 bbox=" + bbox + "）";
-            }
-            Map<String, Object> kn = searchKnowledge(knowledgeQuery, tenantId);
-            if (kn != null) {
-                @SuppressWarnings("unchecked")
-                List<Map<String, Object>> hits = (List<Map<String, Object>>) kn.get("hits");
-                if (hits != null && !hits.isEmpty()) {
-                    for (Map<String, Object> hit : hits) {
-                        Map<String, Object> cite = new LinkedHashMap<>();
-                        cite.put("title", hit.get("title"));
-                        cite.put("source", hit.get("source"));
-                        cite.put("score", hit.get("score"));
-                        cite.put("snippet", abbreviate(String.valueOf(hit.get("content")), 180));
-                        cite.put("link", "/pp/knowledge");
-                        citations.add(cite);
-                    }
-                    if (!answer.isEmpty()) answer.append("\n——\n");
-                    answer.append(formatKnowledge(hits));
-                }
-            }
-            if (citations.isEmpty()) {
-                // 回退 Dify；planner 在 MAG_AGENT_LLM_ENABLED 时已走 intent-json
-                MagDifyKnowledgeClient.ChatTurn turn = dify.dashboardChat(
-                    knowledgeQuery, conversationId, tenantId, userId);
-                if (turn.getConversationId() != null) {
-                    out.put("conversationId", turn.getConversationId());
-                }
-                if (turn.getAnswer() != null && !turn.getAnswer().isBlank()) {
-                    if (!answer.isEmpty()) answer.append("\n——\n");
-                    answer.append(turn.getAnswer().trim());
-                    answer.append("\n（可在【地磁知识库】继续检索）");
-                }
-            }
+            answer.append(formatBusiness(q, observations));
         }
 
         if ("scene".equals(route) || "mixed".equals(route)) {
@@ -197,21 +169,6 @@ public class MagGisAskService {
                 business.put("spatial", spatial);
                 MagSceneWorkflow.locateSpatial(sceneCommands, spatial);
             }
-            if (autoMode) {
-                Lc4jTurn ai = callLc4jTurn(q, conversationId, tenantId);
-                if (ai != null) {
-                    MagSceneWorkflow.mergeLc4j(sceneCommands, ai.sceneCommands);
-                    if (answer.isEmpty() && ai.answer != null && !ai.answer.isBlank()) {
-                        answer.append(ai.answer.trim());
-                    }
-                }
-            }
-            if (sceneCommands.isEmpty() && "scene".equals(route)) {
-                out.put("intent", "clarify");
-                out.put("answer", "可以这样说：切到双屏 / 飞到 121.47, 31.23 / 聚焦 UAV-001 / 选中设备 4 的孪生。");
-                return out;
-            }
-            // fill highlightSpatial id from mapContext.selectedId
             fillSelectedId(sceneCommands, mapContext);
             out.put("sceneCommands", GisSceneCommand.toMaps(sceneCommands));
             if (answer.isEmpty()) {
@@ -222,18 +179,36 @@ public class MagGisAskService {
         }
 
         if (answer.isEmpty()) {
-            answer.append("我可以做知识检索、查设备/任务，或操控地图视图。试试：「切到双屏」「现在有哪些设备」「磁扰日方法」。");
+            answer.append("智能编排暂不可用。可直接说：「切到双屏」「飞到设备」；或稍后重试知识/业务问答。");
         }
-
         out.put("answer", answer.toString().trim());
-        out.put("citations", citations);
         out.put("business", business);
         if (!"scene".equals(route) && !"mixed".equals(route)) {
             out.put("sceneCommands", List.of());
-        } else {
-            out.put("sceneCommands", GisSceneCommand.toMaps(sceneCommands));
         }
         return out;
+    }
+
+    private String enrichQuestion(String q, String mode, Map<String, Object> mapContext, boolean sceneHint) {
+        StringBuilder sb = new StringBuilder(q);
+        if (mode != null && !mode.isBlank()) {
+            sb.append("\n[forceMode=").append(mode).append(']');
+        }
+        if (sceneHint) {
+            sb.append("\n[hint=用户可能想操控地图场景，优先生成 gisSceneCommand]");
+        }
+        if (mapContext != null && !mapContext.isEmpty()) {
+            try {
+                String json = objectMapper.writeValueAsString(mapContext);
+                if (json.length() > 1200) {
+                    json = json.substring(0, 1200) + "…";
+                }
+                sb.append("\n[mapContext=").append(json).append(']');
+            } catch (Exception e) {
+                log.debug("mapContext serialize skip: {}", e.getMessage());
+            }
+        }
+        return sb.toString();
     }
 
     private String resolveRoute(
@@ -259,7 +234,6 @@ public class MagGisAskService {
         if (biz && ("mix".equals(bizName) || knowledge)) return "mixed";
         if (biz) return "business";
         if ("knowledge".equals(bizName)) return "knowledge";
-        // unsupported → try knowledge, but if scene words already handled
         return "knowledge";
     }
 
@@ -360,17 +334,7 @@ public class MagGisAskService {
         }
     }
 
-    /**
-     * 识别不了的问题转发给 mag-agent-service 的 LangChain4j 编排（/agent/v1/chat）。
-     * 返回大模型作答文本；失败返回 null 交由调用方降级。
-     */
     private record Lc4jTurn(String answer, List<Map<String, Object>> sceneCommands) {
-    }
-
-    @SuppressWarnings("unchecked")
-    private String callLc4j(String question, String conversationId, Long tenantId) {
-        Lc4jTurn turn = callLc4jTurn(question, conversationId, tenantId);
-        return turn == null ? null : turn.answer;
     }
 
     @SuppressWarnings("unchecked")
@@ -394,6 +358,9 @@ public class MagGisAskService {
             }
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("question", question);
+            if (gisAppKey != null && !gisAppKey.isBlank()) {
+                body.put("appKey", gisAppKey.trim());
+            }
             ResponseEntity<Map> resp = agentRestTemplate.exchange(
                 url, HttpMethod.POST, new HttpEntity<>(body, headers), Map.class);
             Map<String, Object> map = resp.getBody();
@@ -423,79 +390,7 @@ public class MagGisAskService {
             }
             return new Lc4jTurn(text, scenes);
         } catch (Exception e) {
-            log.warn("gis-ask lc4j fallback fail: {}", e.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * 把业务查询的结构化结果交给大模型做自然语言汇总。
-     * 返回汇总文本；失败返回 null 交由调用方降级回 formatBusiness。
-     */
-    private String summarizeBusiness(String q, List<Map<String, Object>> observations,
-                                     String conversationId, Long tenantId) {
-        if (observations == null || observations.isEmpty()) {
-            return null;
-        }
-        try {
-            List<Map<String, Object>> slim = new ArrayList<>();
-            for (Map<String, Object> o : observations) {
-                Map<String, Object> row = new LinkedHashMap<>();
-                row.put("tool", o.get("tool"));
-                row.put("ok", o.get("ok"));
-                if (Boolean.TRUE.equals(o.get("ok"))) {
-                    Object data = o.get("data");
-                    if (data instanceof List<?> list && list.size() > 10) {
-                        row.put("data", new ArrayList<>(list.subList(0, 10)));
-                    } else {
-                        row.put("data", data);
-                    }
-                } else {
-                    row.put("error", o.get("error"));
-                }
-                slim.add(row);
-            }
-            String json = objectMapper.writeValueAsString(slim);
-            if (json.length() > 6000) {
-                json = json.substring(0, 6000);
-            }
-            String prompt = "以下是已查询到的地磁平台业务数据（JSON）。请基于这些数据，"
-                + "对用户的问题做一段简洁、自然、准确的中文汇总回答。"
-                + "不要再次调用工具查询，直接基于下面的数据回答，并说明数据来源。\n\n"
-                + "用户问题：" + q + "\n\n"
-                + "业务数据（JSON）：\n" + json;
-            return callLc4j(prompt, conversationId, tenantId);
-        } catch (Exception e) {
-            log.warn("gis-ask business summarize fail: {}", e.getMessage());
-            return null;
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> searchKnowledge(String query, Long tenantId) {
-        if (knowledgeBaseUrl == null || knowledgeBaseUrl.isBlank() || knowledgeKey == null || knowledgeKey.isBlank()) {
-            return null;
-        }
-        try {
-            String url = knowledgeBaseUrl.replaceAll("/$", "") + "/knowledge/v1/search";
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.set("X-Mag-Knowledge-Key", knowledgeKey);
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("query", query);
-            body.put("topK", 5);
-            body.put("tenantId", tenantId);
-            ResponseEntity<Map> resp = knowledgeRestTemplate.exchange(
-                url, HttpMethod.POST, new HttpEntity<>(body, headers), Map.class);
-            Map<String, Object> data = resp.getBody();
-            if (data == null) return null;
-            Object inner = data.get("data");
-            if (inner instanceof Map<?, ?> m) {
-                return (Map<String, Object>) m;
-            }
-            return data;
-        } catch (Exception e) {
-            log.warn("gis-ask knowledge search fail: {}", e.getMessage());
+            log.warn("gis-ask lc4j fail: {}", e.getMessage());
             return null;
         }
     }
@@ -539,21 +434,6 @@ public class MagGisAskService {
         return sb.toString().trim();
     }
 
-    private static String formatKnowledge(List<Map<String, Object>> hits) {
-        StringBuilder sb = new StringBuilder("地磁知识库检索结果：\n");
-        int i = 1;
-        for (Map<String, Object> hit : hits) {
-            if (i > 3) break;
-            sb.append(i++).append(". ").append(hit.get("title"));
-            Object score = hit.get("score");
-            if (score != null) sb.append("（相关度 ").append(score).append("）");
-            sb.append('\n');
-            sb.append("   ").append(abbreviate(String.valueOf(hit.get("content")), 160)).append('\n');
-        }
-        sb.append("更多可在【地磁知识库】页继续检索。");
-        return sb.toString().trim();
-    }
-
     private static String describeScene(List<GisSceneCommand> cmds) {
         if (cmds == null || cmds.isEmpty()) return "";
         StringBuilder sb = new StringBuilder("已生成场景指令：");
@@ -577,11 +457,5 @@ public class MagGisAskService {
         }
         sb.append(String.join(" · ", parts));
         return sb.toString();
-    }
-
-    private static String abbreviate(String s, int max) {
-        if (s == null) return "";
-        String t = s.replace('\n', ' ').trim();
-        return t.length() <= max ? t : t.substring(0, max) + "…";
     }
 }

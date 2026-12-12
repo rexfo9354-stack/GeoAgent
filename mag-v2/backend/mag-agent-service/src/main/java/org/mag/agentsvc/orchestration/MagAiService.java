@@ -7,11 +7,15 @@ import dev.langchain4j.service.MemoryId;
 import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.UserMessage;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
+import lombok.extern.slf4j.Slf4j;
 import org.mag.agentsvc.dialog.MagDialogStateMachine;
+import org.mag.agentsvc.mcp.MagMcpToolRegistry;
 import org.mag.agentsvc.memory.RedisChatMemoryStore;
 import org.mag.agentsvc.tools.GeomagTools;
 import org.mag.agentsvc.tools.KnowledgeTools;
+import org.mag.agentsvc.tools.NgdcGeomagTools;
 import org.mag.agentsvc.tools.PlatformToolCatalog;
+import org.mag.agentsvc.tools.SpaceWeatherTools;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -20,10 +24,10 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * LangChain4j 本地编排装配：AiServices 生成 MagAssistant 代理。
- * 双条件装配：mag.agent.mode=local 且 mag.agent.ai.enabled=true，否则不创建（回落旧 platform 链路）。
- * 阶段7：MagStreamAssistant（TokenStream 流式）按 stream-enabled 单独装配，与同步助手共用记忆与工具面。
- * 对话状态机：systemMessageProvider 动态注入状态约束。
+ * 双条件装配：mag.agent.mode=local 且 mag.agent.ai.enabled=true。
+ * 默认助手按配置挂载 NGDC/SWPC/MCP（与 App 助手能力对齐，不再强制走 appKey+网关）。
  */
+@Slf4j
 public class MagAiService {
 
     private static final String BASE_SYSTEM = """
@@ -48,14 +52,14 @@ public class MagAiService {
         String chat(@MemoryId String memoryId, @UserMessage String message);
     }
 
-    /** 阶段7：流式助手（SSE）。记忆与工具面与 MagAssistant 相同 */
+    /** 流式助手（SSE）。记忆与工具面与 MagAssistant 相同；不支持 appKey */
     public interface MagStreamAssistant {
 
         TokenStream stream(@MemoryId String memoryId, @UserMessage String message);
     }
 
     @Configuration
-    @ConditionalOnExpression("'${mag.agent.mode:platform}' == 'local' and ${mag.agent.ai.enabled:false}")
+    @ConditionalOnExpression("'${mag.agent.mode:local}' == 'local' and ${mag.agent.ai.enabled:false}")
     public static class MagAssistantConfiguration {
 
         @Bean
@@ -64,10 +68,16 @@ public class MagAiService {
                                          PlatformToolCatalog platformTools,
                                          KnowledgeTools knowledgeTools,
                                          GeomagTools geomagTools,
+                                         ObjectProvider<NgdcGeomagTools> ngdcTools,
+                                         ObjectProvider<SpaceWeatherTools> spaceWeatherTools,
+                                         ObjectProvider<MagMcpToolRegistry> mcpRegistry,
                                          ObjectProvider<MagDialogStateMachine> dialogProvider,
-                                         @Value("${mag.agent.memory.max-messages:20}") int maxMessages) {
+                                         @Value("${mag.agent.memory.max-messages:20}") int maxMessages,
+                                         @Value("${mag.agent.tools.default-include-ngdc:true}") boolean includeNgdc,
+                                         @Value("${mag.agent.tools.default-include-swpc:true}") boolean includeSwpc,
+                                         @Value("${mag.agent.tools.default-include-mcp:true}") boolean includeMcp) {
             MagDialogStateMachine dialog = dialogProvider.getIfAvailable();
-            return AiServices.builder(MagAssistant.class)
+            var builder = AiServices.builder(MagAssistant.class)
                     .chatModel(magChatModel)
                     .systemMessageProvider(memoryId -> BASE_SYSTEM
                         + (dialog == null ? "" : dialog.systemHintForMemory(String.valueOf(memoryId))))
@@ -77,14 +87,15 @@ public class MagAiService {
                             .chatMemoryStore(memoryStore)
                             .build())
                     .tools(platformTools.all())
-                    .tools(knowledgeTools, geomagTools)
-                    .build();
+                    .tools(knowledgeTools, geomagTools);
+            attachOptionalTools(builder, ngdcTools, spaceWeatherTools, mcpRegistry,
+                includeNgdc, includeSwpc, includeMcp);
+            return builder.build();
         }
     }
 
-    /** 流式装配：local + ai.enabled + stream-enabled 三条件 */
     @Configuration
-    @ConditionalOnExpression("'${mag.agent.mode:platform}' == 'local' and ${mag.agent.ai.enabled:false} and ${mag.agent.ai.stream-enabled:true}")
+    @ConditionalOnExpression("'${mag.agent.mode:local}' == 'local' and ${mag.agent.ai.enabled:false} and ${mag.agent.ai.stream-enabled:true}")
     public static class MagStreamAssistantConfiguration {
 
         @Bean
@@ -93,10 +104,16 @@ public class MagAiService {
                                                      PlatformToolCatalog platformTools,
                                                      KnowledgeTools knowledgeTools,
                                                      GeomagTools geomagTools,
+                                                     ObjectProvider<NgdcGeomagTools> ngdcTools,
+                                                     ObjectProvider<SpaceWeatherTools> spaceWeatherTools,
+                                                     ObjectProvider<MagMcpToolRegistry> mcpRegistry,
                                                      ObjectProvider<MagDialogStateMachine> dialogProvider,
-                                                     @Value("${mag.agent.memory.max-messages:20}") int maxMessages) {
+                                                     @Value("${mag.agent.memory.max-messages:20}") int maxMessages,
+                                                     @Value("${mag.agent.tools.default-include-ngdc:true}") boolean includeNgdc,
+                                                     @Value("${mag.agent.tools.default-include-swpc:true}") boolean includeSwpc,
+                                                     @Value("${mag.agent.tools.default-include-mcp:true}") boolean includeMcp) {
             MagDialogStateMachine dialog = dialogProvider.getIfAvailable();
-            return AiServices.builder(MagStreamAssistant.class)
+            var builder = AiServices.builder(MagStreamAssistant.class)
                     .streamingChatModel(magStreamingChatModel)
                     .systemMessageProvider(memoryId -> BASE_SYSTEM
                         + (dialog == null ? "" : dialog.systemHintForMemory(String.valueOf(memoryId))))
@@ -106,8 +123,39 @@ public class MagAiService {
                             .chatMemoryStore(memoryStore)
                             .build())
                     .tools(platformTools.all())
-                    .tools(knowledgeTools, geomagTools)
-                    .build();
+                    .tools(knowledgeTools, geomagTools);
+            attachOptionalTools(builder, ngdcTools, spaceWeatherTools, mcpRegistry,
+                includeNgdc, includeSwpc, includeMcp);
+            return builder.build();
+        }
+    }
+
+    private static void attachOptionalTools(
+            AiServices<?> builder,
+            ObjectProvider<NgdcGeomagTools> ngdcTools,
+            ObjectProvider<SpaceWeatherTools> spaceWeatherTools,
+            ObjectProvider<MagMcpToolRegistry> mcpRegistry,
+            boolean includeNgdc,
+            boolean includeSwpc,
+            boolean includeMcp) {
+        if (includeNgdc) {
+            NgdcGeomagTools ngdc = ngdcTools.getIfAvailable();
+            if (ngdc != null) {
+                builder.tools(ngdc);
+            }
+        }
+        if (includeSwpc) {
+            SpaceWeatherTools swpc = spaceWeatherTools.getIfAvailable();
+            if (swpc != null) {
+                builder.tools(swpc);
+            }
+        }
+        if (includeMcp) {
+            MagMcpToolRegistry mcp = mcpRegistry.getIfAvailable();
+            if (mcp != null && mcp.hasTools()) {
+                builder.toolProvider(mcp.providerFor(java.util.List.of()));
+                log.info("default assistant: MCP tools attached, count≈{}", mcp.toolCount());
+            }
         }
     }
 }

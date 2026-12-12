@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * LC4j @Tool：Query 改写/多查询/HyDE + hybrid 检索 + 图扩展 + LLM/CE 重排；输出带强制引用编号。
+ * LC4j @Tool：默认仅 query 改写 + hybrid 检索；multi-query/HyDE/LLM 重排可配置开启。
  */
 @Slf4j
 @Component
@@ -35,9 +35,13 @@ public class KnowledgeTools {
     private final ObjectProvider<MagKnowledgeReranker> rerankerProvider;
     private final ObjectProvider<MagQueryExpansionService> expansionProvider;
     private final ObjectProvider<MagDialogStateMachine> dialogProvider;
+    private final org.mag.agentsvc.service.MagAgentBudgetService budget;
 
-    @Value("${mag.agent.knowledge.rerank-enabled:true}")
+    @Value("${mag.agent.knowledge.rerank-enabled:false}")
     private boolean rerankEnabled;
+
+    @Value("${mag.agent.knowledge.rerank-mode:none}")
+    private String defaultRerankMode;
 
     @Value("${mag.agent.knowledge.rerank-final-k:5}")
     private int rerankFinalK;
@@ -52,6 +56,7 @@ public class KnowledgeTools {
         + "返回带 [1][2]… 编号的片段；回答时必须引用这些编号，禁止无引用编造。")
     public String knowledgeSearch(@P("检索问题") String query) {
         try {
+            budget.countToolFromContext();
             // 工具线程必须与请求线程一致：否则租户会回落到配置默认值（多租户下等于串库），
             // 而且 MagCitationContext 写在了别的线程上，引用校验会永远拿不到片段。
             org.mag.agentsvc.knowledge.MagAgentRequestContext.Ctx reqCtx =
@@ -62,7 +67,9 @@ public class KnowledgeTools {
             }
             MagAppKnowledgeContext.Scope scope = MagAppKnowledgeContext.get();
             String mode = scope == null ? null : scope.mode();
-            String rerankMode = scope == null || scope.rerankMode() == null ? "llm" : scope.rerankMode();
+            String rerankMode = scope != null && scope.rerankMode() != null && !scope.rerankMode().isBlank()
+                ? scope.rerankMode()
+                : (defaultRerankMode == null || defaultRerankMode.isBlank() ? "none" : defaultRerankMode);
 
             String searchQuery = query == null ? "" : query.trim();
             List<String> extraQueries = List.of();
@@ -84,7 +91,7 @@ public class KnowledgeTools {
                 && !"none".equalsIgnoreCase(rerankMode)
                 && !"cross_encoder".equalsIgnoreCase(rerankMode)
                 && rerankerProvider.getIfAvailable() != null;
-            boolean serverRerank = "cross_encoder".equalsIgnoreCase(rerankMode);
+            boolean serverRerank = rerankEnabled && "cross_encoder".equalsIgnoreCase(rerankMode);
 
             MagKnowledgeClient.SearchOut out = (llmRerank || serverRerank)
                 ? knowledge.searchHits(searchQuery, 0, cols, mode, serverRerank,

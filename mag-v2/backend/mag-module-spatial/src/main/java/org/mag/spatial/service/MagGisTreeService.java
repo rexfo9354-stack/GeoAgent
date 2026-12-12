@@ -48,6 +48,13 @@ public class MagGisTreeService {
                 ))
             ))
         )));
+        tree.add(geoProvince("prov-ah", "安徽省", "proj-ds", List.of(
+            geoCity("city-hf", "合肥市", List.of(
+                geoDistrict("dist-sx", "蜀山区", List.of(
+                    geoExpArea("ea-ds-main", "大蜀山地磁采集区", "EA-DS", "117.18–117.20°E / 31.85–31.86°N", false)
+                ))
+            ))
+        )));
         return tree;
     }
 
@@ -75,6 +82,13 @@ public class MagGisTreeService {
             geoCity("city-demo", "演示市", List.of(
                 geoDistrict("dist-demo", "演示区", List.of(
                     geoExpArea("ea-demo-1", "培训实验区域", "EA-DEMO", "内部培训用", true)
+                ))
+            ))
+        )));
+        tree.add(geoProvince("prov-ah", "安徽省", "proj-ds", List.of(
+            geoCity("city-hf", "合肥市", List.of(
+                geoDistrict("dist-sx", "蜀山区", List.of(
+                    geoExpArea("ea-ds-main", "大蜀山地磁采集区", "EA-DS", "117.18–117.20°E / 31.85–31.86°N", true)
                 ))
             ))
         )));

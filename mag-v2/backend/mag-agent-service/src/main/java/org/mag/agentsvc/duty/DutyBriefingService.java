@@ -36,7 +36,7 @@ import java.util.concurrent.Executors;
  */
 @Slf4j
 @Component
-@ConditionalOnExpression("'${mag.agent.mode:platform}' == 'local' and ${mag.agent.ai.enabled:false}")
+@ConditionalOnExpression("'${mag.agent.mode:local}' == 'local' and ${mag.agent.ai.enabled:false}")
 public class DutyBriefingService {
 
     /** 汇总智能体：@V 从 scope 绑定并行采集智能体写入的各域 JSON */

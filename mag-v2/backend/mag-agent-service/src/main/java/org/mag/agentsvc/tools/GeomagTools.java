@@ -4,6 +4,7 @@ import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import org.mag.agentsvc.client.MagPpigrfClient;
 import org.mag.agentsvc.dialog.MagDialogStateMachine;
+import org.mag.agentsvc.service.MagAgentBudgetService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -20,10 +21,14 @@ public class GeomagTools {
 
     private final MagPpigrfClient ppigrf;
     private final ObjectProvider<MagDialogStateMachine> dialogProvider;
+    private final MagAgentBudgetService budget;
 
-    public GeomagTools(MagPpigrfClient ppigrf, ObjectProvider<MagDialogStateMachine> dialogProvider) {
+    public GeomagTools(MagPpigrfClient ppigrf,
+                       ObjectProvider<MagDialogStateMachine> dialogProvider,
+                       MagAgentBudgetService budget) {
         this.ppigrf = ppigrf;
         this.dialogProvider = dialogProvider;
+        this.budget = budget;
     }
 
     @Tool("""
@@ -66,6 +71,7 @@ public class GeomagTools {
     }
 
     private void notifyTool(String name, Map<String, ?> detail) {
+        budget.countToolFromContext();
         MagDialogStateMachine dialog = dialogProvider.getIfAvailable();
         if (dialog != null) {
             dialog.onToolExecuted(name, detail);

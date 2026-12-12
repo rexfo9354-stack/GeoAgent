@@ -20,7 +20,7 @@ import java.util.List;
  */
 @Slf4j
 @Component
-@ConditionalOnExpression("'${mag.agent.mode:platform}' == 'local' and ${mag.agent.ai.enabled:false}")
+@ConditionalOnExpression("'${mag.agent.mode:local}' == 'local' and ${mag.agent.ai.enabled:false}")
 public class MagKnowledgeReranker {
 
     private final ChatModel chatModel;

@@ -45,7 +45,7 @@ import java.util.Map;
 public class MagChatModelFactory {
 
     @Bean
-    @ConditionalOnExpression("'${mag.agent.mode:platform}' == 'local' and ${mag.agent.ai.enabled:false} and '${mag.agent.ai.gateway-url:}'.isEmpty()")
+    @ConditionalOnExpression("'${mag.agent.mode:local}' == 'local' and ${mag.agent.ai.enabled:false} and '${mag.agent.ai.gateway-url:}'.isEmpty()")
     public ChatModel directChatModel(
             @Value("${mag.agent.ai.base-url:http://127.0.0.1:11434/v1}") String baseUrl,
             @Value("${mag.agent.ai.api-key:ollama}") String apiKey,
@@ -64,7 +64,7 @@ public class MagChatModelFactory {
     }
 
     @Bean
-    @ConditionalOnExpression("'${mag.agent.mode:platform}' == 'local' and ${mag.agent.ai.enabled:false} and !'${mag.agent.ai.gateway-url:}'.isEmpty()")
+    @ConditionalOnExpression("'${mag.agent.mode:local}' == 'local' and ${mag.agent.ai.enabled:false} and !'${mag.agent.ai.gateway-url:}'.isEmpty()")
     public ChatModel gatewayChatModel(
             @Value("${mag.agent.ai.gateway-url:}") String gatewayUrl,
             @Value("${mag.agent.ai.gateway-key:}") String gatewayKey,

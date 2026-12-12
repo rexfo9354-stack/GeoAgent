@@ -63,15 +63,26 @@ public class MagAgentApiController {
     private final org.mag.agentsvc.knowledge.MagFaithfulnessJudge faithfulnessJudge;
     private final MagPromptGuard promptGuard;
 
-    @Value("${mag.agent.mode:platform}")
+    @Value("${mag.agent.mode:local}")
     private String mode;
 
     @Value("${mag.agent.mcp.enabled:false}")
     private boolean mcpEnabled;
 
+    @Value("${mag.agent.tools.max-list-limit:50}")
+    private int maxListLimit;
+
+    private int clampListLimit(int limit) {
+        int cap = Math.max(1, maxListLimit);
+        if (limit <= 0) {
+            return Math.min(20, cap);
+        }
+        return Math.min(limit, cap);
+    }
+
     @GetMapping("/catalog")
     public R<Map<String, Object>> catalog(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId) {
-        budget.checkAndCount(runId);
+        budget.checkAndCountApi(runId);
         Map<String, Object> vo = new LinkedHashMap<>();
         vo.put("platform", platform.catalog());
         vo.put("orchestration", mode);
@@ -87,7 +98,7 @@ public class MagAgentApiController {
     @PostMapping("/tools/geomag/point")
     public R<Map<String, Object>> geomagPoint(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                               @RequestBody GeomagPointBody body) {
-        budget.checkAndCount(runId);
+        budget.checkAndCountApi(runId);
         if (body == null) {
             body = new GeomagPointBody();
         }
@@ -97,7 +108,7 @@ public class MagAgentApiController {
     @PostMapping("/tools/geomag/grid")
     public R<Map<String, Object>> geomagGrid(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                              @RequestBody GeomagGridBody body) {
-        budget.checkAndCount(runId);
+        budget.checkAndCountApi(runId);
         if (body == null) {
             body = new GeomagGridBody();
         }
@@ -109,35 +120,35 @@ public class MagAgentApiController {
     @GetMapping("/tools/devices")
     public R<List<Map<String, Object>>> devices(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                                 @RequestParam(defaultValue = "20") int limit) {
-        budget.checkAndCount(runId);
-        return R.ok(platform.listDevices(limit));
+        budget.checkAndCountApi(runId);
+        return R.ok(platform.listDevices(clampListLimit(limit)));
     }
 
     @GetMapping("/tools/missions")
     public R<List<Map<String, Object>>> missions(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                                  @RequestParam(defaultValue = "20") int limit) {
-        budget.checkAndCount(runId);
-        return R.ok(platform.listMissions(limit));
+        budget.checkAndCountApi(runId);
+        return R.ok(platform.listMissions(clampListLimit(limit)));
     }
 
     @GetMapping("/tools/missions/{id}")
     public R<Map<String, Object>> mission(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                          @PathVariable Long id) {
-        budget.checkAndCount(runId);
+        budget.checkAndCountApi(runId);
         return R.ok(platform.getMission(id));
     }
 
     @PostMapping("/tools/missions/{id}/dispatch/prepare")
     public R<Map<String, Object>> prepare(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                           @PathVariable Long id) {
-        budget.checkAndCount(runId);
+        budget.checkAndCountApi(runId);
         return R.ok(platform.prepareDispatch(id));
     }
 
     @PostMapping("/tools/missions/dispatch/execute")
     public R<Map<String, Object>> execute(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                           @RequestBody ExecuteBody body) {
-        budget.checkAndCount(runId);
+        budget.checkAndCountApi(runId);
         if (body == null) {
             body = new ExecuteBody();
         }
@@ -152,7 +163,7 @@ public class MagAgentApiController {
                                        @RequestBody ChatBody body) {
         String memoryId = resolveMemoryId(runId);
         budget.checkRate(rateBucket(parseTenant(tenantHeader), memoryId));
-        budget.checkAndCount(memoryId);
+        budget.checkAndCountApi(memoryId);
         String q = body == null ? null : body.getQuestion();
 
         // P0 安全：输入侧提示注入防护（两种编排模式都过闸；local/platform 共用）
@@ -268,14 +279,22 @@ public class MagAgentApiController {
         return R.ok(platform.chat(q));
     }
 
-    /** 阶段7：流式对话（SSE）。需 local + ai.enabled + stream-enabled；有网关时经网关流式口。 */
+    /**
+     * 流式对话（SSE）。需 local + ai.enabled + stream-enabled。
+     * <p>流式模型直连 Ollama 兼容口以保留 tool_calls；应用级 Prompt/白名单请用同步 {@code /chat}+appKey。
+     * 请求携带 appKey 时直接拒绝，避免 silently 落到默认助手。</p>
+     */
     @PostMapping(value = "/chat/stream")
     public SseEmitter chatStream(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                  @RequestHeader(value = "X-Mag-Tenant-Id", required = false) String tenantHeader,
                                  @RequestBody ChatBody body) {
         String memoryId = resolveMemoryId(runId);
         budget.checkRate(rateBucket(parseTenant(tenantHeader), memoryId));
-        budget.checkAndCount(memoryId);
+        budget.checkAndCountApi(memoryId);
+        String appKey = body == null ? null : body.getAppKey();
+        if (appKey != null && !appKey.isBlank()) {
+            throw new ServiceException("流式暂不支持 appKey，请使用 POST /agent/v1/chat（同步）并携带 appKey");
+        }
         MagStreamAssistant assistant = streamAssistantProvider.getIfAvailable();
         if (assistant == null) {
             throw new ServiceException("流式编排未生效：需 MAG_AGENT_MODE=local、MAG_AGENT_AI_ENABLED=true 且 MAG_AGENT_AI_STREAM_ENABLED=true");
@@ -527,7 +546,7 @@ public class MagAgentApiController {
     public R<Map<String, Object>> dutyBriefing(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                                @RequestBody(required = false) DutyBody body) {
         String memoryId = resolveMemoryId(runId);
-        budget.checkAndCount(memoryId);
+        budget.checkAndCountApi(memoryId);
         DutyBriefingService duty = dutyProvider.getIfAvailable();
         if (duty == null) {
             throw new ServiceException("多智能体编排未生效：需 MAG_AGENT_MODE=local 且 MAG_AGENT_AI_ENABLED=true");
@@ -542,7 +561,7 @@ public class MagAgentApiController {
     @PostMapping("/dispatch/run")
     public R<Map<String, Object>> dispatchRun(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                               @RequestBody DispatchRunBody body) {
-        budget.checkAndCount(runId);
+        budget.checkAndCountApi(runId);
         DispatchApprovalService svc = dispatchProvider.getIfAvailable();
         if (svc == null) {
             throw new ServiceException("HITL 派发未生效：需 MAG_AGENT_MODE=local");
@@ -567,7 +586,7 @@ public class MagAgentApiController {
     @PostMapping("/dispatch/decision")
     public R<Map<String, Object>> dispatchDecision(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                                    @RequestBody DispatchDecisionBody body) {
-        budget.checkAndCount(runId);
+        budget.checkAndCountApi(runId);
         DispatchApprovalService svc = dispatchProvider.getIfAvailable();
         if (svc == null) {
             throw new ServiceException("HITL 派发未生效：需 MAG_AGENT_MODE=local");
@@ -583,7 +602,7 @@ public class MagAgentApiController {
     public R<Map<String, Object>> multiRun(@RequestHeader(value = "X-Mag-Run-Id", required = false) String runId,
                                            @RequestBody(required = false) MultiBody body) {
         String memoryId = resolveMemoryId(runId);
-        budget.checkAndCount(memoryId);
+        budget.checkAndCountApi(memoryId);
         MagSupervisorService svc = supervisorProvider.getIfAvailable();
         if (svc == null) {
             throw new ServiceException("Supervisor 多智能体编排未生效：需 MAG_AGENT_MODE=local 且 MAG_AGENT_AI_ENABLED=true");
@@ -636,7 +655,7 @@ public class MagAgentApiController {
                                          @RequestHeader(value = "X-Mag-Tenant-Id", required = false) String tenantHeader,
                                          @RequestBody McpCallBody body) {
         String memoryId = resolveMemoryId(runId);
-        budget.checkAndCount(memoryId);
+        budget.checkAndCountApi(memoryId);
         if (!mcpEnabled || mcpRegistryProvider.getIfAvailable() == null) {
             throw new ServiceException("MCP 未启用（mag.agent.mcp.enabled=false）");
         }

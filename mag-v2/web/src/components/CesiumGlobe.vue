@@ -27,6 +27,11 @@ import {
   type DualViewState
 } from '@/composables/useOlCesiumViewSync';
 import { zoneAlertLabel, zoneAlertsAt, type ZoneAlertMesh } from '@/utils/zoneAlert';
+import {
+  BASE_MAP_SOURCES,
+  SATELLITE_CANDIDATES,
+  type ImagerySource
+} from '@/config/imagery-providers';
 
 export type FlightObserve = 'first' | 'third' | 'bird' | 'free';
 
@@ -277,16 +282,47 @@ const liveFlight = {
 export type BaseMapKind = 'dark' | 'imagery' | 'street' | 'none';
 export type SpatialLayerState = { visible: boolean; opacity: number };
 
-const CESIUM_BASE_URL: Record<Exclude<BaseMapKind, 'none'>, string> = {
-  dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-  imagery: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-  street: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
-};
-
 const baseMapKind = ref<BaseMapKind>('imagery');
 const spatialLayerState = ref<Record<string, SpatialLayerState>>({});
 const terrainExaggeration = ref(1);
 let baseImageryLayer: import('cesium').ImageryLayer | null = null;
+/** 卫星影像候选下标（失败时递增） */
+let satelliteCandidateIdx = 0;
+let imageryErrorHooked = false;
+
+function makeUrlTemplateProvider(Cesium: typeof import('cesium'), src: ImagerySource) {
+  return new Cesium.UrlTemplateImageryProvider({
+    url: src.url,
+    subdomains: src.subdomains,
+    maximumLevel: src.maximumLevel,
+    credit: src.credit
+  });
+}
+
+function pickImagerySource(kind: Exclude<BaseMapKind, 'none'>): ImagerySource {
+  if (kind === 'imagery') {
+    const i = Math.min(Math.max(0, satelliteCandidateIdx), SATELLITE_CANDIDATES.length - 1);
+    return SATELLITE_CANDIDATES[i];
+  }
+  return BASE_MAP_SOURCES[kind];
+}
+
+function hookImageryFallback(layer: import('cesium').ImageryLayer) {
+  const provider = layer.imageryProvider as { errorEvent?: { addEventListener: (fn: () => void) => void } };
+  if (!provider?.errorEvent || imageryErrorHooked) return;
+  imageryErrorHooked = true;
+  let failing = false;
+  provider.errorEvent.addEventListener(() => {
+    if (baseMapKind.value !== 'imagery' || failing) return;
+    if (satelliteCandidateIdx >= SATELLITE_CANDIDATES.length - 1) return;
+    failing = true;
+    satelliteCandidateIdx += 1;
+    console.warn('[CesiumGlobe] 卫星瓦片失败，切换备用源 →', SATELLITE_CANDIDATES[satelliteCandidateIdx]?.label);
+    imageryErrorHooked = false;
+    setBaseMap('imagery');
+    failing = false;
+  });
+}
 
 function layerState(objType?: string): SpatialLayerState {
   if (!objType) return { visible: true, opacity: 1 };
@@ -324,12 +360,10 @@ async function boot() {
         ''
     );
     Cesium.Ion.defaultAccessToken = ionTok;
-    const imagery = new Cesium.UrlTemplateImageryProvider({
-      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      maximumLevel: 16,
-      credit: 'Tiles © Esri'
-    });
-    const baseImagery = new Cesium.ImageryLayer(imagery);
+    satelliteCandidateIdx = 0;
+    imageryErrorHooked = false;
+    const bootSrc = pickImagerySource(baseMapKind.value === 'none' ? 'imagery' : baseMapKind.value);
+    const baseImagery = new Cesium.ImageryLayer(makeUrlTemplateProvider(Cesium, bootSrc));
     viewer = new Cesium.Viewer(host.value, {
       animation: false,
       timeline: false,
@@ -345,7 +379,9 @@ async function boot() {
       baseLayer: baseImagery
     });
     baseImageryLayer = baseImagery;
-    if (baseMapKind.value !== 'imagery') setBaseMap(baseMapKind.value);
+    if (baseMapKind.value === 'imagery') hookImageryFallback(baseImagery);
+    else if (baseMapKind.value !== 'none') setBaseMap(baseMapKind.value);
+    console.info('[CesiumGlobe] 底图 →', bootSrc.label);
     if (terrainExaggeration.value !== 1) {
       viewer.scene.verticalExaggeration = terrainExaggeration.value;
     }
@@ -2027,11 +2063,7 @@ async function ensurePip() {
   if (!Cesium || !pipHost.value || pipViewer) return;
   await waitForSize(pipHost.value);
   if (!pipHost.value || pipViewer || !CesiumMod) return;
-  const imagery = new Cesium.UrlTemplateImageryProvider({
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    maximumLevel: 16,
-    credit: 'Tiles © Esri'
-  });
+  const pipSrc = pickImagerySource('imagery');
   const credits = document.createElement('div');
   pipViewer = new Cesium.Viewer(pipHost.value, {
     animation: false,
@@ -2045,7 +2077,7 @@ async function ensurePip() {
     infoBox: false,
     selectionIndicator: false,
     terrainProvider: new Cesium.EllipsoidTerrainProvider(),
-    baseLayer: new Cesium.ImageryLayer(imagery),
+    baseLayer: new Cesium.ImageryLayer(makeUrlTemplateProvider(Cesium, pipSrc)),
     creditContainer: credits
   });
   pipViewer.scene.screenSpaceCameraController.enableInputs = false;
@@ -2367,6 +2399,7 @@ function setBaseMap(kind: BaseMapKind) {
   }
   const layers = viewer.imageryLayers;
   const old = baseImageryLayer;
+  const prevKind = baseMapKind.value;
   baseMapKind.value = kind;
   if (kind === 'none') {
     if (old) {
@@ -2380,13 +2413,12 @@ function setBaseMap(kind: BaseMapKind) {
     viewer.scene.requestRender();
     return;
   }
-  const layer = new Cesium.ImageryLayer(
-    new Cesium.UrlTemplateImageryProvider({
-      url: CESIUM_BASE_URL[kind],
-      maximumLevel: 16,
-      credit: 'Tiles © Esri'
-    })
-  );
+  // 从其他底图切回影像时从首选源重试；同为 imagery 时保留候选下标（失败回退链）
+  if (kind === 'imagery' && prevKind !== 'imagery') {
+    satelliteCandidateIdx = 0;
+  }
+  const src = pickImagerySource(kind);
+  const layer = new Cesium.ImageryLayer(makeUrlTemplateProvider(Cesium, src));
   layers.add(layer, 0);
   if (old) {
     try {
@@ -2396,6 +2428,9 @@ function setBaseMap(kind: BaseMapKind) {
     }
   }
   baseImageryLayer = layer;
+  imageryErrorHooked = false;
+  if (kind === 'imagery') hookImageryFallback(layer);
+  console.info('[CesiumGlobe] 底图 →', src.label);
   viewer.scene.requestRender();
 }
 

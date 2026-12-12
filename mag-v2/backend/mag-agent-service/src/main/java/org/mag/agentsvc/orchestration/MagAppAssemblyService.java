@@ -49,7 +49,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Slf4j
 @Service
-@ConditionalOnExpression("'${mag.agent.mode:platform}' == 'local' and ${mag.agent.ai.enabled:false} and !'${mag.agent.ai.gateway-url:}'.isEmpty()")
+@ConditionalOnExpression("'${mag.agent.mode:local}' == 'local' and ${mag.agent.ai.enabled:false} and !'${mag.agent.ai.gateway-url:}'.isEmpty()")
 public class MagAppAssemblyService {
 
     /** 平台桶工具名 */

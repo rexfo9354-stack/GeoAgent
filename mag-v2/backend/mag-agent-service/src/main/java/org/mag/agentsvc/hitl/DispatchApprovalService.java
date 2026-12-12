@@ -34,7 +34,7 @@ import java.util.concurrent.TimeoutException;
  */
 @Slf4j
 @Component
-@ConditionalOnExpression("'${mag.agent.mode:platform}' == 'local'")
+@ConditionalOnExpression("'${mag.agent.mode:local}' == 'local'")
 public class DispatchApprovalService {
 
     public record Pending(AgenticScope scope, Map<String, Object> plan,

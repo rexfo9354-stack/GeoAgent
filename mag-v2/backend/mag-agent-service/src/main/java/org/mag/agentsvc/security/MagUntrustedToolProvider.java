@@ -13,6 +13,7 @@ import dev.langchain4j.service.tool.ToolProviderResult;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.mag.agentsvc.service.MagAgentBudgetService;
 
 import java.util.Objects;
 import java.util.Set;
@@ -42,15 +43,22 @@ public final class MagUntrustedToolProvider implements ToolProvider {
     private final ToolProvider delegate;
     private final MagPromptGuard guard;
     private final MeterRegistry meterRegistry;
+    private final MagAgentBudgetService budget;
 
     public MagUntrustedToolProvider(ToolProvider delegate, MagPromptGuard guard) {
-        this(delegate, guard, null);
+        this(delegate, guard, null, null);
     }
 
     public MagUntrustedToolProvider(ToolProvider delegate, MagPromptGuard guard, MeterRegistry meterRegistry) {
+        this(delegate, guard, meterRegistry, null);
+    }
+
+    public MagUntrustedToolProvider(ToolProvider delegate, MagPromptGuard guard,
+                                    MeterRegistry meterRegistry, MagAgentBudgetService budget) {
         this.delegate = delegate;
         this.guard = guard;
         this.meterRegistry = meterRegistry;
+        this.budget = budget;
     }
 
     @Override
@@ -63,9 +71,11 @@ public final class MagUntrustedToolProvider implements ToolProvider {
         ToolProviderResult.Builder builder = ToolProviderResult.builder();
         for (AiServiceTool tool : result.aiServiceTools()) {
             ToolSpecification spec = sanitize(tool.toolSpecification());
+            ToolExecutor raw = tool.toolExecutor();
+            ToolExecutor withBudget = budget == null ? raw : new BudgetingExecutor(raw, budget);
             ToolExecutor executor = tool.immediateReturn() || tool.returnBehavior() == ReturnBehavior.IMMEDIATE
-                ? tool.toolExecutor()
-                : new UntrustedExecutor(tool.toolExecutor(), counter(tool.name()));
+                ? withBudget
+                : new UntrustedExecutor(withBudget, counter(tool.name()));
             builder.add(spec, executor, tool.returnBehavior());
         }
         if (immediate != null && !immediate.isEmpty()) {
@@ -101,6 +111,40 @@ public final class MagUntrustedToolProvider implements ToolProvider {
             return spec;
         }
         return spec.toBuilder().description(cleaned).build();
+    }
+
+    /** 环内 MCP 工具调用计入工具预算 */
+    static final class BudgetingExecutor implements ToolExecutor {
+        private final ToolExecutor delegate;
+        private final MagAgentBudgetService budget;
+
+        BudgetingExecutor(ToolExecutor delegate, MagAgentBudgetService budget) {
+            this.delegate = delegate;
+            this.budget = budget;
+        }
+
+        private void count() {
+            budget.countToolFromContext();
+        }
+
+        @Override
+        public String execute(ToolExecutionRequest request, Object memoryId) {
+            count();
+            return delegate.execute(request, memoryId);
+        }
+
+        @Override
+        public ToolExecutionResult executeWithContext(ToolExecutionRequest request, InvocationContext ctx) {
+            count();
+            return delegate.executeWithContext(request, ctx);
+        }
+
+        @Override
+        public CompletableFuture<ToolExecutionResult> executeAsync(ToolExecutionRequest request,
+                                                                  InvocationContext ctx) {
+            count();
+            return delegate.executeAsync(request, ctx);
+        }
     }
 
     /** 仅做一件事：把返回值包成不可信数据，其余属性原样透传 */

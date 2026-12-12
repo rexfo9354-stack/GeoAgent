@@ -68,6 +68,8 @@ public class MagMcpToolRegistry {
     private final ObjectProvider<MagPromptGuard> promptGuard;
     /** 包装计数（Prometheus：确认隔离层真的在跑）；不可用时仅少一个指标 */
     private final ObjectProvider<MeterRegistry> meterRegistry;
+    /** 环内 MCP 工具调用预算 */
+    private final ObjectProvider<org.mag.agentsvc.service.MagAgentBudgetService> budgetProvider;
 
     /** server 名 → 生效配置（静态 + 运行时） */
     private final Map<String, ServerSpec> specs = new ConcurrentHashMap<>();
@@ -548,7 +550,7 @@ public class MagMcpToolRegistry {
         // 外部返回值包 <untrusted_data>：MCP 结果会原样进模型上下文，这是间接注入最直接的通道
         log.info("mcp tool provider wrapped as untrusted: servers={} tools={}", stateCount(), toolCount());
         return new MagUntrustedToolProvider(provider, promptGuard.getIfAvailable(),
-            meterRegistry.getIfAvailable());
+            meterRegistry.getIfAvailable(), budgetProvider.getIfAvailable());
     }
 
     public boolean hasTools() {

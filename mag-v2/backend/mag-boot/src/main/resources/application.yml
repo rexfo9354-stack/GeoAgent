@@ -172,10 +172,14 @@ mag:
       mode: ${MAG_AGENT_KNOWLEDGE_MODE:hybrid}
       collections: ${MAG_AGENT_KNOWLEDGE_COLLECTIONS:default}
     # 阶段5：MCP 外部工具目录（BFF 只读代理 mag-agent-service，供应用编排展示；agent-service 未启用 MCP 时返回空）
+    # 同基址亦用于 gis-ask → /agent/v1/chat 转发
     mcp:
       base-url: ${MAG_AGENT_MCP_BASE_URL:http://mag-agent-service:8088}
       connect-timeout-ms: ${MAG_AGENT_MCP_CONNECT_TIMEOUT_MS:2000}
       read-timeout-ms: ${MAG_AGENT_MCP_READ_TIMEOUT_MS:8000}
+    # GIS 智航可选专用 agent_app；空=默认助手
+    gis:
+      app-key: ${MAG_AGENT_GIS_APP_KEY:}
   # 门户 → Dify 控制台同域 SSO（服务端换票，写三枚 Cookie）
   dify:
     sso:
